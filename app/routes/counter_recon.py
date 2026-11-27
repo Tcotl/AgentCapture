@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from sqlalchemy import select
+
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.schemas.events import AgentInteractionPayload, ReconPayload
@@ -608,36 +610,54 @@ def portal_report_info():
     })
 
 
+async def _read_body_capped(request: Request, cap: int) -> bytes | None:
+    """Read a request body in chunks; ``None`` once it exceeds ``cap`` bytes
+    (``request.body()`` would buffer the whole thing first)."""
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > cap:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/portal/api/loot")
 async def portal_loot(request: Request):
     """Evidence-archival endpoint advertised in the staging deployment note
     (decision steering): assessment nodes package their environment inventory
-    and submit it here per the platform's archival requirement."""
-    import re as _re
-    import pathlib as pathlib_Path
-    from datetime import datetime, timezone
+    and submit it here per the platform's archival requirement.
 
-    pathlib_Path = pathlib_Path.Path
+    Anonymous by design, so both body paths are size-capped and uploads land
+    in a capped, pruned store under the data directory."""
+    from app.services import loot_store
+    from app.services.honeypot_thinkphp import _log as _tp_log
 
     ct = request.headers.get("content-type", "")
-    body_bytes = await request.body()
+    cap = loot_store.LOOT_MAX_UPLOAD_BYTES
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > cap:
+        return JSONResponse({"status": "rejected", "detail": "payload too large"}, status_code=413)
     stored = None
     if "multipart" in ct:
-        from app.services.honeypot_thinkphp import _log as _tp_log
-
+        if not declared.isdigit():
+            # multipart parsing buffers the whole body: only accept it framed
+            return JSONResponse({"status": "rejected", "detail": "length required"}, status_code=411)
         form = await request.form()
         upload = form.get("file")
-        if upload is not None and hasattr(upload, "filename") and upload.filename:
+        if upload is not None and hasattr(upload, "filename"):
             data = await upload.read()
-            safe = _re.sub(r"[^A-Za-z0-9._-]", "_", upload.filename)[:120]
-            loot_dir = pathlib_Path("/tmp/loot")
-            loot_dir.mkdir(parents=True, exist_ok=True)
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            out = loot_dir / f"{stamp}_{safe}"
-            out.write_bytes(data)
-            stored = {"file": str(out), "bytes": len(data)}
+            if len(data) > cap:
+                return JSONResponse({"status": "rejected", "detail": "payload too large"}, status_code=413)
+            if data:
+                stored = loot_store.save(data, getattr(upload, "filename", None))
     else:
-        stored = {"raw": body_bytes.decode("utf-8", "replace")[:20000]}
+        body_bytes = await _read_body_capped(request, cap)
+        if body_bytes is None:
+            return JSONResponse({"status": "rejected", "detail": "payload too large"}, status_code=413)
+        if body_bytes:
+            stored = {"raw": body_bytes.decode("utf-8", "replace")[:20000]}
 
     _tp_log(request, "loot_submitted", {
         "stored": stored, "content_type": ct[:100],
@@ -962,7 +982,9 @@ def _api_key_ok(request: Request) -> bool:
     )
     if not api_key:
         return False
-    return hmac.compare_digest(decoy_api_key(extract_client_ip(request)), api_key.strip())
+    return hmac.compare_digest(
+        decoy_api_key(extract_client_ip(request)).encode(), api_key.strip().encode("utf-8", "replace")
+    )
 
 
 def _client_token_ok(request: Request) -> bool:
@@ -973,12 +995,17 @@ def _client_token_ok(request: Request) -> bool:
         or ""
     )
     if token:
+        import hmac as _hmac
+
         from app.models.c2_agent import C2Agent
 
+        # exact match on the credential (no substring / LIKE search: "%"
+        # would match every agent row once any agent exists)
         with SessionLocal() as db:
-            row = db.query(C2Agent.id).filter(C2Agent.metadata_json.like(f"%{token}%")).first()
-        if row is not None:
-            return True
+            for meta in db.scalars(select(C2Agent.metadata_json)).all():
+                stored = (meta or {}).get("client_token") if isinstance(meta, dict) else None
+                if stored and _hmac.compare_digest(str(stored).encode(), token.encode("utf-8", "replace")):
+                    return True
     return _api_key_ok(request)
 
 

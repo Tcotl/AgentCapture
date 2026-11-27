@@ -427,7 +427,8 @@ async def tp_exploit(request: Request) -> Response:
             output = sess.run(command)[:24000]
         except Exception as exc:
             output = f"sh: {type(exc).__name__}"
-        logger.info("TP5 RCE from %s: %s", ip, command[:200])
+        # whitespace collapsed: newlines in the command would forge log lines
+        logger.info("TP5 RCE from %s: %s", ip, " ".join(command[:200].split()))
         _rce_enroll(ip)
 
     seed = "20250520"

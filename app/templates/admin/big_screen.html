@@ -730,6 +730,14 @@
     return new Intl.NumberFormat('zh-CN').format(Number(value || 0));
   }
 
+  // Ranking rows and map tooltips carry captured attacker traffic (paths,
+  // source addresses); everything interpolated into innerHTML goes through here.
+  function escHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+  }
+
   function clampPercent(value) {
     return Math.max(0, Math.min(100, Number(value || 0)));
   }
@@ -879,11 +887,11 @@
       <div class="bs-rank-row">
         <div class="bs-rank-idx">${String(row.index + 1).padStart(2, '0')}</div>
         <div class="bs-rank-main">
-          <strong>${row.title}</strong>
-          <span>${row.subtitle}</span>
+          <strong>${escHtml(row.title)}</strong>
+          <span>${escHtml(row.subtitle)}</span>
           <div class="bs-rank-bar" style="--progress:${Math.max(8, (Number(row.amount || 0) / max) * 100)}%"><span></span></div>
         </div>
-        <div class="bs-rank-val">${row.value}</div>
+        <div class="bs-rank-val">${escHtml(row.value)}</div>
       </div>
     `).join('');
     const shouldScroll = rows.length > 6;
@@ -1139,7 +1147,7 @@
       parts.push(`<path class="fm-arc" stroke="${p.color}" d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}"/>`);
       const r = 2.2 + p.intensity * 0.06;
       const begin = (index * 0.35).toFixed(2);
-      parts.push(`<circle class="fm-point" style="color:${p.color}" fill="${p.color}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"><title>${p.label}</title></circle>`);
+      parts.push(`<circle class="fm-point" style="color:${p.color}" fill="${p.color}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"><title>${escHtml(p.label)}</title></circle>`);
       parts.push(`<circle class="fm-ring" stroke="${p.color}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}">
         <animate attributeName="r" from="${r.toFixed(1)}" to="${(r + 10).toFixed(1)}" dur="2.2s" begin="${begin}s" repeatCount="indefinite"/>
         <animate attributeName="opacity" from="0.85" to="0" dur="2.2s" begin="${begin}s" repeatCount="indefinite"/>

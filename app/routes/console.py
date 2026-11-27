@@ -19,6 +19,21 @@ from app.services.events import (
 
 settings = get_settings()
 
+def _session_user_ok(request: Request) -> bool:
+    """The session must belong to an existing, active account that is not
+    still behind the first-login password gate (not just hold a user_id)."""
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return False
+    if request.session.get("must_change_password"):
+        return False
+    from app.services.auth import get_user_by_id
+
+    with SessionLocal() as db:
+        user = get_user_by_id(db, int(user_id))
+    return bool(user and user.is_active)
+
+
 router = APIRouter(prefix="/console", tags=["console"])
 
 
@@ -94,7 +109,7 @@ def recent_events(
 ):
     # The event stream documents every detection signal we use. Gate it
     # behind an admin session unless the deployment explicitly opts out.
-    if not settings.console_public and not request.session.get("user_id"):
+    if not settings.console_public and not _session_user_ok(request):
         return JSONResponse(
             {
                 "status": "unauthorized",

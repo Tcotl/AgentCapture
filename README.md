@@ -328,6 +328,8 @@ cp .env.example .env.docker
 HOST_PORT=4877 docker compose --env-file .env.docker up -d --build
 ```
 
+Set `SECRET_KEY` in `.env.docker` first (`openssl rand -hex 32`): compose refuses to start without it, and the app refuses to start outside dev mode on the shipped example value.
+
 ### Option 3: Local development
 
 ```bash
@@ -345,10 +347,10 @@ The platform uses a **dual-plane architecture**: the management plane hosts only
 
 **Management plane (default 4877)**:
 
-- **Home**: http://127.0.0.1:4877/
+- **Home**: http://127.0.0.1:4877/ (dev mode only; outside dev the root returns 404 — use the security-path URL below)
 - **Admin login**: http://127.0.0.1:4877/agentcapture/ (default security path; redirects to the login page when unauthenticated)
-- **Big screen**: http://127.0.0.1:4877/admin/big-screen
-- **Honeypot session replay**: http://127.0.0.1:4877/admin/honeypot-sessions
+- **Big screen**: http://127.0.0.1:4877/agentcapture/admin/big-screen
+- **Honeypot session replay**: http://127.0.0.1:4877/agentcapture/admin/honeypot-sessions
 - **Event console**: http://127.0.0.1:4877/console/events (admin session required)
 - **C2 listener API**: http://127.0.0.1:4877/c2/*
 - **Health check**: http://127.0.0.1:4877/healthz

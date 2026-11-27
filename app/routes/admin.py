@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import json
+import math
 import mimetypes
 import posixpath
 import re
@@ -12,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urljoin, urlsplit, urlunsplit
 from urllib.request import Request as UrlRequest, urlopen
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -215,6 +216,7 @@ def _decision_zh_filter(value):
 templates.env.filters.setdefault("status_zh", _status_zh_filter)
 templates.env.filters.setdefault("decision_zh", _decision_zh_filter)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+USER_ROLES = ("admin", "operator")
 WEB_TEMPLATE_UPLOAD_ROOT = PROJECT_ROOT / "data" / "web_app_templates"
 DECOY_FILE_UPLOAD_ROOT = PROJECT_ROOT / "data" / "decoy_files"
 WEB_TEMPLATE_KIND = "web-app-honeypot"
@@ -755,8 +757,34 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
     return templates.TemplateResponse(request, template_name, full_context)
 
 
+def _flash_pop(request: Request, key: str) -> str:
+    """Read-and-clear a one-time value stashed in the session (shown once,
+    never placed in a URL where history, logs and Referer headers keep it)."""
+    value = request.session.get(key, "") or ""
+    if key in request.session:
+        del request.session[key]
+    return str(value)
+
+
+def _local_redirect_target(path: str) -> str:
+    """Redirect targets stay on this origin: a value carrying a scheme, a
+    host or a backslash (a form-supplied ``return_to``) falls back to the
+    console root instead of sending the operator to another site."""
+    target = (path or "").strip()
+    parts = urlsplit(target)
+    if (
+        target.startswith("/")
+        and not target.startswith("//")
+        and "\\" not in target
+        and not parts.scheme
+        and not parts.netloc
+    ):
+        return target
+    return "/admin"
+
+
 def _redirect(path: str) -> RedirectResponse:
-    return RedirectResponse(path, status_code=303)
+    return RedirectResponse(_local_redirect_target(path), status_code=303)
 
 
 def _parse_json(text: str, default):
@@ -766,6 +794,14 @@ def _parse_json(text: str, default):
     return json.loads(text)
 
 
+def _csv_cell(value) -> str:
+    """Neutralise spreadsheet formulas: captured input (user names, paths,
+    user agents) that starts with = + - @ is prefixed so Excel/WPS shows it
+    as text instead of executing it."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def _csv_response(filename: str, rows: list[dict], fieldnames: list[str] | None = None) -> Response:
     buffer = StringIO()
     columns = fieldnames or (list(rows[0].keys()) if rows else [])
@@ -773,7 +809,7 @@ def _csv_response(filename: str, rows: list[dict], fieldnames: list[str] | None 
         writer = csv.DictWriter(buffer, fieldnames=columns)
         writer.writeheader()
         for row in rows:
-            writer.writerow(row)
+            writer.writerow({k: _csv_cell(v) for k, v in row.items()})
     # UTF-8 BOM so Excel renders Chinese columns correctly on double-click.
     return Response(
         content="\ufeff" + buffer.getvalue(),
@@ -875,6 +911,42 @@ def _bulk_delete_entities(
     return deleted
 
 
+def _detach_template_references(db: Session, item: ServiceTemplate) -> None:
+    """Drop what points at a web-app template before it is deleted (there is
+    no DB-level cascade by design): events keep their rows with a null
+    template, nodes lose the assignment, live deployments are stopped. Without
+    this a FOREIGN KEY constraint aborts the delete."""
+    db.execute(
+        sa_update(Event).where(Event.template_id == item.id).values(template_id=None)
+    )
+    for node_row in db.scalars(select(Node)).all():
+        entries = node_row.deployed_services_json or []
+        kept = [
+            e for e in entries
+            if not (isinstance(e, dict) and e.get("template_id") == item.id)
+        ]
+        if node_row.template_id == item.id:
+            node_row.template_id = None
+        if len(kept) != len(entries):
+            for entry in entries:
+                if (
+                    isinstance(entry, dict)
+                    and entry.get("template_id") == item.id
+                    and entry.get("deploy_port")
+                ):
+                    try:
+                        from app.services.deployed_server import unregister_deployed
+
+                        unregister_deployed(
+                            int(entry["deploy_port"]),
+                            str(entry.get("deploy_route", "/") or "/"),
+                        )
+                    except Exception:
+                        pass
+            node_row.deployed_services_json = kept
+        db.add(node_row)
+
+
 def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
     action = pending["action"]
     params = pending.get("params", {})
@@ -909,41 +981,7 @@ def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
     elif action == "delete_template":
         item = db.get(ServiceTemplate, params["template_id"])
         if item:
-            # events.template_id references this template (no DB-level cascade
-            # by design); null the references and stop any live deployment
-            # before the delete, or a FOREIGN KEY constraint aborts it.
-            db.execute(
-                sa_update(Event)
-                .where(Event.template_id == item.id)
-                .values(template_id=None)
-            )
-            for node_row in db.scalars(select(Node)).all():
-                entries = [
-                    e for e in (node_row.deployed_services_json or [])
-                    if not (
-                        isinstance(e, dict) and e.get("template_id") == item.id
-                    )
-                ]
-                if len(entries) != len(node_row.deployed_services_json or []):
-                    for entry in node_row.deployed_services_json or []:
-                        if (
-                            isinstance(entry, dict)
-                            and entry.get("template_id") == item.id
-                            and entry.get("deploy_port")
-                        ):
-                            try:
-                                from app.services.deployed_server import (
-                                    unregister_deployed,
-                                )
-
-                                unregister_deployed(
-                                    int(entry["deploy_port"]),
-                                    str(entry.get("deploy_route", "/") or "/"),
-                                )
-                            except Exception:
-                                pass
-                    node_row.deployed_services_json = entries
-                    db.add(node_row)
+            _detach_template_references(db, item)
             db.delete(item)
             db.commit()
             log_execution(
@@ -1081,6 +1119,10 @@ def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
     elif action == "delete_user":
         item = db.get(User, params["user_id"])
         if item and item.username != actor.username:
+            # the login history keeps its rows; only the link to the user goes
+            db.execute(
+                sa_update(LoginLog).where(LoginLog.user_id == item.id).values(user_id=None)
+            )
             db.delete(item)
             db.commit()
             log_execution(
@@ -3266,9 +3308,11 @@ def admin_login(
     password: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    source_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (
-        request.client.host if request.client else "unknown"
-    )
+    from app.services.events import extract_client_ip
+
+    # same resolution policy as the rest of the platform (the raw header
+    # would let a client rotate fake addresses past the brute-force guard)
+    source_ip = extract_client_ip(request)
     user_agent = request.headers.get("user-agent", "")
 
     # Brute-force guard: lock the source IP after repeated failures.
@@ -3353,7 +3397,6 @@ def admin_force_change_password_page(request: Request, db: Session = Depends(get
     user = get_user_by_id(db, int(request.session["user_id"]))
     if not user:
         return _redirect("/admin/login")
-    from app.services.auth import validate_password_complexity
 
     return _render(
         request,
@@ -3362,7 +3405,6 @@ def admin_force_change_password_page(request: Request, db: Session = Depends(get
             "title": "修改默认口令",
             "current_user": user,
             "username": user.username,
-            "policy": validate_password_complexity("Aa1!aaaa") and "至少 8 位，含大小写字母、数字与符号",
             "error": request.query_params.get("error", ""),
         },
     )
@@ -3791,12 +3833,15 @@ def admin_attacks_clear(
         conditions.append(Event.source_ip == source_ip)
     if site_id:
         conditions.append(Event.site_id == site_id)
-    if scope != "all":
-        # preserve decoy/portal/attribution surfaces
-        from app.middleware.injector import OBSERVE_ONLY_PREFIXES
+    # Both scopes promise (in the confirm dialog) to keep the decoy/portal
+    # attribution record. One startswith() term per surface: SQL LIKE has no
+    # alternation, so a single "a|b" pattern matched nothing and — negated —
+    # deleted everything.
+    from app.middleware.injector import OBSERVE_ONLY_PREFIXES
 
-        like = "|".join(p.rstrip("/") + "/%" for p in OBSERVE_ONLY_PREFIXES)
-        conditions.append(~Event.path.like(like))
+    conditions.extend(
+        ~Event.path.startswith(p, autoescape=True) for p in OBSERVE_ONLY_PREFIXES
+    )
 
     stmt = delete(Event)
     for cond in conditions:
@@ -4248,10 +4293,11 @@ def admin_nodes_onboarding(
 ):
     """子节点接入主控制台配置页：注册节点 → 部署执行器 → 下发蜜罐导流。"""
     user = _require_user(request, db)
+    from app.routes.node_agent import node_auth_token
     from app.services.node_runtime import node_listing_with_runtime
 
     settings_ = get_settings()
-    token = settings_.node_auth_token or ""
+    token = node_auth_token()
     entries = node_listing_with_runtime(db)
     now = datetime.now(timezone.utc)
     node_rows = []
@@ -4362,7 +4408,7 @@ def admin_nodes(request: Request, db: Session = Depends(get_db)):
 @router.post("/admin/nodes/{node_id}/zone")
 def set_node_zone(node_id: int, request: Request, zone: str = Form(""), db: Session = Depends(get_db)):
     """拓扑检查器快速划分网络区域（DMZ / 业务内网 / 核心内网等）。"""
-    user = _require_user(request, db)
+    user = _require_admin(request, db)
     node = db.get(Node, node_id)
     if not node:
         raise HTTPException(status_code=404)
@@ -4421,27 +4467,28 @@ async def nodes_topology_save_layout(request: Request):
     """Persist the node-topology layout (per-node x/y + core anchor offset)."""
     from app.models.system_setting import SystemSetting
 
+    _require_user(request, SessionLocal())
     body = await request.json()
     layout = body.get("layout") if isinstance(body, dict) else None
     if not isinstance(layout, dict):
         raise HTTPException(status_code=400, detail="layout required")
+    if len(layout) > LAYOUT_MAX_KEYS:
+        raise HTTPException(status_code=400, detail="too many layout entries")
     clean: dict = {}
     for key, xy in layout.items():
+        if isinstance(key, str) and key.startswith("zone:"):
+            zname = key[5:]
+            pos = xy.get("x"), xy.get("y") if isinstance(xy, dict) else (None, None)
+            pair = _layout_pair(pos) if isinstance(xy, dict) else None
+            if 1 <= len(zname) <= 40 and pair:
+                clean[key] = {"x": pair[0], "y": pair[1], "o": "v" if str(xy.get("o")) == "v" else "h"}
+            continue
+        pair = _layout_pair(xy)
+        if pair is None:
+            continue
         try:
-            if isinstance(key, str) and key.startswith("zone:"):
-                zname = key[5:]
-                if 1 <= len(zname) <= 40 and isinstance(xy, dict):
-                    clean[key] = {
-                        "x": round(float(xy.get("x")), 1),
-                        "y": round(float(xy.get("y")), 1),
-                        "o": "v" if str(xy.get("o")) == "v" else "h",
-                    }
-                continue
-            if key == "core":
-                clean[key] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-            else:
-                clean[str(int(key))] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-        except (TypeError, ValueError, IndexError, KeyError):
+            clean["core" if key == "core" else str(int(key))] = pair
+        except (TypeError, ValueError):
             continue
     with SessionLocal() as db:
         row = db.get(SystemSetting, "node_topology_layout")
@@ -6140,9 +6187,16 @@ def clone_status(task_id: str, request: Request, db: Session = Depends(get_db)):
     return Response(content=json.dumps(body, ensure_ascii=False), media_type="application/json")
 
 
-@router.get("/admin/templates/{template_id}/preview")
-def preview_template(template_id: int, request: Request, db: Session = Depends(get_db)):
-    _require_user(request, db)
+# Preview documents are always sandboxed without allow-same-origin: template
+# scripts keep running for preview fidelity, but in an opaque origin that
+# holds no console session and cannot issue credentialed requests to it.
+_PREVIEW_CSP = "sandbox allow-scripts allow-forms allow-popups allow-downloads"
+
+
+def _resolve_preview_artifact(
+    template_id: int, request: Request, db: Session
+) -> tuple[User, ServiceTemplate, Path]:
+    user = _require_user(request, db)
     template = db.get(ServiceTemplate, template_id)
     if not template:
         raise HTTPException(status_code=404)
@@ -6160,26 +6214,57 @@ def preview_template(template_id: int, request: Request, db: Session = Depends(g
         and abs_path != WEB_TEMPLATE_UPLOAD_ROOT.resolve()
     ):
         raise HTTPException(status_code=403, detail="模板文件不在允许预览目录内")
+    return user, template, abs_path
 
-    # Cloned directory: artifact_path = cloned/<dir>/index.html → redirect to static mount
-    if CLONED_TEMPLATE_ROOT.resolve() in abs_path.parents:
-        dir_name = abs_path.parent.name
-        return RedirectResponse(url=f"/_preview/cloned/{dir_name}/index.html", status_code=302)
 
+@router.get("/admin/templates/{template_id}/preview")
+def preview_template(template_id: int, request: Request, db: Session = Depends(get_db)):
+    """Template preview: a console page that frames the template in a sandboxed
+    iframe. The template is never rendered on the console origin itself."""
+    user, template, abs_path = _resolve_preview_artifact(template_id, request, db)
     if abs_path.is_dir():
-        return RedirectResponse(url=f"/_preview/cloned/{abs_path.name}/index.html", status_code=302)
+        dir_name = abs_path.name
+        frame_url = f"/_preview/cloned/{dir_name}/index.html"
+    elif abs_path.is_file():
+        cloned_root = CLONED_TEMPLATE_ROOT.resolve()
+        if cloned_root in abs_path.parents:
+            # file inside a cloned site: static URL, so the page's relative
+            # asset references keep resolving next to it
+            rel = abs_path.relative_to(cloned_root)
+            frame_url = "/_preview/cloned/" + quote(rel.as_posix())
+        else:
+            frame_url = f"/admin/templates/{template_id}/preview/frame"
+    else:
+        raise HTTPException(status_code=404, detail="文件不存在")
+    return _render(
+        request,
+        "admin/template_preview.html",
+        {
+            "title": "模板预览",
+            "current_user": user,
+            "template_name": template.name,
+            "frame_url": frame_url,
+        },
+    )
 
+
+@router.get("/admin/templates/{template_id}/preview/frame", response_class=HTMLResponse)
+def preview_template_frame(template_id: int, request: Request, db: Session = Depends(get_db)):
+    """Single uploaded HTML, served as an opaque-origin sandboxed document."""
+    _, _, abs_path = _resolve_preview_artifact(template_id, request, db)
     if not abs_path.is_file():
         raise HTTPException(status_code=404, detail="文件不存在")
-
-    # Single uploaded HTML → inject beacon.js for honeypot telemetry preview
+    # inject beacon.js for honeypot telemetry preview
     html = abs_path.read_text(encoding="utf-8", errors="replace")
     beacon_tag = '<script src="/static/beacon.js"></script>'
     if "</head>" in html:
         html = html.replace("</head>", f"  {beacon_tag}\n</head>", 1)
     elif "<body" in html:
         html = beacon_tag + "\n" + html
-    return HTMLResponse(content=html)
+    return HTMLResponse(
+        content=html,
+        headers={"Content-Security-Policy": _PREVIEW_CSP, "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/admin/templates/{template_id}/deploy")
@@ -6714,41 +6799,41 @@ async def internet_topology_save_layout(request: Request):
     """Persist the draggable topology node layout (per-system x/y)."""
     from app.models.system_setting import SystemSetting
 
+    _require_user(request, SessionLocal())
     body = await request.json()
     layout = body.get("layout") if isinstance(body, dict) else None
     if not isinstance(layout, dict):
         raise HTTPException(status_code=400, detail="layout required")
+    if len(layout) > LAYOUT_MAX_KEYS:
+        raise HTTPException(status_code=400, detail="too many layout entries")
     clean = {}
     for key, xy in layout.items():
-        try:
-            if isinstance(key, str) and ":" in key:
-                # namespaced node keys: agent:<id> / hp:<service_key>
-                prefix, _, rest = key.partition(":")
-                if prefix not in ("agent", "hp") or not (1 <= len(rest) <= 90):
-                    continue
-                if prefix == "hp" and isinstance(xy, dict):
-                    # honeypot nodes carry an optional display alias; the
-                    # alias is canvas metadata only and never touches the
-                    # running service.
-                    entry = {
-                        "x": round(float(xy.get("x")), 1),
-                        "y": round(float(xy.get("y")), 1),
-                    }
-                    alias = str(xy.get("alias") or "").strip()[:40]
-                    if alias:
-                        entry["alias"] = alias
-                    clean[key] = entry
-                elif key in ("int", "core"):
-                    # endpoint anchor drag offsets (absolute keys, no prefix)
-                    clean[key] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-                else:
-                    clean[key] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-            elif key in ("int", "core"):
-                clean[key] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-            else:
-                clean[str(int(key))] = [round(float(xy[0]), 1), round(float(xy[1]), 1)]
-        except (TypeError, ValueError, IndexError, KeyError):
+        pair = _layout_pair(xy)
+        if pair is None:
             continue
+        if isinstance(key, str) and ":" in key:
+            # namespaced node keys: agent:<id> / hp:<service_key>
+            prefix, _, rest = key.partition(":")
+            if prefix not in ("agent", "hp") or not (1 <= len(rest) <= 90):
+                continue
+            if prefix == "hp" and isinstance(xy, dict):
+                # honeypot nodes carry an optional display alias; the
+                # alias is canvas metadata only and never touches the
+                # running service.
+                entry = {"x": pair[0], "y": pair[1]}
+                alias = str(xy.get("alias") or "").strip()[:40]
+                if alias:
+                    entry["alias"] = alias
+                clean[key] = entry
+            else:
+                clean[key] = pair
+        elif key in ("int", "core"):
+            clean[key] = pair
+        else:
+            try:
+                clean[str(int(key))] = pair
+            except (TypeError, ValueError):
+                continue
     with SessionLocal() as db:
         row = db.get(SystemSetting, "internet_topology_layout")
         if row is None:
@@ -6765,6 +6850,26 @@ def _json_dumps_clean(layout: dict) -> str:
     import json as _json
 
     return _json.dumps(layout, ensure_ascii=False)
+
+
+LAYOUT_MAX_KEYS = 500
+
+
+def _layout_coord(value) -> float | None:
+    """A finite coordinate, or None for anything else ("nan", "inf", text)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _layout_pair(xy) -> list[float] | None:
+    if isinstance(xy, (list, tuple)) and len(xy) == 2:
+        x, y = _layout_coord(xy[0]), _layout_coord(xy[1])
+        if x is not None and y is not None:
+            return [round(x, 1), round(y, 1)]
+    return None
 
 
 @router.post("/admin/internet-topology/configs/create")
@@ -8392,6 +8497,18 @@ def create_user(
     db: Session = Depends(get_db),
 ):
     user = _require_admin(request, db)
+    from app.services.auth import validate_password_complexity
+
+    username = username.strip()
+    if role not in USER_ROLES:
+        return _redirect("/admin/users" + _qs(error="角色必须是 admin 或 operator"))
+    if not username:
+        return _redirect("/admin/users" + _qs(error="用户名不能为空"))
+    if db.scalar(select(User).where(User.username == username)):
+        return _redirect("/admin/users" + _qs(error="用户名已存在"))
+    policy_error = validate_password_complexity(password)
+    if policy_error:
+        return _redirect("/admin/users" + _qs(error=policy_error))
     item = User(
         username=username, password_hash=hash_password(password), role=role, name=name, email=email
     )
@@ -8455,7 +8572,7 @@ def admin_profile(request: Request, db: Session = Depends(get_db)):
         "admin/profile.html",
         {"mcp_endpoint": str(request.base_url).rstrip("/") + "/api/mcp", 
             "api_keys": list_api_tokens(db),
-            "raw_token": request.query_params.get("raw_token", ""),
+            "raw_token": _flash_pop(request, "flash_api_token"),
             "title": "系统设置",
             "current_user": user,
             "settings_port": _gs().port,
@@ -8555,7 +8672,7 @@ def admin_big_screen(
 
 
 @router.get("/admin/api-tokens", response_class=HTMLResponse)
-def admin_api_tokens(request: Request, raw_token: str | None = None, db: Session = Depends(get_db)):
+def admin_api_tokens(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
     from app.services.intel_providers import list_providers, provider_status
 
@@ -8570,7 +8687,7 @@ def admin_api_tokens(request: Request, raw_token: str | None = None, db: Session
             "title": "第三方数源接入",
             "current_user": user,
             "items": list_api_tokens(db),
-            "raw_token": raw_token,
+            "raw_token": _flash_pop(request, "flash_api_token"),
             "providers": providers,
             "saved": request.query_params.get("saved", ""),
             "intel_err": request.query_params.get("intel_err", ""),
@@ -8588,7 +8705,8 @@ def create_profile_api_key(request: Request, name: str = Form(...), permissions_
         permissions=[part.strip() for part in permissions_csv.split(",") if part.strip()])
     log_execution(db, actor_username=user.username, action="create", module="api-tokens",
                   target_type="token", target_ref=item.name)
-    return _redirect(f"/admin/profile?raw_token={raw}")
+    request.session["flash_api_token"] = raw
+    return _redirect("/admin/profile")
 
 
 @router.post("/admin/profile/api-keys/{token_id}/delete")
@@ -8624,7 +8742,8 @@ def create_admin_api_token(
         target_type="token",
         target_ref=item.name,
     )
-    return _redirect(f"/admin/api-tokens?raw_token={raw}")
+    request.session["flash_api_token"] = raw
+    return _redirect("/admin/api-tokens")
 
 
 @router.post("/admin/api-tokens/{token_id}/delete")
@@ -9860,6 +9979,7 @@ def admin_sensors(request: Request, db: Session = Depends(get_db)):
     from sqlalchemy import func as _f
 
     from app.models.sensor import Sensor, SensorHit
+    from app.services.timefmt import as_utc
 
     user = _require_user(request, db)
     sensors = db.scalars(select(Sensor).order_by(Sensor.created_at.desc()).limit(100)).all()
@@ -9868,7 +9988,7 @@ def admin_sensors(request: Request, db: Session = Depends(get_db)):
         {
             "row": s,
             "sensor_id": s.sensor_id, "enabled": s.enabled,
-            "online": bool(s.last_seen_at and s.last_seen_at > cutoff),
+            "online": bool(as_utc(s.last_seen_at) and as_utc(s.last_seen_at) > cutoff),
         }
         for s in sensors
     ]
@@ -9882,7 +10002,7 @@ def admin_sensors(request: Request, db: Session = Depends(get_db)):
         .where(SensorHit.verified.is_(True))
         .group_by(SensorHit.sensor_id)).all())
     hits = db.scalars(select(SensorHit).order_by(SensorHit.created_at.desc()).limit(30)).all()
-    new_token = request.query_params.get("t", "") if request.query_params.get("flash") == "1" else ""
+    new_token = _flash_pop(request, "flash_sensor_token") if request.query_params.get("flash") == "1" else ""
     return _render(request, "admin/sensors.html", {
         "user": user, "title": "传感器网络",
         "sensors": [r["row"] for r in rows],
@@ -9912,7 +10032,8 @@ async def admin_sensors_create(request: Request, db: Session = Depends(get_db)):
     )
     log_execution(db, actor_username=user.username, action="create_sensor", module="sensor",
                   target_type="sensor", target_ref=s.sensor_id)
-    return RedirectResponse(f"/admin/sensors?flash=1&t={s.token}", status_code=303)
+    request.session["flash_sensor_token"] = s.token
+    return RedirectResponse("/admin/sensors?flash=1", status_code=303)
 
 
 @router.post("/admin/sensors/{sensor_id}/toggle")
@@ -10020,9 +10141,8 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
     profile_map = get_profile_map(db, agent_id)
     profile_status = profile_task_status(db, agent_id)
     profile_done = sum(1 for s in PROFILE_SECTIONS if s["key"] in profile_map)
-    initial_tasks_json = json.dumps(
-        [serialize_task_full(t) for t in reversed(tasks)], ensure_ascii=False
-    )
+    # passed as data and rendered with tojson (never raw JSON inside <script>)
+    initial_tasks = [serialize_task_full(t) for t in reversed(tasks)]
     return _render(
         request,
         "admin/c2_agent_detail.html",
@@ -10036,7 +10156,7 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "is_recruited": is_recruited,
             "agent_plane": _agent_plane(agent),
             "recruit_src": metadata.get("recruit_src", ""),
-            "initial_tasks_json": initial_tasks_json,
+            "initial_tasks": initial_tasks,
             "profile_sections": PROFILE_SECTIONS,
             "profile_map": profile_map,
             "profile_status": profile_status,
@@ -10159,6 +10279,7 @@ def admin_templates_bulk_delete(request: Request, ids: str = Form(""), db: Sessi
         _bulk_delete_entities(
             s, user, ServiceTemplate, _parse_bulk_ids(ids),
             module="templates", target_type="template", ref_attr="name",
+            pre_delete=lambda item: _detach_template_references(s, item),
         )
     return _redirect("/admin/templates")
 
@@ -10657,7 +10778,8 @@ def admin_c2_bundler_generate(
 
 @router.get("/api/admin/c2/listeners")
 def api_c2_listeners(request: Request, db: Session = Depends(get_db)):
-    _require_user(request, db)
+    user = _require_user(request, db)
+    is_admin = user.role == "admin"
     listeners = db.scalars(select(C2Listener).order_by(C2Listener.name)).all()
     return [
         {
@@ -10669,10 +10791,9 @@ def api_c2_listeners(request: Request, db: Session = Depends(get_db)):
             "domain": listener.domain,
             "status": listener.status,
             "is_enabled": listener.is_enabled,
-            # The implant console is operator-facing; without exposing the
-            # registration token there was no way to hand a beacon its
-            # credential at all (creation/rotation included).
-            "registration_token": listener.registration_token or "",
+            # The registration token is the credential a beacon presents to
+            # join this listener: admins only (operators are read-only).
+            "registration_token": (listener.registration_token or "") if is_admin else "",
             "has_token": bool(listener.registration_token),
         }
         for listener in listeners
@@ -10816,7 +10937,8 @@ async def api_managed_host_note(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    user = _require_user(request, db)
+    # the note form also sets beaconIntervalSeconds, which the beacon reads back
+    user = _require_admin(request, db)
     from app.models.managed import ManagedHost
 
     body = await request.json()
@@ -11204,7 +11326,8 @@ async def api_managed_listener_create(request: Request, db: Session = Depends(ge
 async def api_managed_listener_update(
     listener_id: int, request: Request, db: Session = Depends(get_db)
 ):
-    user = _require_user(request, db)
+    # reconfiguring a listener is an admin action, like create/delete/rotate
+    user = _require_admin(request, db)
     from app.models.managed import ManagedListener
     from app.services.managed_runtime import normalize_transport, serialize_listener
 

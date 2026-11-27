@@ -380,6 +380,11 @@ def extract_client_ip(request: Request, *, trust_proxy: bool | None = None) -> s
     the deployed honeypot servers proxying back to the main app). Otherwise the
     socket peer address wins, so a remote client cannot rotate fake IPs to
     evade IP velocity counters or forge a whitelisted source.
+
+    X-Forwarded-For is read from the right: proxies append, so the entry
+    ``trusted_proxy_count`` places from the end is the one the nearest trusted
+    proxy wrote. Anything a client put further left is attacker-chosen and
+    ignored.
     """
     if trust_proxy is None:
         trust_proxy = get_settings().trust_proxy_headers
@@ -387,9 +392,10 @@ def extract_client_ip(request: Request, *, trust_proxy: bool | None = None) -> s
     if trust_proxy or peer in ("127.0.0.1", "::1"):
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            first = forwarded.split(",")[0].strip()
-            if first:
-                return first
+            hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+            if hops:
+                depth = max(1, int(get_settings().trusted_proxy_count or 1))
+                return hops[-depth] if len(hops) >= depth else hops[0]
         real_ip = request.headers.get("x-real-ip")
         if real_ip:
             return real_ip.strip()

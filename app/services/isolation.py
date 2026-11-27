@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.isolation import IsolationEntry
+from app.services.timefmt import as_utc
 
 logger = logging.getLogger("isolation")
 
@@ -48,7 +49,8 @@ def isolate_target(
         )
     )
     if entry:
-        entry.expires_at = max(entry.expires_at, expires)
+        # the stored value comes back naive from SQLite
+        entry.expires_at = max(as_utc(entry.expires_at) or expires, expires)
         entry.reason = reason
     else:
         entry = IsolationEntry(

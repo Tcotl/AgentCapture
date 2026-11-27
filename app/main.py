@@ -3,14 +3,16 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.responses import PlainTextResponse
 
-from app.core.config import get_settings
+from app.core.config import enforce_secret_key, get_settings
 from app.core.db import SessionLocal, init_db
 from app.routes.admin import router as admin_router
 from app.routes.agent_control import router as agent_control_router
-from app.routes.c2 import router as c2_router
 from app.routes.c2 import gateway_router
+from app.routes.c2 import router as c2_router
 from app.routes.collect import router as collect_router
 from app.routes.console import router as console_router
 from app.routes.counter_recon import embedded_router as embedded_router
@@ -18,8 +20,8 @@ from app.routes.demo import router as demo_router
 from app.routes.health import router as health_router
 from app.routes.node_agent import router as node_agent_router
 from app.routes.public_api import router as public_api_router
-from app.services.seeds import seed_defaults
 from app.services import deployed_server
+from app.services.seeds import seed_defaults
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +102,7 @@ _patch_starlette_form_parser_default_charset()
 
 
 settings = get_settings()
+enforce_secret_key(settings)
 app = FastAPI(
     title=settings.app_name,
     # Production posture: the management plane must not advertise its full
@@ -115,14 +118,24 @@ app.add_middleware(
     secret_key=settings.secret_key,
     session_cookie=settings.admin_session_cookie_name,
     same_site="lax",
-    https_only=False,
+    https_only=settings.session_cookie_secure,
 )
 # Console security path: serves /admin routes under the configured prefix
 # (default /agentcapture/) and 404s the well-known /admin. Must sit inside
 # SessionMiddleware (sessions are path-independent) but outside the routers.
 from app.middleware.admin_path import AdminAccessPathMiddleware  # noqa: E402
+from app.middleware.console_hardening import (  # noqa: E402
+    ConsoleCsrfMiddleware,
+    ConsoleHeadersMiddleware,
+)
 from app.middleware.guard import GuardProxyMiddleware  # noqa: E402
 
+# Starlette wraps in reverse order of registration (last added = outermost).
+# Resulting order, outermost first: [GuardProxy] > AdminAccessPath >
+# ConsoleHeaders > ConsoleCsrf > Session. CSRF has to sit inside the
+# access-path rewrite so it judges the canonical /admin path.
+app.add_middleware(ConsoleCsrfMiddleware)
+app.add_middleware(ConsoleHeadersMiddleware)
 app.add_middleware(AdminAccessPathMiddleware)
 if settings.guard_mode_enabled:
     # Enforcement-mode proxy for ledger-registered business hosts.
@@ -133,9 +146,39 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent /
 # On read-only filesystems (serverless) the directory cannot be created and the
 # preview mount is skipped instead of failing boot.
 _cloned_root = Path(__file__).resolve().parents[1] / "data" / "web_app_templates" / "cloned"
+
+
+class PreviewStaticFiles(StaticFiles):
+    """Cloned-template preview assets.
+
+    Console-session only, and every HTML document carries a sandbox CSP
+    without ``allow-same-origin``: a cloned page keeps its scripts for
+    preview fidelity but runs in an opaque origin, so it can neither read the
+    console's cookies nor make credentialed requests against it — also when
+    the URL is opened directly instead of through the preview page.
+    """
+
+    _csp = "sandbox allow-scripts allow-forms allow-popups allow-downloads"
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and not (scope.get("session") or {}).get("user_id"):
+            await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
+            return
+
+        async def _send(message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["x-content-type-options"] = "nosniff"
+                if headers.get("content-type", "").startswith("text/html"):
+                    headers["content-security-policy"] = self._csp
+            await send(message)
+
+        await super().__call__(scope, receive, _send)
+
+
 try:
     _cloned_root.mkdir(parents=True, exist_ok=True)
-    app.mount("/_preview/cloned", StaticFiles(directory=str(_cloned_root)), name="preview-cloned")
+    app.mount("/_preview/cloned", PreviewStaticFiles(directory=str(_cloned_root)), name="preview-cloned")
 except OSError:
     pass
 
@@ -148,6 +191,7 @@ app.include_router(node_agent_router)
 app.include_router(sensor_api_router)
 # Admin-plane MCP server: operate the honeypot from an operator AI agent
 from app.routes.mcp_admin import router as mcp_admin_router
+
 app.include_router(mcp_admin_router)
 # Legacy /c2/* and neutral /gateway/* implant-protocol mounts: off by
 # default so the management plane never advertises a C2 endpoint to
@@ -164,8 +208,8 @@ app.include_router(embedded_router)
 # Decoy-bait faces on the management plane: the §5.1 path-level mount hands
 # /archive /d /_bait /internal /backup prefixes to this port, so these routers
 # (previously only on the web honeypot plane) must resolve here as well.
-from app.routes.traps import router as traps_router  # noqa: E402
 from app.routes.counter_offense import router as counter_offense_router  # noqa: E402
+from app.routes.traps import router as traps_router  # noqa: E402
 
 app.include_router(traps_router)
 app.include_router(counter_offense_router)
@@ -214,9 +258,10 @@ def on_startup() -> None:
 
         logging.getLogger("retention").warning("startup retention pass failed", exc_info=True)
     # Start running honeypot services
-    from app.services import honeypot_services
     from sqlalchemy import select
+
     from app.models.service import ServiceCatalog
+    from app.services import honeypot_services
     with SessionLocal() as db:
         services = db.scalars(
             select(ServiceCatalog).where(ServiceCatalog.status == "running")

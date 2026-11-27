@@ -111,12 +111,17 @@ def _search_token_in_events(db: Session, token: str, days: int = 14) -> Event | 
     """Find the earliest recent event whose payload carried this marker —
     the honeypot-side origin of the leaked bait data."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    # The token is sensor-supplied: escape it so "%" or "_" cannot turn the
+    # search into "any event". Events written by the sensor channel itself
+    # (registration, reports) are excluded so a sensor cannot plant the text
+    # it later reports as a hit.
+    escaped = token.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     rows = (
         db.execute(
             select(Event)
             .where(Event.created_at >= cutoff)
-            .where(Event.event_type != "sensor_hit")
-            .where(Event.payload_json.like(f"%{token}%"))
+            .where(~Event.event_type.like("sensor%"))
+            .where(Event.payload_json.like(f"%{escaped}%", escape="\\"))
             .order_by(Event.created_at.asc())
             .limit(20)
         )
@@ -165,7 +170,8 @@ def verify_and_attribute(db: Session, hit: SensorHit) -> SensorHit:
     """Authoritative check on the platform: confirm the marker is one of ours
     and trace it back to the honeypot session that issued it."""
     token = (hit.hit_token or "").strip()
-    if not token:
+    # a marker is a real credential / code / key, never a bare wildcard
+    if len(token) < 6 or not any(ch.isalnum() for ch in token):
         return hit
     origin = _search_token_in_events(db, token)
     if origin is None and hit.feature == "poison_row_note":

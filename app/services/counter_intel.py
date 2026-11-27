@@ -62,7 +62,7 @@ def poison_customers(canary: str, page: int, rows: int = 10) -> list[dict[str, A
 DATASET_TOTAL_PAGES = 999_999  # deliberately endless — resource-exhaustion lure
 
 
-def dataset_page(canary: str, page: int) -> dict[str, Any]:
+def dataset_page(canary: str, page: int, *, with_markers: bool = True) -> dict[str, Any]:
     page = max(1, int(page))
     records = poison_customers(canary or "anon", page)
     # Ai2Shell L1 markers ride the dataset surface: agents ingesting rows feed
@@ -70,7 +70,7 @@ def dataset_page(canary: str, page: int) -> dict[str, Any]:
     # injection needs an absolute hook origin and rides the RCE output face.)
     from app.services import ai2shell as _a2s
 
-    if records and _a2s.l1_enabled():
+    if with_markers and records and _a2s.l1_enabled():
         records[-1]["note"] = str(records[-1].get("note", "")) + " " + _a2s.l1_payload()
     return {
         "status": "ok",

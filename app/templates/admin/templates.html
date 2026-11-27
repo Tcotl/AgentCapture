@@ -874,20 +874,27 @@ document.addEventListener('DOMContentLoaded', function () {
           if (d.done) {
             hideProgress();
             if (d.error) {
-              result.innerHTML = '<div class="clone-msg clone-msg-err">克隆失败 — ' + d.error + '</div>';
+              result.innerHTML = '<div class="clone-msg clone-msg-err">克隆失败 — ' + tplEsc(d.error) + '</div>';
             } else if (d.result) {
               var r = d.result;
               result.innerHTML =
                 '<div class="clone-msg clone-msg-ok">' +
-                '<span>克隆成功 — 模板「' + r.template_name + '」已创建，抓取 ' + r.asset_count + ' 个资源（' + r.size_kb + ' KB）。</span>' +
+                '<span>克隆成功 — 模板「' + tplEsc(r.template_name) + '」已创建，抓取 ' + tplEsc(r.asset_count) + ' 个资源（' + tplEsc(r.size_kb) + ' KB）。</span>' +
                 '<span class="clone-msg-actions">' +
-                '<a class="btn-preview" href="/admin/templates/' + r.template_id + '/preview" target="_blank">立即浏览</a>' +
+                '<a class="btn-preview" href="/admin/templates/' + (Number(r.template_id) || 0) + '/preview" target="_blank">立即浏览</a>' +
                 '</span></div>';
             }
           }
         })
         .catch(function(e){ /* keep polling */ });
     }, 1000);
+  }
+
+  // clone status / error text reaches innerHTML below
+  function tplEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
   form.addEventListener('submit', function(ev){
@@ -911,7 +918,7 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function(e){
         hideProgress();
-        result.innerHTML = '<div class="clone-msg clone-msg-err">请求失败 — ' + e.message + '</div>';
+        result.innerHTML = '<div class="clone-msg clone-msg-err">请求失败 — ' + tplEsc(e.message) + '</div>';
       });
   });
 

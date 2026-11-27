@@ -1,46 +1,106 @@
+import hmac
+import secrets
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models.node import Node
+from app.services import deployed_server
+from app.services.events import extract_client_ip
 from app.services.node_runtime import acknowledge_task, pull_next_task, record_heartbeat
 
 router = APIRouter(prefix="/api/node", tags=["node-agent"])
 
+NODE_TOKEN_SETTING = "node_auth_token"
+NODE_STATUSES = ("online", "offline", "degraded", "error")
+_token_cache: str = ""
+
+
+def node_auth_token() -> str:
+    """Shared secret every node API call must present.
+
+    ``NODE_AUTH_TOKEN`` wins when configured. Otherwise a random token is
+    generated on first use and kept in system settings, so the node API is
+    never open: the console's onboarding page shows the effective token.
+    """
+    global _token_cache
+    configured = (get_settings().node_auth_token or "").strip()
+    if configured:
+        return configured
+    if _token_cache:
+        return _token_cache
+
+    from app.core.db import SessionLocal
+    from app.models.system_setting import SystemSetting
+
+    with SessionLocal() as db:
+        row = db.get(SystemSetting, NODE_TOKEN_SETTING)
+        if row is None or not (row.value or "").strip():
+            try:
+                if row is None:
+                    row = SystemSetting(key=NODE_TOKEN_SETTING, value="", updated_by="node-api")
+                    db.add(row)
+                row.value = secrets.token_urlsafe(24)
+                db.commit()
+            except IntegrityError:  # a concurrent first call minted it first
+                db.rollback()
+                row = db.get(SystemSetting, NODE_TOKEN_SETTING)
+        _token_cache = (row.value if row else "") or ""
+    return _token_cache
+
+
+def _token_matches(provided: str | None) -> bool:
+    expected = node_auth_token().encode("utf-8")
+    return hmac.compare_digest(expected, (provided or "").strip().encode("utf-8", "replace"))
+
 
 def _require_node_token(request: Request) -> None:
-    """Optional shared-secret guard for node endpoints.
-
-    When NODE_AUTH_TOKEN is configured, every node API call must carry a
-    matching X-Node-Token header. Empty token keeps legacy open behavior.
-    """
-    token = get_settings().node_auth_token
-    if token and request.headers.get("x-node-token") != token:
+    """Shared-secret guard for node endpoints: every node API call must carry a
+    matching X-Node-Token header."""
+    if not _token_matches(request.headers.get("x-node-token")):
         raise HTTPException(status_code=401, detail="invalid node token")
 
 
 class HeartbeatTaskResult(BaseModel):
     task_id: int
-    status: str = Field(default="completed")
+    status: str = Field(default="completed", max_length=32)
     result: dict = Field(default_factory=dict)
 
 
+class NodeServiceEntry(BaseModel):
+    """One entry of a node's deployed-service list.
+
+    ``artifact_path`` is only meaningful for web-app templates and must point
+    inside the platform's template upload directory (checked in the handler,
+    since that directory is resolved relative to the project root).
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    type: str = Field(default="", max_length=32)
+    artifact_path: str = Field(default="", max_length=255)
+    deploy_port: int = Field(default=0, ge=0, le=65535)
+    deploy_route: str = Field(default="/", max_length=128)
+
+
 class NodeHeartbeatPayload(BaseModel):
-    node_name: str
-    status: str = "online"
-    version: str | None = None
-    listen_address: str | None = None
-    callback_address: str | None = None
+    node_name: str = Field(max_length=120)
+    status: Literal["online", "offline", "degraded", "error"] = "online"
+    version: str | None = Field(default=None, max_length=64)
+    listen_address: str | None = Field(default=None, max_length=255)
+    callback_address: str | None = Field(default=None, max_length=255)
     metrics: dict = Field(default_factory=dict)
-    services: list = Field(default_factory=list)
-    results: list[HeartbeatTaskResult] = Field(default_factory=list)
+    services: list[NodeServiceEntry] = Field(max_length=64, default_factory=list)
+    results: list[HeartbeatTaskResult] = Field(max_length=100, default_factory=list)
 
 
 class NodePullPayload(BaseModel):
@@ -117,11 +177,16 @@ def node_enroll(payload: NodeEnrollPayload, request: Request, db: Session = Depe
 def node_heartbeat(payload: NodeHeartbeatPayload, request: Request, db: Session = Depends(get_db)):
     _require_node_token(request)
     node = _resolve_node(db, payload.node_name)
+    for entry in payload.services:
+        if entry.type != "web-app-honeypot" or not entry.artifact_path.strip():
+            continue
+        if deployed_server.resolve_artifact(entry.artifact_path) is None:
+            raise HTTPException(status_code=422, detail="artifact_path outside the template upload directory")
     if payload.listen_address:
         node.listen_address = payload.listen_address
     if payload.callback_address:
         node.callback_address = payload.callback_address
-    source_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    source_ip = extract_client_ip(request)
     heartbeat = record_heartbeat(
         db,
         node=node,
@@ -129,7 +194,7 @@ def node_heartbeat(payload: NodeHeartbeatPayload, request: Request, db: Session 
         status=payload.status,
         version=payload.version,
         metrics_json=payload.metrics,
-        services_json=payload.services,
+        services_json=[entry.model_dump() for entry in payload.services],
         payload_json=payload.model_dump(),
     )
     acked = []
@@ -203,8 +268,7 @@ def node_join_script(
     请通过内部渠道分发给下属单位。
     """
     settings_ = get_settings()
-    expected = settings_.node_auth_token
-    if expected and token != expected:
+    if not _token_matches(token):
         raise HTTPException(status_code=403, detail="invalid join token")
     token = token.replace('"', "").replace("\\", "").replace("$", "").replace("`", "")
     import re as _re
@@ -242,7 +306,8 @@ After=network.target
 [Service]
 WorkingDirectory=$INSTALL_DIR
 Environment=NODE_AUTH_TOKEN=$TOKEN
-Environment=ZONE=$ZONE\nExecStart=/usr/bin/python3 $INSTALL_DIR/node_agent.py --server http://$AC:$PORT --name $NAME --token "$TOKEN" --enroll --zone "$ZONE" --apply --target-host $AC --allow-ports $PORTS
+Environment=ZONE=$ZONE
+ExecStart=/usr/bin/python3 $INSTALL_DIR/node_agent.py --server http://$AC:$PORT --name $NAME --token "$TOKEN" --enroll --zone "$ZONE" --apply --target-host $AC --allow-ports $PORTS
 Restart=always
 
 [Install]

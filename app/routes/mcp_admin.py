@@ -77,16 +77,28 @@ async def mcp_admin_entry(request: Request, db: Session = Depends(get_db)):
         return _rpc_err(req_id, -32001, "token lacks mcp:read / mcp:write permission", 403)
 
     if method == "tools/list":
-        return _rpc(req_id, {"tools": tools_for_permission(can_write)})
+        return _rpc(req_id, {"tools": tools_for_permission(can_write, can_read)})
 
     if method == "tools/call":
-        params = body.get("params") or {}
+        params = body.get("params")
+        if not isinstance(params, dict):
+            return _rpc_err(req_id, -32602, "invalid params: expected an object")
         name = str(params.get("name") or "")
-        args = params.get("arguments") or {}
-        from app.services.mcp_admin_tools import WRITE_TOOLS
+        args = params.get("arguments")
+        if args is None:
+            args = {}
+        if not isinstance(args, dict):
+            return _rpc_err(req_id, -32602, "invalid params.arguments: expected an object")
+        from app.services.mcp_admin_tools import READ_TOOLS, WRITE_TOOLS
 
+        # each tier is checked against its own tools: a write-only token gets
+        # no read access (query_events, ssh credential replay, ...)
         if name in WRITE_TOOLS and not can_write:
             return _rpc(req_id, {"content": [{"type": "text", "text": "token lacks mcp:write permission"}], "isError": True})
+        if name in READ_TOOLS and not can_read:
+            return _rpc(req_id, {"content": [{"type": "text", "text": "token lacks mcp:read permission"}], "isError": True})
+        if name not in READ_TOOLS and name not in WRITE_TOOLS:
+            return _rpc(req_id, {"content": [{"type": "text", "text": f"unknown tool: {name}"}], "isError": True})
         try:
             result = call_tool(db, name, args if isinstance(args, dict) else {}, actor=f"mcp:{token.name}")
         except Exception as exc:  # one bad call never kills the server

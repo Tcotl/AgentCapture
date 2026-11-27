@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ _('模板预览') }} - {{ template_name }} - AgentCapture</title>
+    <link rel="stylesheet" href="/static/admin.css?v=0.0.14" />
+    <script>
+      (function () {
+        try {
+          document.documentElement.dataset.theme = localStorage.getItem("ach:theme") || "light";
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; background: var(--background, #f6f8fc); }
+      .tp-bar {
+        display: flex; align-items: center; gap: 12px; flex: 0 0 auto;
+        padding: 8px 14px; border-bottom: 1px solid var(--border, #e3e8f0);
+        font: 13px/1.4 "Fira Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+        color: var(--foreground, #16202e);
+      }
+      .tp-bar strong { font-weight: 600; }
+      .tp-bar .tp-note { color: var(--muted-foreground, #6b7787); }
+      .tp-bar .tp-spacer { flex: 1; }
+      .tp-frame { flex: 1 1 auto; width: 100%; border: 0; background: #fff; }
+      @media (max-width: 768px) { .tp-bar .tp-note { display: none; } }
+    </style>
+  </head>
+  <body>
+    <div class="tp-bar">
+      <strong>{{ _('模板预览') }}</strong>
+      <span>{{ template_name }}</span>
+      <span class="tp-note">{{ _('沙箱隔离：页面脚本可运行，但无法访问控制台会话') }}</span>
+      <span class="tp-spacer"></span>
+      <a class="btn secondary btn-sm" href="{{ frame_url }}" target="_blank" rel="noopener">{{ _('新窗口打开') }}</a>
+      <button type="button" class="btn secondary btn-sm" onclick="window.close()">{{ _('关闭') }}</button>
+    </div>
+    {# no allow-same-origin: the template's own scripts keep running for preview
+       fidelity, but in an opaque origin that holds no console cookie #}
+    <iframe class="tp-frame" sandbox="allow-scripts allow-forms allow-popups allow-downloads" src="{{ frame_url }}" title="{{ _('模板预览') }}"></iframe>
+  </body>
+</html>

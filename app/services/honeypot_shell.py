@@ -511,6 +511,45 @@ def _cmd_grep(sh, args):
     return "\n".join(outs)
 
 
+# Bounds for ``find -name`` patterns. Matching is regex-free and linear, but a
+# pattern with thousands of wildcards still multiplies the work per file name,
+# so pathological shapes simply match nothing.
+_FIND_PATTERN_MAX_LEN = 128
+_FIND_PATTERN_MAX_WILDCARDS = 16
+FIND_MAX_RESULTS = 200
+
+
+def _glob_match(pattern: str, name: str) -> bool:
+    """Wildcard match (``*`` = any run, ``?`` = one char) without a regex.
+
+    Two-pointer backtracking walk: each ``*`` costs at most one extra pass
+    over the name, so no pattern shape can trigger the exponential
+    backtracking a ``.*``-joined regex would (and the GIL is held for the
+    whole match in CPython's ``re``).
+    """
+    plen, nlen = len(pattern), len(name)
+    pi = ni = 0
+    star = -1
+    resume = 0
+    while ni < nlen:
+        if pi < plen and (pattern[pi] == "?" or pattern[pi] == name[ni]):
+            pi += 1
+            ni += 1
+        elif pi < plen and pattern[pi] == "*":
+            star = pi
+            pi += 1
+            resume = ni
+        elif star != -1:
+            pi = star + 1
+            resume += 1
+            ni = resume
+        else:
+            return False
+    while pi < plen and pattern[pi] == "*":
+        pi += 1
+    return pi == plen
+
+
 def _cmd_find(sh, args):
     # find <path> [-name PATTERN] — supports the wildcard shapes recon uses.
     start = args[0] if args and not args[0].startswith("-") else "."
@@ -519,22 +558,25 @@ def _cmd_find(sh, args):
     _, start_node = sh._resolve(start)
     if start_node is None:
         return f"find: '{start}': No such file or directory"
-    regex = None
-    if pattern:
-        regex = re.compile("^" + re.escape(pattern).replace(r"\*", ".*").replace(r"\?", ".") + "$")
+    if pattern is not None and (
+        len(pattern) > _FIND_PATTERN_MAX_LEN or pattern.count("*") > _FIND_PATTERN_MAX_WILDCARDS
+    ):
+        return ""
     results: list[str] = []
     base = honeypot_fs.normalize_path(sh.cwd, start, sh.home)
 
     def walk(node: FsNode, absolute: str) -> None:
+        if len(results) > FIND_MAX_RESULTS:
+            return
         for name, child in sorted(node.children.items()):
             child_abs = f"{absolute.rstrip('/')}/{name}"
-            if regex is None or regex.match(name):
+            if pattern is None or _glob_match(pattern, name):
                 results.append(child_abs)
             if child.kind == "dir":
                 walk(child, child_abs)
 
     walk(start_node, base)
-    return "\n".join(results[:200])
+    return "\n".join(results[:FIND_MAX_RESULTS])
 
 
 def _cmd_wc(sh, args):
@@ -658,16 +700,28 @@ def _fetch_decoy_content(sh, url: str) -> str:
     this platform fetch the real payload; everything else gets a plausible
     watermarked stub.
     """
+    import urllib.request
     from urllib.parse import urlparse
 
-    host = urlparse(url).netloc
+    parsed = urlparse(url)
     own_hosts = {sh.self_host, f"{sh.hostname}:8000"} - {None, ""}
-    if host and host in own_hosts and "/payload/" in url or (host and host in own_hosts and "/c2/" in url):
-        # Real payload delivery from our own endpoints over loopback.
-        try:
-            import urllib.request
+    path = parsed.path or "/"
+    if (
+        parsed.scheme in ("http", "https")
+        and parsed.netloc in own_hosts
+        and path.startswith(("/payload/", "/c2/"))
+    ):
+        # Real payload delivery from our own endpoints over loopback. The
+        # check is on the parsed path only: matching the raw URL let a
+        # "/c2/" in the query string turn this into a read of any console
+        # page. Redirects are not followed for the same reason.
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
 
-            with urllib.request.urlopen(url, timeout=3) as resp:  # noqa: S310 - our own server
+        try:
+            opener = urllib.request.build_opener(_NoRedirect)
+            with opener.open(url, timeout=2) as resp:
                 return resp.read(65536).decode("utf-8", errors="replace")
         except Exception:
             pass

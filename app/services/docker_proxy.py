@@ -25,12 +25,15 @@ _HOP_HEADERS = {
 
 
 def build_proxy_app(upstream: str, baits: list[dict], *, js_inject: bool = True,
-                    canary: str = "", upstream_client: httpx.AsyncClient | None = None) -> FastAPI:
+                    canary: str = "", upstream_client: httpx.AsyncClient | None = None,
+                    console_client: httpx.AsyncClient | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     client = upstream_client or httpx.AsyncClient(base_url=upstream, timeout=20.0)
     bait_paths = {b.get("path", "").rstrip("/"): b for b in (baits or []) if b.get("path")}
     settings = get_settings()
     console = settings.payload_callback_host or f"http://127.0.0.1:{settings.port}"
+    # beacon script + collect channels live on the console, not in the container
+    to_console = console_client or httpx.AsyncClient(base_url=console, timeout=20.0)
 
     def _bait_response(bait: dict, path: str) -> Response:
         body = bait.get("body") or '{"code":0,"msg":"success","data":{}}'
@@ -66,14 +69,17 @@ def build_proxy_app(upstream: str, baits: list[dict], *, js_inject: bool = True,
     # console mirror: beacon script + collect channels so probes embedded in
     # the proxied pages call home through this origin
     async def beacon_js(request: Request) -> Response:
-        r = await client.get("/static/beacon.js")
-        return Response(content=r.content, media_type="application/javascript")
+        r = await to_console.get("/static/beacon.js")
+        return Response(content=r.content, media_type="application/javascript", status_code=r.status_code)
 
     async def collect(request: Request) -> Response:
         body = await request.body()
-        r = await client.request(
+        peer = request.client.host if request.client else ""
+        r = await to_console.request(
             request.method, request.url.path,
-            content=body, headers={"Content-Type": request.headers.get("content-type", "application/json")},
+            content=body, headers={"Content-Type": request.headers.get("content-type", "application/json"),
+                                  # the real probe source, for attribution on the console
+                                  "X-Forwarded-For": peer, "X-Real-IP": peer},
         )
         return Response(status_code=r.status_code)
 

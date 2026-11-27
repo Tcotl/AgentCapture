@@ -7,6 +7,7 @@ a lightweight Uvicorn server is started in a background thread to serve it.
 from __future__ import annotations
 
 import asyncio
+import logging
 import ssl
 import threading
 import urllib.parse
@@ -19,6 +20,25 @@ from fastapi.responses import HTMLResponse
 router = APIRouter()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# The only directory a per-port server may ever expose: uploaded and cloned
+# web-app templates. Deployment records are writable through node heartbeats,
+# so the confinement lives here, at the point of use.
+UPLOAD_ROOT = (PROJECT_ROOT / "data" / "web_app_templates").resolve()
+
+
+def resolve_artifact(artifact_path: str) -> Path | None:
+    """Resolve a project-relative artifact path, or ``None`` when it does not
+    resolve to a location inside :data:`UPLOAD_ROOT` (absolute paths, ``..``,
+    symlinks pointing elsewhere are all rejected)."""
+    text = (artifact_path or "").strip()
+    if not text:
+        return None
+    abs_path = (PROJECT_ROOT / text).resolve()
+    try:
+        abs_path.relative_to(UPLOAD_ROOT)
+    except ValueError:
+        return None
+    return abs_path
 
 # { (port, route_prefix): { "html_path": Path, "dir_path": Path|None,
 #                              "template_id": int|None, "node_id": int|None,
@@ -72,6 +92,12 @@ def _build_app(port: int):
         fwd_headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
         if body:
             fwd_headers["Content-Length"] = str(len(body))
+        # The main app resolves the client from these headers because we are
+        # a loopback peer: state what *we* saw instead of relaying whatever
+        # the client sent.
+        peer_ip = request.client.host if request.client else ""
+        fwd_headers["X-Forwarded-For"] = peer_ip
+        fwd_headers["X-Real-IP"] = peer_ip
         # Stamp deployment context so the main app can record template_id
         # on the resulting Event row.
         ctx = get_deployment_context(port, request.url.path)
@@ -315,7 +341,12 @@ def register_deployed(
     """
     port = _normalize_port(port)
     route = _normalize_route(route)
-    abs_path = (PROJECT_ROOT / artifact_path).resolve()
+    abs_path = resolve_artifact(artifact_path)
+    if abs_path is None:
+        logging.getLogger("deployed_server").warning(
+            "refusing to deploy %r: outside the template upload directory", artifact_path
+        )
+        return False
     if not abs_path.exists():
         return False
 

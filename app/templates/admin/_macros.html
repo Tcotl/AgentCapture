@@ -161,7 +161,7 @@
 {% macro metric_card(label, value, tone='default', note='') -%}
 <div class="card metric-card metric-card-{{ tone }}">
   <div class="muted metric-card-label">{{ label }}</div>
-  <div class="stat-card-value {% if tone != 'default' %}tone-{{ tone }}{% endif %}">{{ value|safe }}</div>
+  <div class="stat-card-value {% if tone != 'default' %}tone-{{ tone }}{% endif %}">{{ value|e }}</div>
   {% if note %}<div class="muted metric-card-note">{{ note }}</div>{% endif %}
 </div>
 {%- endmacro %}

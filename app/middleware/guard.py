@@ -217,8 +217,8 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             if k.lower() not in ("host", "content-length", "connection", "transfer-encoding")
         }
         forward_headers["Host"] = host
-        prior = request.headers.get("X-Forwarded-For")
-        forward_headers["X-Forwarded-For"] = f"{prior}, {source_ip}" if prior else source_ip
+        # the resolved client address only — never the client's own header
+        forward_headers["X-Forwarded-For"] = source_ip
         upstream_url = upstream + path + (f"?{request.url.query}" if request.url.query else "")
         try:
             async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:

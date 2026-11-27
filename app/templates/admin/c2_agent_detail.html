@@ -351,11 +351,14 @@
       outHtml = '<div class="pending"><span class="pending-dots"></span><span>等待 Agent 回传</span></div>';
     }
 
-    var expired = t.status === 'dispatched' && t.lease_expired;
-    var stLabel = expired ? '等待回联' : (STATUS_LABEL[t.status] || t.status);
+    // status reaches innerHTML twice (class name + label): only a plain word is
+    // ever used as-is, everything else is shown escaped under a neutral class.
+    var status = /^[a-z]{1,16}$/.test(t.status || '') ? t.status : 'unknown';
+    var expired = status === 'dispatched' && t.lease_expired;
+    var stLabel = expired ? '等待回联' : (STATUS_LABEL[status] || esc(status));
     wrap.innerHTML =
       '<div class="chat-row op"><div class="bubble op">' +
-        '<div class="bubble-head"><span>#' + t.id + '</span><span class="st-badge st-' + t.status + (expired ? ' st-waiting' : '') + '">' + stLabel + '</span><span>' + esc(TYPE_LABEL[t.task_type] || t.task_type) + '</span><span>' + fmtTime(t.created_at) + '</span></div>' +
+        '<div class="bubble-head"><span>#' + (Number(t.id) || 0) + '</span><span class="st-badge st-' + status + (expired ? ' st-waiting' : '') + '">' + stLabel + '</span><span>' + esc(TYPE_LABEL[t.task_type] || t.task_type) + '</span><span>' + fmtTime(t.created_at) + '</span></div>' +
         '<div class="bubble-body">' + esc(t.command) + '</div>' +
       '</div></div>' +
       '<div class="chat-row agent"><div class="bubble">' +
@@ -470,8 +473,8 @@
   });
 
   // bootstrap with server-rendered history, oldest first
-  // server-generated JSON (json.dumps); task fields are re-escaped in JS
-  var initialData = {{ initial_tasks_json | safe }};
+  // tojson keeps "<" from ever closing this script block; fields are re-escaped in JS
+  var initialData = {{ initial_tasks | tojson }};
   if (initialData && initialData.length) applyTasks(initialData);
   setTimer(true);
   poll();

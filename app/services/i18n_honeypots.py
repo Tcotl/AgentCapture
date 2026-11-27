@@ -335,4 +335,8 @@ EN = {
     "登记后生成按接入方式定制的 Nginx 配置（含欺骗路径转发段与接入自检命令）。TLS、灰度与蜜饵策略等细节在系统卡片的「编辑」中调整。": "Registration generates an Nginx config tailored to the onboarding method (decoy-prefix forwarding block + self-check command). TLS / gating / decoy details are adjusted later via 'Edit' on the system card.",
     "编辑配置": "Edit Config",
     "调整上游地址、灰度策略和异常旁路方式。策略为规划登记，当前版本不自动下发——实际行为由业务侧 Nginx 配置与平台全局开关决定。": "Adjust upstream, gating policies and failover. Policies are ledger entries — this version does not push them automatically; actual behavior is set by the business-side Nginx config and the platform's global switches.",
+    # template preview (sandboxed frame)
+    "模板预览": "Template Preview",
+    "沙箱隔离：页面脚本可运行，但无法访问控制台会话": "Sandboxed: page scripts run, but cannot reach the console session",
+    "新窗口打开": "Open in new window",
 }

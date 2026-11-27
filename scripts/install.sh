@@ -151,11 +151,17 @@ ok "源码就绪：$INSTALL_DIR"
 # ---------------------------------------------------------------------------
 # 公共配置：SECRET_KEY / 管理员口令
 # ---------------------------------------------------------------------------
+PYX="${PY:-python3}"
 gen_secret() {
-  if need_cmd openssl; then openssl rand -hex 32; else "$PY" -c 'import secrets;print(secrets.token_hex(32))' 2>/dev/null || echo "change-me-$(date +%s)"; fi
+  # never falls back to a guessable value: no generator -> stop
+  if need_cmd openssl; then openssl rand -hex 32
+  elif need_cmd "$PYX"; then "$PYX" -c 'import secrets;print(secrets.token_hex(32))'
+  else err "缺少 openssl 与 python3，无法生成随机 SECRET_KEY；请安装其一后重试"; fi
 }
 gen_password() {
-  if need_cmd openssl; then openssl rand -base64 15 | tr -d '/+=' | cut -c1-14; else "$PY" -c 'import secrets;print(secrets.token_urlsafe(12))' 2>/dev/null || echo "AgentCapture-$(date +%s)"; fi
+  if need_cmd openssl; then openssl rand -base64 15 | tr -d '/+=' | cut -c1-13; echo '!'
+  elif need_cmd "$PYX"; then "$PYX" -c 'import secrets;print(secrets.token_urlsafe(12))'
+  else err "缺少 openssl 与 python3，无法生成随机管理员口令；请安装其一后重试"; fi
 }
 SECRET_KEY="$(gen_secret)"
 [ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD="$(gen_password)"
@@ -166,6 +172,7 @@ SECRET_KEY=$SECRET_KEY
 BOOTSTRAP_ADMIN_PASSWORD=$ADMIN_PASSWORD
 PORT=$PORT
 ENV
+  chmod 600 "$1/.env"
 }
 
 # ---------------------------------------------------------------------------

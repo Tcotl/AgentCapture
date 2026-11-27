@@ -53,7 +53,7 @@ def internet_system_verify(token: str, request: Request):
             expect = hmac.new(
                 secret, f"isv:{item.id}".encode("utf-8"), hashlib.sha256
             ).hexdigest()[:24]
-            if hmac.compare_digest(expect, (token or "")):
+            if hmac.compare_digest(expect.encode(), (token or "").encode("utf-8", "replace")):
                 matched = item
                 break
         if matched is None:

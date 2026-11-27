@@ -21,7 +21,7 @@ from app.models.event import Event
 from app.models.honeypot_session import HoneypotSession
 from app.models.sensor import Sensor, SensorHit
 from app.models.service import ServiceCatalog
-from app.services.c2_service import enqueue_task, list_agents
+from app.services.c2_service import enqueue_task, get_agent, list_agents
 
 TOOLS: list[dict] = [
     {
@@ -100,6 +100,16 @@ def _ts(dt) -> str:
     return dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
 
 
+def _limit(args: dict, default: int, cap: int = 100) -> int:
+    """Row limit clamped to 1..cap. A bare ``min(x, cap)`` lets a negative
+    value through, and SQLite reads a negative LIMIT as "no limit"."""
+    try:
+        value = int(args.get("limit") or default)
+    except (TypeError, ValueError):
+        value = default
+    return max(1, min(value, cap))
+
+
 # ---------------------------------------------------------------- tools
 def situation_overview(db: Session, args: dict) -> dict:
     from app.services.dashboard import dashboard_stats
@@ -122,7 +132,7 @@ def query_events(db: Session, args: dict) -> dict:
         stmt = stmt.where(Event.event_type == str(args["event_type"]))
     if args.get("source_ip"):
         stmt = stmt.where(Event.source_ip == str(args["source_ip"]))
-    rows = db.execute(stmt.limit(min(int(args.get("limit") or 20), 100))).scalars().all()
+    rows = db.execute(stmt.limit(_limit(args, 20, 100))).scalars().all()
     return {"count": len(rows), "events": [{
         "time": _ts(r.created_at), "type": r.event_type, "source_ip": r.source_ip,
         "path": r.path, "risk": r.risk_score, "decision": r.decision,
@@ -137,7 +147,7 @@ def top_attack_sources(db: Session, args: dict) -> dict:
         .where(Event.created_at >= cutoff, Event.source_ip != "")
         .group_by(Event.source_ip)
         .order_by(_f.count().desc())
-        .limit(min(int(args.get("limit") or 10), 50))
+        .limit(_limit(args, 10, 50))
     ).all()
     return {"sources": [{"ip": ip, "events": n, "max_risk": mx} for ip, n, mx in rows]}
 
@@ -159,12 +169,24 @@ def roster_list(db: Session, args: dict) -> dict:
     return {"count": len(out), "agents": out}
 
 
+TASK_SEND_TYPES = ("cmd", "nl_instruct", "beacon_deploy")
+
+
 def task_send(db: Session, args: dict, actor: str = "mcp") -> dict:
+    agent_id = str(args.get("agent_id") or "").strip()
+    command = str(args.get("command") or "").strip()
+    task_type = str(args.get("task_type") or "cmd")
+    if not get_agent(db, agent_id):
+        raise ValueError(f"unknown agent_id: {agent_id!r}")
+    if not command:
+        raise ValueError("command must not be empty")
+    if task_type not in TASK_SEND_TYPES:
+        raise ValueError(f"task_type must be one of {TASK_SEND_TYPES}")
     t = enqueue_task(
         db,
-        agent_id=str(args.get("agent_id") or ""),
-        task_type=str(args.get("task_type") or "cmd"),
-        command=str(args.get("command") or ""),
+        agent_id=agent_id,
+        task_type=task_type,
+        command=command,
         created_by=actor,
     )
     return {"dispatched": True, "task_id": t.id, "agent_id": t.agent_id,
@@ -222,7 +244,7 @@ def service_toggle(db: Session, args: dict) -> dict:
 def ssh_replay_recent(db: Session, args: dict) -> dict:
     rows = db.scalars(
         select(HoneypotSession).order_by(HoneypotSession.started_at.desc())
-        .limit(min(int(args.get("limit") or 8), 50))).all()
+        .limit(_limit(args, 8, 50))).all()
     return {"sessions": [{
         "session_id": r.session_id, "service": r.service,
         "source_ip": r.source_ip, "username": r.username,
@@ -251,5 +273,8 @@ def call_tool(db: Session, name: str, args: dict, actor: str = "mcp"):
     return {"error": f"unknown tool {name}"}
 
 
-def tools_for_permission(can_write: bool) -> list[dict]:
-    return TOOLS if can_write else [t for t in TOOLS if t["name"] not in WRITE_TOOLS]
+def tools_for_permission(can_write: bool, can_read: bool = True) -> list[dict]:
+    return [
+        t for t in TOOLS
+        if (t["name"] not in WRITE_TOOLS or can_write) and (t["name"] not in READ_TOOLS or can_read)
+    ]

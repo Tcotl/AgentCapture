@@ -82,7 +82,9 @@ def _listener_token_ok(db, agent_id: str, provided: str) -> bool:
         return True
     import hmac as _hmac
 
-    return bool(provided) and _hmac.compare_digest(provided.strip(), listener.registration_token)
+    return bool(provided) and _hmac.compare_digest(
+        provided.strip().encode("utf-8", "replace"), str(listener.registration_token or "").encode()
+    )
 
 
 def _provided_token(payload_token: str, request: Request) -> str:

@@ -21,6 +21,8 @@ os.environ.setdefault(
 # Demo environment default (vercel.com deployment): bootstrap admin uses
 # Admin@123 unless the operator overrides it in project env vars.
 os.environ.setdefault("BOOTSTRAP_ADMIN_PASSWORD", "Admin@123")
+# Hosted demo: "/" lands on the login page.
+os.environ.setdefault("DEMO_LANDING", "1")
 os.environ.setdefault("KNOWLEDGE_BASE_ROOT", "/tmp/knowledge_base")
 
 import sys  # noqa: E402
@@ -31,32 +33,5 @@ from starlette.requests import Request  # noqa: E402
 
 from app.main import app  # noqa: E402
 
-
-# TEMP diagnostics (remove after verifying): report importable form backend
-from app.core.config import get_settings as _gs  # noqa: E402
-
-@app.get("/api/__diag")
-def _diag():  # noqa: E402
-    import importlib.util
-    import sys
-    def real_form_parse():
-        try:
-            from multipart.multipart import parse_options_header
-            result = parse_options_header(b"application/x-www-form-urlencoded")
-            return "ok:" + repr(result)[:80]
-        except Exception as exc:
-            return "IMPORT/PARSE-ERR: " + repr(exc)
-    def real_starlette_form():
-        try:
-            from starlette.formparsers import FormParser
-            return "FormParser-ok:" + repr(FormParser)
-        except Exception as exc:
-            return "IMPORT-ERR: " + repr(exc)
-    return {
-        "python": sys.version.split()[0],
-        "real_form_parse": real_form_parse(),
-        "real_starlette_form": real_starlette_form(),
-        "app_loaded": True,
-    }
 
 # Vercel's Python runtime picks up an ASGI callable named `app`.

@@ -35,7 +35,7 @@ def verify_challenge_cookie(session_id: str, value: str | None) -> bool:
     if not value:
         return False
     expected = issue_challenge_token(session_id)
-    return hmac.compare_digest(expected, value.strip())
+    return hmac.compare_digest(expected.encode(), value.strip().encode("utf-8", "replace"))
 
 
 def render_challenge_page(token: str, *, portal_ticket: str = "", origin: str = "") -> str:

@@ -777,7 +777,9 @@
     document.getElementById('nt-rename-save').style.display = n.is_builtin ? 'none' : '';
     document.getElementById('nt-rename-input').disabled = !!n.is_builtin;
     document.getElementById('nt-notes-input').disabled = !!n.is_builtin;
-    document.getElementById('nt-insp-status').innerHTML = '<span class="status-' + (n.status || 'unknown') + '">' + (STATUS_TEXT[n.status] || n.status) + '</span>' + (state === 'stale' ? ' <span class="muted">(' + STALE_NOTE + ')</span>' : '');
+    // status comes from node heartbeats: only a plain word is used as-is
+    var ntStatus = /^[a-z]{1,16}$/.test(n.status || '') ? n.status : 'unknown';
+    document.getElementById('nt-insp-status').innerHTML = '<span class="status-' + ntStatus + '">' + (STATUS_TEXT[ntStatus] || ntStatus) + '</span>' + (state === 'stale' ? ' <span class="muted">(' + STALE_NOTE + ')</span>' : '');
     document.getElementById('nt-insp-type').textContent = n.type || '-';
     document.getElementById('nt-insp-listen').textContent = n.listen || '-';
     document.getElementById('nt-insp-seen').textContent = fmtSeen(n);

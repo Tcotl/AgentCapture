@@ -12,11 +12,11 @@
 {% endif %}
 
 <div class="cards" style="margin-bottom:16px" id="pc-stats-cards">
-  {{ metric_card(_('24h API 拉取'), '<span id="pc-stat-fetches">' ~ stats.fetches ~ '</span>') }}
-  {{ metric_card(_('24h 注册'), '<span id="pc-stat-registrations">' ~ stats.registrations ~ '</span>') }}
-  {{ metric_card(_('24h 心跳'), '<span id="pc-stat-heartbeats">' ~ stats.heartbeats ~ '</span>') }}
-  {{ metric_card(_('已收编 Agent'), '<span id="pc-stat-recruited">' ~ stats.recruited ~ '</span>') }}
-  {{ metric_card(_('24h 限速拦截'), '<span id="pc-stat-throttled">' ~ stats.throttled ~ '</span>') }}
+  {{ metric_card(_('24h API 拉取'), ('<span id="pc-stat-fetches">' ~ stats.fetches ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 注册'), ('<span id="pc-stat-registrations">' ~ stats.registrations ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 心跳'), ('<span id="pc-stat-heartbeats">' ~ stats.heartbeats ~ '</span>')|safe) }}
+  {{ metric_card(_('已收编 Agent'), ('<span id="pc-stat-recruited">' ~ stats.recruited ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 限速拦截'), ('<span id="pc-stat-throttled">' ~ stats.throttled ~ '</span>')|safe) }}
 </div>
 
 <section class="panel" style="margin-bottom:16px">

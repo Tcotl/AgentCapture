@@ -14,6 +14,7 @@ Pure stdlib — no external pcap tooling required.
 """
 from __future__ import annotations
 
+import secrets
 import struct
 from datetime import datetime, timezone
 
@@ -48,7 +49,9 @@ def open_protocol_session(*, service: str, source_ip: str, port: int,
 
     with SessionLocal() as db:
         row = HoneypotSession(
-            session_id=f"{service}-{source_ip}"[:64],
+            # one row per connection: the column is UNIQUE, and a bare
+            # "service-ip" id made every later connection from that IP fail
+            session_id=f"{service}-{source_ip}-{secrets.token_hex(4)}"[:64],
             service=service,
             source_ip=source_ip,
             port=port,

@@ -181,9 +181,10 @@ docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.de
 
 | 变量 | 默认值 | 接入场景取值 | 说明 |
 |------|--------|-------------|------|
-| `SECRET_KEY` | `change-me-...` | 随机 32+ 字符 | **必改**；蜜标令牌签名密钥 |
+| `SECRET_KEY` | 无（必填） | 随机 32+ 字符 | **必改**；会话签名 / 蜜标令牌密钥。非 dev 环境沿用出厂示例值会拒绝启动（`ALLOW_INSECURE_DEFAULTS=true` 仅限隔离实验环境） |
 | `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | 强口令 | **必改** |
 | `TRUST_PROXY_HEADERS` | `false` | `true`（方式一/二/三） | 信任前置 Nginx 的 `X-Forwarded-For`；不开启则来源 IP 全部记为 Nginx 地址，速率统计失效 |
+| `TRUSTED_PROXY_COUNT` | `1` | `1`（仅 Nginx）/ `2`（CDN + Nginx） | 可信代理层数。来源 IP 取 `X-Forwarded-For` 右起第 N 项，客户端伪造的左侧项一律忽略 |
 | `SITE_ID` | `local-demo` | 如 `portal-a` | 多站点事件归属标识 |
 | `INJECTOR_ENABLED` | `true` | `true` | 采集注入总开关 |
 | `AGENT_INJECTION_ENABLED` | `true` | `true` | 提示词注入开关 |
@@ -191,7 +192,7 @@ docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.de
 | `RECON_JSONP_ENABLED` | `true` | `true` | JSONP 画像开关 |
 | `CHALLENGE_ENABLED` | `true` | `true` | challenge 决策出 JS 质询页 |
 | `ISOLATION_TTL_MINUTES` | `60` | 按运营策略 | isolate / 蜜标回显的隔离持续时间 |
-| `NODE_AUTH_TOKEN` | 空 | 随机串 | 节点 API 认证；空 = 不校验（不推荐） |
+| `NODE_AUTH_TOKEN` | 空 | 自定义随机串 | 节点 API 认证令牌。留空时平台首次使用自动生成并保存（「子节点接入」页可查看）；接口始终要求 `X-Node-Token` |
 | `ALERTS_ENABLED` | `false` | 确认通道后 `true` | 默认干跑 |
 
 > **安全警示**：`TRUST_PROXY_HEADERS=true` 仅在 AC 端口**不可被客户端直连**时开启（仅前置 Nginx 可达）。若客户端可绕过 Nginx 直连 AC 并伪造 `X-Forwarded-For`，将导致速率统计被轮换 IP 绕过、甚至伪造白名单 IP 强制 allow。
@@ -630,7 +631,10 @@ X-Agent-Capture-Score: <0-100>
 | `HOST` / `PORT` | `0.0.0.0` / `4877` | 监听地址与端口 |
 | `SITE_ID` | `local-demo` | 站点归属标识 |
 | `DATABASE_URL` | `sqlite:///./agent_capture.db` | 数据库（可切 PostgreSQL） |
-| `SECRET_KEY` | `change-me-before-production` | 会话 / 蜜标签名密钥 |
+| `SECRET_KEY` | 无（必填） | 会话签名 / 蜜标令牌密钥；非 dev 环境沿用出厂示例值拒绝启动 |
+| `ALLOW_INSECURE_DEFAULTS` | `false` | 允许非 dev 环境使用出厂默认 `SECRET_KEY`（仅限隔离实验环境） |
+| `DEMO_LANDING` | `false` | `/`、`/help` 跳转控制台登录；dev 默认开启，非 dev 默认 404 |
+| `SESSION_COOKIE_SECURE` | `false` | HTTPS 部署置 `true`，会话 Cookie 加 `Secure` |
 | `SESSION_COOKIE_NAME` | `ach_sid` | 公开会话 Cookie 名 |
 | `ADMIN_SESSION_COOKIE_NAME` | `ach_admin` | 管理会话 Cookie 名 |
 | `CANARY_HEADER_NAME` | `X-Agent-Canary` | 蜜标回显头名 |
@@ -648,9 +652,10 @@ X-Agent-Capture-Score: <0-100>
 | `C2_ENABLED` | `true` | C2 子系统开关 |
 | `C2_POLL_INTERVAL` | `5` | implant 轮询间隔（秒） |
 | `C2_REGISTER_MAX_PER_IP_HOUR` | `10` | 单 IP 每小时匿名注册上限 |
-| `NODE_AUTH_TOKEN` | 空 | 节点 API 认证令牌 |
+| `NODE_AUTH_TOKEN` | 空 | 节点 API 认证令牌（留空则自动生成） |
 | `ALERTS_ENABLED` | `false` | 告警真实投递开关 |
 | `TRUST_PROXY_HEADERS` | `false` | 信任转发头（见 §4.2 警示） |
+| `TRUSTED_PROXY_COUNT` | `1` | 可信代理层数（来源 IP 自 `X-Forwarded-For` 右起第 N 项取） |
 | `CHALLENGE_ENABLED` | `true` | JS 质询开关 |
 | `CHALLENGE_COOKIE_NAME` | `ach_chal` | 质询 Cookie 名 |
 | `ISOLATION_TTL_MINUTES` | `60` | 隔离持续时间 |

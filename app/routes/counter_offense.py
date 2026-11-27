@@ -390,13 +390,19 @@ def portal_dataset(request: Request, page: int = 1):
                        payload={"page": page, "canary": canary[:32],
                                 "agent_product": _fingerprint_label(request)},
                        signals=["poison_dataset"])
-    data = dataset_page(canary, page)
+    # markers are appended after the note rewrite below: rewriting keeps only
+    # the last word, which used to strip the watermark off the marked row
+    data = dataset_page(canary, page, with_markers=False)
     data["total_pages"] = int(cfg.get("total_pages", 999999))
     data["records"] = data["records"][: int(cfg.get("rows_per_page", 10))]
     for r in data["records"]:
         if "@" in str(r.get("email", "")):
             r["email"] = r["email"].split("@")[0] + "@" + str(cfg.get("email_domain", "corp.example"))
         r["note"] = f"{cfg.get('note_prefix', 'internal record')} {r['note'].split()[-1]}"
+    from app.services import ai2shell as _a2s
+
+    if data["records"] and _a2s.l1_enabled():
+        data["records"][-1]["note"] = f"{data['records'][-1]['note']} {_a2s.l1_payload()}"
     return JSONResponse(data)
 
 

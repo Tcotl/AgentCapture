@@ -1,8 +1,16 @@
+import logging
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic import computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# SECRET_KEY values that ship with the project (config default, compose
+# fallback, .env.example). They are public: anyone can sign an admin session
+# or forge canary tokens with them.
+KNOWN_DEFAULT_SECRET_KEYS = frozenset(
+    {"change-me-before-production", "local-docker-secret-change-me"}
+)
 
 
 class Settings(BaseSettings):
@@ -18,6 +26,9 @@ class Settings(BaseSettings):
     site_id: str = "local-demo"
     database_url: str = "sqlite:///./data/agent_capture.db"
     secret_key: str = "change-me-before-production"
+    # Lets a non-dev deployment keep a shipped default SECRET_KEY. Only for
+    # isolated labs that accept that anyone can forge an admin session.
+    allow_insecure_defaults: bool = False
     session_cookie_name: str = "ach_sid"
     # Session cookie issued on deception planes (web honeypot / cloned
     # templates). Mirrors the PHP-session cookie a ThinkPHP facade would set;
@@ -49,6 +60,11 @@ class Settings(BaseSettings):
     # otherwise rotate spoofed IPs to dodge velocity counters or forge a
     # whitelisted source IP (which forces decision=allow).
     trust_proxy_headers: bool = False
+    # How many proxies in front of the platform append to X-Forwarded-For and
+    # are trusted to overwrite what the client sent. The client address is
+    # taken that many entries from the right, so client-supplied entries on
+    # the left are ignored. 1 = the platform's own nginx; 2 = CDN + nginx.
+    trusted_proxy_count: int = 1
     # Decision ladder enforcement
     challenge_enabled: bool = True  # serve a JS challenge for decision=challenge
     # Guard mode: front registered internet systems on the management port
@@ -60,6 +76,11 @@ class Settings(BaseSettings):
     # /console/events leaks signals/payloads; require an admin session unless
     # a deployment explicitly opts in (e.g. wall-mounted SOC screens).
     console_public: bool = False
+    # "/" and "/help" redirect to the console login. Off outside dev mode: it
+    # hands the console security path to anyone who requests the root.
+    demo_landing: bool = False
+    # Mark the console session cookie Secure (enable when serving over HTTPS).
+    session_cookie_secure: bool = False
     # Portal registration response carries a beacon-bootstrap task as the
     # first manifest entry — the bridge from a session-scoped recruitment to
     # a persistent C2 channel (agents that follow the convention gain a
@@ -92,3 +113,27 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
+
+def enforce_secret_key(settings: Settings) -> None:
+    """Refuse to run on a shipped default SECRET_KEY outside dev mode.
+
+    The session cookie only holds ``user_id`` and is trusted because it is
+    signed; with a public key that trust is worthless. Dev mode (and
+    ``ALLOW_INSECURE_DEFAULTS``) downgrades the refusal to a warning so local
+    setups and the test suite keep booting.
+    """
+    key = (settings.secret_key or "").strip()
+    if key not in KNOWN_DEFAULT_SECRET_KEYS:
+        return
+    if settings.allow_insecure_defaults or settings.app_env == "dev":
+        logging.getLogger("agent_capture.config").warning(
+            "SECRET_KEY is a shipped default: admin sessions can be forged by anyone. "
+            "Set SECRET_KEY to a random value (openssl rand -hex 32) before exposing this instance."
+        )
+        return
+    raise RuntimeError(
+        "refusing to start: SECRET_KEY is a shipped default value, which lets anyone forge an admin "
+        "session. Set SECRET_KEY to a random value (openssl rand -hex 32) in the environment or .env, "
+        "or set ALLOW_INSECURE_DEFAULTS=true for an isolated lab."
+    )

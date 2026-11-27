@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models.c2_agent import C2Agent
 from app.models.c2_task import C2Task
+from app.services.timefmt import as_utc
 
 settings = get_settings()
 
@@ -27,6 +28,9 @@ C2_STALE_AFTER_SECONDS = 90
 C2_OFFLINE_AFTER_SECONDS = 300
 C2_LEASE_TTL_SECONDS = 90
 C2_LEASE_MAX_RETRIES = 3
+# Statuses an agent receipt may set on a task, and how much of its output is kept.
+TASK_TERMINAL_STATUSES = ("completed", "failed")
+TASK_OUTPUT_MAX_CHARS = 20000
 
 
 # ---------------------------------------------------------------------------
@@ -375,10 +379,12 @@ def acknowledge_task(
     task = db.scalar(stmt)
     if not task:
         return None
-    task.status = status
+    # A receipt may only close a task. Anything but the two terminal states
+    # (a re-armed "dispatched", an arbitrary string) is treated as completed.
+    task.status = status if status in TASK_TERMINAL_STATUSES else "completed"
     task.completed_at = datetime.now(timezone.utc)
     if output:
-        task.output = output
+        task.output = str(output)[:TASK_OUTPUT_MAX_CHARS]
     if result_json:
         task.result_json = result_json
     if file_name:
@@ -460,7 +466,7 @@ def serialize_task_full(task: C2Task) -> dict:
     lease_expired = bool(
         task.status == "dispatched"
         and task.lease_expires_at is not None
-        and task.lease_expires_at < datetime.now(timezone.utc)
+        and as_utc(task.lease_expires_at) < datetime.now(timezone.utc)
     )
     return {
         "id": task.id,
@@ -479,7 +485,8 @@ def serialize_task_full(task: C2Task) -> dict:
     }
 
 
-def agent_task_count(db: Session, agent_id: str) -> int:    return int(
+def agent_task_count(db: Session, agent_id: str) -> int:
+    return int(
         db.scalar(select(func.count()).select_from(C2Task).where(C2Task.agent_id == agent_id)) or 0
     )
 

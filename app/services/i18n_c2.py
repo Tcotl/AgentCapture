@@ -312,6 +312,7 @@ EN = {
     "监听中": "Listening",
     "监听器": "Listener",
     "监听端口": "Listen port",
+    " 字节 — 点「下载脚本」保存)\n": " bytes — click “Download script” to save)\n",
     "绑定 C2 监听器（植入物将携带注册令牌）": "Bind a C2 listener (the implant carries its registration token)",
     "绑定地址": "Bind address",
     "节点名称 // NODE_NAME": "Node name // NODE_NAME",

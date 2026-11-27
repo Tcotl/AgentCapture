@@ -330,6 +330,8 @@ cp .env.example .env.docker
 HOST_PORT=4877 docker compose --env-file .env.docker up -d --build
 ```
 
+启动前先在 `.env.docker` 填好 `SECRET_KEY`（`openssl rand -hex 32`）：未设置时 compose 拒绝启动；非 dev 环境沿用示例值时应用拒绝启动。
+
 ### 方式三：本地开发部署
 
 ```bash
@@ -361,10 +363,10 @@ vercel --prod                    # 一键部署（仓库内置 vercel.json）
 
 **管理平面（默认 4877）**：
 
-- **首页**：http://127.0.0.1:4877/
+- **首页**：http://127.0.0.1:4877/（仅开发模式；非 dev 环境根路径返回 404，请通过下方安全路径进入）
 - **后台登录**：http://127.0.0.1:4877/agentcapture/（默认安全路径，未登录自动跳转登录页）
-- **态势大屏**：http://127.0.0.1:4877/admin/big-screen
-- **蜜罐会话回放**：http://127.0.0.1:4877/admin/honeypot-sessions
+- **态势大屏**：http://127.0.0.1:4877/agentcapture/admin/big-screen
+- **蜜罐会话回放**：http://127.0.0.1:4877/agentcapture/admin/honeypot-sessions
 - **事件控制台**：http://127.0.0.1:4877/console/events（需管理员登录）
 - **C2 监听 API**：http://127.0.0.1:4877/c2/*
 - **健康检查**：http://127.0.0.1:4877/healthz

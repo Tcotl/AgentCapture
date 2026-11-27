@@ -500,7 +500,7 @@ label.fl > span::before { content:"▸ "; color:var(--tech-cyan); opacity:0.9; }
       </div>
     </div>
 
-    
+    <script>
     /* 木马捆绑：VPN 预设联动（独立作用域，避免与主控制台脚本冲突） */
     (function(){
       var PRESETS = {
@@ -518,7 +518,7 @@ label.fl > span::before { content:"▸ "; color:var(--tech-cyan); opacity:0.9; }
         document.getElementById('bundler-vpn-url').value = p.vpn_url;
       });
     })();
-    
+    </script>
 
     <!-- console dock：仅 table/tasks 可见且选中主机时展示（源约定） -->
     <div class="mc-dock" id="console-dock" style="display:none">
@@ -533,7 +533,7 @@ label.fl > span::before { content:"▸ "; color:var(--tech-cyan); opacity:0.9; }
   </div>
 </div>
 
-
+<script>
 /* Unified fetch wrapper for this console: surface network / HTTP failures via
    the shared base.html toast, then rethrow so callers keep their .then chains. */
 async function mcFetch(url, opts) {
@@ -547,8 +547,8 @@ async function mcFetch(url, opts) {
   }
   return res;
 }
-
-
+</script>
+<script>
 /* Populate the bundler's listener binding select from the implant listener
    registry (includes registration tokens — operator-facing console only). */
 (function () {
@@ -568,7 +568,7 @@ async function mcFetch(url, opts) {
     .catch(function () { /* mcFetch 已 toast；失败时退化为仅匿名模式 */ });
 })();
 </script>
-
+<script>
 /* =========================================================================
    Managed console — behaviour mirrors PentestManusWeb ManagedClientConsole:
    single overview poll (5s) feeds every tab; tab switch is local-only;
@@ -624,46 +624,34 @@ function log(text, kind) {
   out.scrollTop = out.scrollHeight;
 }
 
-function fmtTime(v){ if (!v) return \'-\'; var d = new Date(v); return isNaN(d.getTime()) ? v : d.toLocaleString(\'zh-CN\',{hour12:false}); }
-
-function log(text, kind) {
-  var out = $(\'#dock-output\');
-  var div = document.createElement(\'div\');
-  div.className = \'l-\' + (kind || \'info\');
-  div.textContent = (kind === \'command\' ? \'shell> \' : \'\') + text;
-  out.appendChild(div);
-  while (out.children.length > 120) out.removeChild(out.firstChild);
-  out.scrollTop = out.scrollHeight;
-}
-
 function switchTab(name) {
   state.tab = name;
-  $$(\'.mc-tab[data-mctab]\').forEach(function(b){ b.classList.toggle(\'primary\', b.dataset.mctab === name); });
-  $$(\'.tab-content\').forEach(function(c){ c.style.display = (c.id === \'tab-\' + name) ? \'block\' : \'none\'; });
+  $$('.mc-tab[data-mctab]').forEach(function(b){ b.classList.toggle('primary', b.dataset.mctab === name); });
+  $$('.tab-content').forEach(function(c){ c.style.display = (c.id === 'tab-' + name) ? 'block' : 'none'; });
   renderDock();
-  if (name === \'listeners\') loadListeners();
-  if (name === \'msf\') loadMsfStatus();
-  if (name === \'beacons\') { populateListenerSelect(); initArtifactUI(); }
+  if (name === 'listeners') loadListeners();
+  if (name === 'msf') loadMsfStatus();
+  if (name === 'beacons') { populateListenerSelect(); initArtifactUI(); }
 }
 
 /* ---------------- overview polling ---------------- */
 
 function loadOverview() {
-  mcFetch(\'/api/admin/managed/overview\').then(function(r){ return r.json(); }).then(function(data){
+  mcFetch('/api/admin/managed/overview').then(function(r){ return r.json(); }).then(function(data){
     state.overview = data;
-    $(\'#t-online\').textContent = data.stats.onlineHosts;
-    $(\'#t-hosts\').textContent = data.stats.hosts;
-    $(\'#t-tasks\').textContent = data.tasks.length;
-    var pw = $(\'#t-pending-wrap\'), pending = data.stats.pendingApprovals;
-    pw.style.display = pending ? \'inline\' : \'none\';
-    $(\'#t-pending\').textContent = pending;
-    $(\'#overview-generated\').textContent = {{ _('更新于') | tojson }} + \' \' + new Date().toLocaleTimeString(\'zh-CN\', {hour12:false});
+    $('#t-online').textContent = data.stats.onlineHosts;
+    $('#t-hosts').textContent = data.stats.hosts;
+    $('#t-tasks').textContent = data.tasks.length;
+    var pw = $('#t-pending-wrap'), pending = data.stats.pendingApprovals;
+    pw.style.display = pending ? 'inline' : 'none';
+    $('#t-pending').textContent = pending;
+    $('#overview-generated').textContent = {{ _('更新于') | tojson }} + ' ' + new Date().toLocaleTimeString('zh-CN', {hour12:false});
     renderHosts(data.hosts || []);
     renderTasks(data.tasks || []);
     renderDock();
-    if (state.tab === \'listeners\') renderListenerCards(data.listeners || []);
+    if (state.tab === 'listeners') renderListenerCards(data.listeners || []);
     if (dp.hostId !== null) loadDp();
-  }).catch(function(e){ log(\'[err] overview 加载失败: \' + e.message, \'error\'); });
+  }).catch(function(e){ log('[err] overview 加载失败: ' + e.message, 'error'); });
 }
 
 function selectedHost() {
@@ -677,26 +665,91 @@ function hostTasks(hostId) {
 function listenerName(id) {
   var ls = (state.overview || {}).listeners || [];
   for (var i = 0; i < ls.length; i++) if (ls[i].id === id) return ls[i].name;
-  return id ? (\'#\' + id) : \'-\';
+  return id ? ('#' + id) : '-';
 }
 
 function renderHosts(hosts) {
-  var rows = \'\';
+  var rows = '';
   hosts.forEach(function(h){
-    var sel = state.selectedHostId === h.id ? \' selected\' : \'\';
-    var note = (h.metadata || {}).note || \'\';
-    rows += \'<tr class=') | tojson }}mc-row' + sel + '" data-id="' + h.id + '" onclick="clickHost(' + h.id + ',event)" ondblclick="dblClickHost(' + h.id + ')" oncontextmenu="showHostMenu(event, ' + h.id + ')">'
+    var sel = state.selectedHostId === h.id ? ' selected' : '';
+    var note = (h.metadata || {}).note || '';
+    rows += '<tr class="mc-row' + sel + '" data-id="' + h.id + '" onclick="clickHost(' + h.id + ',event)" ondblclick="dblClickHost(' + h.id + ')" oncontextmenu="showHostMenu(event, ' + h.id + ')">'
       + '<td><span class="mc-dot ' + esc(h.status) + '"></span></td>'
       + '<td><code class="mc-mono">' + esc((h.externalIps||[])[0] || '-') + '</code></td>'
       + '<td><code class="mc-mono">' + esc((h.internalIps||[])[0] || '-') + '</code></td>'
       + '<td>' + esc(h.username || '-') + '</td>'
-      + '<td>' + esc(h.hostname || h.displayName || '-') + (h.metadata && h.metadata.archived ? ' <span class="badge badge-warning" style="margin-left:4px">已归档</span>' : '') + '</td>'\n      + '<td>' + esc(h.osVersion || h.platform || '-') + '</td>'\n      + '<td>' + esc(h.architecture || '-') + '</td>'\n      + '<td>' + esc(listenerName(h.listenerId)) + '</td>'\n      + '<td class="muted-sm">' + esc(fmtTime(h.lastSeenAt)) + '</td>'
+      + '<td>' + esc(h.hostname || h.displayName || '-') + (h.metadata && h.metadata.archived ? ' <span class="badge badge-warning" style="margin-left:4px">已归档</span>' : '') + '</td>'
+      + '<td>' + esc(h.osVersion || h.platform || '-') + '</td>'
+      + '<td>' + esc(h.architecture || '-') + '</td>'
+      + '<td>' + esc(listenerName(h.listenerId)) + '</td>'
+      + '<td class="muted-sm">' + esc(fmtTime(h.lastSeenAt)) + '</td>'
       + '<td class="muted-sm mc-note-cell" title="' + esc(note) + '">' + esc(note || '-') + '</td>'
-      + '<td><button class="mc-x" title="删除主机" onclick="deleteHost(' + h.id + ',event)">✕</button></td>'
+      + '<td><button class="mc-x" title={{ _('删除主机') | tojson }} onclick="deleteHost(' + h.id + ',event)">✕</button></td>'
       + '</tr>';
   });
   if (!hosts.length) {
-    $('#hosts-tbody').innerHTML = '<tr><td colspan="11" class="empty-cell"><span class="muted">暂无 Beacon 上线</span></td></tr>';\n  } else {\n    $('#hosts-tbody').innerHTML = rows;\n  }\n  if (state.selectedHostId && !hosts.some(function(h){ return h.id === state.selectedHostId; })) {\n    state.selectedHostId = null; state.interactMode = false;\n  }\n}\n\nfunction clickHost(id, ev) { selectHost(id, false); }\nfunction dblClickHost(id) { selectHost(id, true); }\n\nfunction selectHost(id, engage) {\n  state.selectedHostId = id;\n  if (engage) state.interactMode = true;\n  $$('tr.mc-row').forEach(function(r){ r.classList.toggle('selected', +r.dataset.id === id); });\n  var h = selectedHost();\n  if (!h) return;\n  var label = h.hostname || h.displayName || ('#' + id);\n  if (state.interactMode) {\n    $('#cmd-prefix').textContent = label + '> ';\n    if (engage) log('[sys] 已绑定交互目标：' + label + '（' + ((h.externalIps||[])[0]||'-') + '）', 'info');\n  }\n  renderDock();\n}\n\nfunction latestTaskOf(hostId) {\n  var ts = hostTasks(hostId);\n  return ts.length ? ts[0] : null;\n}\n\n/* 16-item info strip — source infoItems parity. */\nfunction renderInfoStrip() {\n  var h = selectedHost();\n  if (!h) { $('#info-strip').innerHTML = ''; return; }\n  var tasks = hostTasks(h.id);\n  var queued = tasks.filter(function(t){ return t.status === 'queued'; }).length;\n  var latest = latestTaskOf(h.id);\n  var sessionLabel = '-';\n  var sessions = (state.overview || {}).sessions || [];\n  for (var i = 0; i < sessions.length; i++) if (sessions[i].hostId === h.id) { sessionLabel = '#' + sessions[i].id; break; }\n  var items = [\n    ['外部 IP', (h.externalIps||[])[0] || '-'],\n    ['内部 IP', (h.internalIps||[]).join(', ') || '-'],\n    ['用户', h.username || '-', h.username === 'root' ? 'root' : ''],\n    ['主机名', h.hostname || h.displayName || '-'],\n    ['系统', h.osVersion || h.platform || '-'],\n    ['架构', h.architecture || '-'],\n    ['状态', h.status],\n    ['最后心跳', fmtTime(h.lastSeenAt)],\n    ['会话', sessionLabel],\n    ['传输通道', listenerName(h.listenerId)],\n    ['任务', '共 ' + tasks.length + ' 条'],\n    ['租约', latest ? (latest.taskCode || ('#' + latest.id)) : '-'],\n    ['排队任务', String(queued)],\n    ['运行中任务', String((state.overview.runtimeSummary || {}).runningTaskCount || 0)],\n    ['租约异常', String(((state.overview.leaseDiagnostics || {}).reclaimedTasks || 0) + ((state.overview.leaseDiagnostics || {}).failedTasks || 0))],\n    ['最近任务', latest ? (latest.title || latest.taskType) : '-'],\n  ];\n  var html = '';\n  items.forEach(function(it){\n    html += '<div class="mc-info-item"><div class="label">' + esc(it[0]) + '</div>'
+    $('#hosts-tbody').innerHTML = '<tr><td colspan="11" class="empty-cell"><span class="muted">暂无 Beacon 上线</span></td></tr>';
+  } else {
+    $('#hosts-tbody').innerHTML = rows;
+  }
+  if (state.selectedHostId && !hosts.some(function(h){ return h.id === state.selectedHostId; })) {
+    state.selectedHostId = null; state.interactMode = false;
+  }
+}
+
+function clickHost(id, ev) { selectHost(id, false); }
+function dblClickHost(id) { selectHost(id, true); }
+
+function selectHost(id, engage) {
+  state.selectedHostId = id;
+  if (engage) state.interactMode = true;
+  $$('tr.mc-row').forEach(function(r){ r.classList.toggle('selected', +r.dataset.id === id); });
+  var h = selectedHost();
+  if (!h) return;
+  var label = h.hostname || h.displayName || ('#' + id);
+  if (state.interactMode) {
+    $('#cmd-prefix').textContent = label + '> ';
+    if (engage) log('[sys] 已绑定交互目标：' + label + '（' + ((h.externalIps||[])[0]||'-') + '）', 'info');
+  }
+  renderDock();
+}
+
+function latestTaskOf(hostId) {
+  var ts = hostTasks(hostId);
+  return ts.length ? ts[0] : null;
+}
+
+/* 16-item info strip — source infoItems parity. */
+function renderInfoStrip() {
+  var h = selectedHost();
+  if (!h) { $('#info-strip').innerHTML = ''; return; }
+  var tasks = hostTasks(h.id);
+  var queued = tasks.filter(function(t){ return t.status === 'queued'; }).length;
+  var latest = latestTaskOf(h.id);
+  var sessionLabel = '-';
+  var sessions = (state.overview || {}).sessions || [];
+  for (var i = 0; i < sessions.length; i++) if (sessions[i].hostId === h.id) { sessionLabel = '#' + sessions[i].id; break; }
+  var items = [
+    ['外部 IP', (h.externalIps||[])[0] || '-'],
+    ['内部 IP', (h.internalIps||[]).join(', ') || '-'],
+    ['用户', h.username || '-', h.username === 'root' ? 'root' : ''],
+    ['主机名', h.hostname || h.displayName || '-'],
+    ['系统', h.osVersion || h.platform || '-'],
+    ['架构', h.architecture || '-'],
+    ['状态', h.status],
+    ['最后心跳', fmtTime(h.lastSeenAt)],
+    ['会话', sessionLabel],
+    ['传输通道', listenerName(h.listenerId)],
+    [{{ _('任务') | tojson }}, '共 ' + tasks.length + ' 条'],
+    ['租约', latest ? (latest.taskCode || ('#' + latest.id)) : '-'],
+    ['排队任务', String(queued)],
+    ['运行中任务', String((state.overview.runtimeSummary || {}).runningTaskCount || 0)],
+    ['租约异常', String(((state.overview.leaseDiagnostics || {}).reclaimedTasks || 0) + ((state.overview.leaseDiagnostics || {}).failedTasks || 0))],
+    ['最近任务', latest ? (latest.title || latest.taskType) : '-'],
+  ];
+  var html = '';
+  items.forEach(function(it){
+    html += '<div class="mc-info-item"><div class="label">' + esc(it[0]) + '</div>'
           + '<div class="value' + (it[2] ? ' ' + it[2] : '') + '">' + esc(it[1]) + '</div></div>';
   });
   $('#info-strip').innerHTML = html;
@@ -707,9 +760,61 @@ function renderQuickActions() {
   QUICK_ACTIONS.forEach(function(a, i){
     html += '<button type="button" class="mc-qbtn" onclick="quickAction(' + i + ')">' + a.label + '</button>';
   });
-  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptWriteFile()">写文件</button>';\n  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptKill()">终止进程</button>';\n  $('#quick-actions').innerHTML = html;\n}\n\n/* dock visibility rule from source: only on table/tasks with a selected host\n   and after double-click engagement. */\nfunction renderDock() {\n  var dock = $('#console-dock');\n  var show = !!state.selectedHostId && (state.tab === 'table' || state.tab === 'tasks') && state.interactMode;\n  dock.style.display = show ? 'block' : 'none';\n  if (!show) return;\n  renderInfoStrip();\n  renderQuickActions();\n  renderTranscriptMerge();\n}\n\nfunction renderTranscriptMerge() {\n  var h = selectedHost();\n  if (!h) return;\n  var lines = [];\n  hostTasks(h.id).slice().reverse().forEach(function(t){\n    if (t.commandText) lines.push({ cls:'l-command', text:t.commandText });\n    if (['completed','failed','cancelled'].indexOf(t.status) >= 0 && t.resultSummary) {\n      lines.push({ cls: t.status === 'completed' ? 'l-result' : 'l-error', text:t.resultSummary });\n    }\n  });\n  var existing = $('#dock-output').querySelectorAll('.l-command,.l-result,.l-error:not(.local)');\n  // Local lines (operator echo / errors) persist; transcript lines are re-rendered.\n  var locals = [];\n  $('#dock-output').querySelectorAll('.l-info,.l-ok,[data-local]').forEach(function(n){ locals.push(n); });\n  $('#dock-output').innerHTML = '';\n  locals.forEach(function(n){ $('#dock-output').appendChild(n); });\n  lines.slice(-80).forEach(function(l){\n    var div = document.createElement('div');\n    div.className = l.cls;\n    div.textContent = l.text;\n    $('#dock-output').appendChild(div);\n  });\n  $('#dock-output').scrollTop = $('#dock-output').scrollHeight;\n}\n\n/* ---------------- tasks tab ---------------- */\n\nfunction renderTasks(tasks) {\n  var names = {};\n  ((state.overview || {}).hosts || []).forEach(function(h){ names[h.id] = h.hostname || h.displayName || ('#' + h.id); });\n  var scoped = state.selectedHostId ? tasks.filter(function(t){ return t.hostId === state.selectedHostId; }) : tasks;\n  var rows = '';\n  scoped.forEach(function(t){\n    var actions = '';\n    if (t.approvalStatus === 'pending') {\n      actions = '<button class="btn-ghost" onclick="reviewTask(' + t.id + ',\"approve\\')\">批准</button> <button class=\"btn-ghost danger\" onclick=\"reviewTask(" + t.id + ",\\'reject\\')\">拒绝</button>";
+  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptWriteFile()">写文件</button>';
+  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptKill()">终止进程</button>';
+  $('#quick-actions').innerHTML = html;
+}
+
+/* dock visibility rule from source: only on table/tasks with a selected host
+   and after double-click engagement. */
+function renderDock() {
+  var dock = $('#console-dock');
+  var show = !!state.selectedHostId && (state.tab === 'table' || state.tab === 'tasks') && state.interactMode;
+  dock.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  renderInfoStrip();
+  renderQuickActions();
+  renderTranscriptMerge();
+}
+
+function renderTranscriptMerge() {
+  var h = selectedHost();
+  if (!h) return;
+  var lines = [];
+  hostTasks(h.id).slice().reverse().forEach(function(t){
+    if (t.commandText) lines.push({ cls:'l-command', text:t.commandText });
+    if (['completed','failed','cancelled'].indexOf(t.status) >= 0 && t.resultSummary) {
+      lines.push({ cls: t.status === 'completed' ? 'l-result' : 'l-error', text:t.resultSummary });
+    }
+  });
+  var existing = $('#dock-output').querySelectorAll('.l-command,.l-result,.l-error:not(.local)');
+  // Local lines (operator echo / errors) persist; transcript lines are re-rendered.
+  var locals = [];
+  $('#dock-output').querySelectorAll('.l-info,.l-ok,[data-local]').forEach(function(n){ locals.push(n); });
+  $('#dock-output').innerHTML = '';
+  locals.forEach(function(n){ $('#dock-output').appendChild(n); });
+  lines.slice(-80).forEach(function(l){
+    var div = document.createElement('div');
+    div.className = l.cls;
+    div.textContent = l.text;
+    $('#dock-output').appendChild(div);
+  });
+  $('#dock-output').scrollTop = $('#dock-output').scrollHeight;
+}
+
+/* ---------------- tasks tab ---------------- */
+
+function renderTasks(tasks) {
+  var names = {};
+  ((state.overview || {}).hosts || []).forEach(function(h){ names[h.id] = h.hostname || h.displayName || ('#' + h.id); });
+  var scoped = state.selectedHostId ? tasks.filter(function(t){ return t.hostId === state.selectedHostId; }) : tasks;
+  var rows = '';
+  scoped.forEach(function(t){
+    var actions = '';
+    if (t.approvalStatus === 'pending') {
+      actions = '<button class="btn-ghost" onclick="reviewTask(' + t.id + ',\'approve\')">批准</button> <button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'reject\')">拒绝</button>';
     } else if (['queued','leased','running','pending_approval'].indexOf(t.status) >= 0) {
-      actions = '<button class="btn-ghost danger" onclick="reviewTask(' + t.id + ",\\'cancel\\')\">取消</button>";
+      actions = '<button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'cancel\')">取消</button>';
     }
     rows += '<tr><td>' + t.id + '</td><td><code class="mc-mono">' + esc(t.taskCode || '-') + '</code></td>'
       + '<td><code class="mc-mono">' + esc(t.taskType) + '</code></td>'
@@ -720,7 +825,7 @@ function renderQuickActions() {
       + '<td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(t.resultSummary || '') + '">' + esc((t.resultSummary || '-').substr(0,80)) + '</td>'
       + '<td style="white-space:nowrap">' + actions + '</td></tr>';
   });
-  $('#tasks-tbody').innerHTML = rows || "<tr><td colspan=\"9\" class=\"empty-cell\"><span class=\"muted\">任务队列为空</span></td></tr>";
+  $('#tasks-tbody').innerHTML = rows || '<tr><td colspan="9" class="empty-cell"><span class="muted">任务队列为空</span></td></tr>';
 }
 
 /* ---------------- dispatch ---------------- */
@@ -859,11 +964,11 @@ function renderListenerCards(listeners) {
       + '<div class="mc-mono muted-sm" style="margin-bottom:8px">' + esc(l.transport) + ' · ' + esc(l.bindAddress) + ':' + l.bindPort + (l.tlsEnabled ? ' · TLS' : '') + '</div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
       + '<button class="btn-ghost" onclick="toggleManagedListener(' + l.id + ',\'' + (l.status === 'active' ? 'disabled' : 'active') + '\')">' + (l.status === 'active' ? {{ _('停止') | tojson }} : {{ _('启动') | tojson }}) + '</button>'
-      + '<button class="btn-ghost" onclick="rotateManagedListener(' + l.id + ")\">轮换</button>"
-      + '<button class="btn-ghost danger" onclick="deleteManagedListener(' + l.id + ")\">删除</button>"
+      + '<button class="btn-ghost" onclick="rotateManagedListener(' + l.id + ')">轮换</button>'
+      + '<button class="btn-ghost danger" onclick="deleteManagedListener(' + l.id + ')">删除</button>'
       + '</div></div>';
   });
-  $('#listener-grid').innerHTML = html || "<div class=\"empty-cell\"><span class=\"muted\">暂无监听器</span></div>";
+  $('#listener-grid').innerHTML = html || '<div class="empty-cell"><span class="muted">暂无监听器</span></div>';
 }
 
 function createListener(ev) {
@@ -968,9 +1073,9 @@ function copyBeacon() {
 function loadMsfStatus() {
   mcFetch('/api/admin/msf/status').then(function(r){ return r.json(); }).then(function(data){
     var bar = $('#msf-status-bar');
-    if (!data.available) bar.innerHTML = "<span style=\"color:var(--warning)\">⚠ 降级模式</span> — " + esc(data.reason || '');
-    else if (data.connected) { bar.innerHTML = "<span style=\"color:var(--success)\">● 已连接 msfrpcd " + esc(data.version) + '</span>'; loadMsfSessions(); }
-    else bar.innerHTML = "<span style=\"color:var(--warning)\">○ 未连接</span> — " + esc(data.reason || {{ _('守护进程未运行') | tojson }});
+    if (!data.available) bar.innerHTML = '<span style="color:var(--warning)">⚠ 降级模式</span> — ' + esc(data.reason || '');
+    else if (data.connected) { bar.innerHTML = '<span style="color:var(--success)">● 已连接 msfrpcd ' + esc(data.version) + '</span>'; loadMsfSessions(); }
+    else bar.innerHTML = '<span style="color:var(--warning)">○ 未连接</span> — ' + esc(data.reason || {{ _('守护进程未运行') | tojson }});
     var sel = $('#msf-payload-select');
     if (!sel.options.length) (data.payloadPresets || []).forEach(function(p){
       var o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o);
@@ -1014,9 +1119,9 @@ function loadMsfSessions() {
     (data.sessions || []).forEach(function(s){
       rows += '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.type) + '</td><td>' + esc(s.info) + '</td>'
         + '<td><code class="mc-mono">' + esc(s.tunnelPeer || '-') + '</code></td>'
-        + '<td><button class="btn-ghost danger" onclick="closeMsfSession(\'' + esc(s.id) + "\\')\">关闭</button></td></tr>";
+        + '<td><button class="btn-ghost danger" onclick="closeMsfSession(\'' + esc(s.id) + '\')">关闭</button></td></tr>';
     });
-    $('#msf-sessions-tbody').innerHTML = rows || "<tr><td colspan=\"5\" class=\"empty-hint\">暂无 MSF 会话</td></tr>";
+    $('#msf-sessions-tbody').innerHTML = rows || '<tr><td colspan="5" class="empty-hint">暂无 MSF 会话</td></tr>';
   }).catch(function(){ $('#msf-sessions-tbody').innerHTML=''; });
 }
 function closeMsfSession(id) {
@@ -1073,7 +1178,7 @@ function initArtifactUI() {
     label.className = 'art-card' + (i === 0 ? ' selected' : '');
     label.innerHTML = '<input type="radio" name="artfmt" value="' + f.id + '"' + (i===0?' checked':'') + '>'
       + '<div class="af-name">' + f.id + '</div><div class="af-desc">' + f.desc
-      + "<br><span style=\"opacity:.7\">平台: " + f.plats + '</span></div>';
+      + '<br><span style="opacity:.7">平台: ' + f.plats + '</span></div>';
     label.addEventListener('click', function() {
       grid.querySelectorAll('.art-card').forEach(function(c){ c.classList.remove('selected'); });
       label.classList.add('selected');
@@ -1108,7 +1213,7 @@ function generateArtifact() {
     state.lastArtifact = d;
     var head = '== ' + d.filename + ' ==\n';
     var bodyText = d.is_binary
-      ? {{ _('(二进制产物 ') | tojson }} + ((d.config||{}).size || '?') + {{ _(' 字节 — 点「下载脚本」保存)\\n') | tojson }}
+      ? {{ _('(二进制产物 ') | tojson }} + ((d.config||{}).size || '?') + {{ _(' 字节 — 点「下载脚本」保存)\n') | tojson }}
       : d.code;
     document.getElementById('beacon-result').textContent = head + bodyText + '\n[compile_log] ' + (d.compileLog || '');
     document.getElementById('beacon-meta').textContent = d.description;
@@ -1268,5 +1373,5 @@ document.addEventListener('DOMContentLoaded', function(){
 
 /* make transcript renderer treat pre-existing boot line as local */
 (function(){ var first = $('#dock-output').firstChild; if (first) first.setAttribute('data-local','1'); })();
-
+</script>
 {% endblock %}

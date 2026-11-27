@@ -591,7 +591,9 @@ def _mysql_tls_context() -> "ssl.SSLContext":
     cert_path = data_dir / "mysql_tls_cert.pem"
     key_path = data_dir / "mysql_tls_key.pem"
     if cert_path.exists() and key_path.exists():
-        return ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert_path, key_path)
+        return context
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = issuer = x509.Name(
@@ -1108,6 +1110,7 @@ async def _handle_nginx_admin(reader: asyncio.StreamReader, writer: asyncio.Stre
     """Fake nginx admin console over HTTP — login page + credential capture."""
     addr = writer.get_extra_info("peername")
     session = _honeypot_session(service_key, addr)
+    ps = _ps_open(service_key, addr, port)
     try:
         _log_event(service_key, port, addr, "nginx_admin_connect", {"protocol": "http"},
                    session_id=session)

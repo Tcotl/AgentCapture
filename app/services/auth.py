@@ -11,6 +11,9 @@ from app.core.config import get_settings
 from app.models.system_setting import SystemSetting
 
 DEFAULT_PASSWORD_FLAG_KEY = "bootstrap_default_password"
+# Passwords the project ships as bootstrap defaults / examples. An admin
+# account still on one of them is flagged so the first login forces a change.
+KNOWN_DEFAULT_PASSWORDS = ("admin", "ChangeMe123!")
 from app.models.login_log import LoginLog
 from app.models.user import User
 
@@ -64,12 +67,12 @@ def ensure_bootstrap_admin(db: Session) -> None:
         )
         db.add(admin)
 
-    # shipped-default password in use (first boot with admin/admin, or an
-    # existing deployment that still runs the default credential) -> flag so
-    # the next login is forced to change it
+    # shipped-default password in use (first boot with admin/admin, a
+    # deployment still on a documented example password) -> flag so the next
+    # login is forced to change it
     from app.core.db import SessionLocal
 
-    if verify_password("admin", admin.password_hash):
+    if any(verify_password(pw, admin.password_hash) for pw in KNOWN_DEFAULT_PASSWORDS):
         try:
             with SessionLocal() as sdb:
                 row = sdb.get(SystemSetting, DEFAULT_PASSWORD_FLAG_KEY)

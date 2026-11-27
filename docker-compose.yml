@@ -21,7 +21,8 @@ services:
       PORT: 4877
       SITE_ID: docker-local
       DATABASE_URL: sqlite:////data/agent_capture.db
-      SECRET_KEY: ${SECRET_KEY:-local-docker-secret-change-me}
+      # No fallback on purpose: a public default key lets anyone forge an admin session.
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set (openssl rand -hex 32)}
       SESSION_COOKIE_NAME: ach_sid
       ADMIN_SESSION_COOKIE_NAME: ach_admin
       CANARY_HEADER_NAME: X-Agent-Canary

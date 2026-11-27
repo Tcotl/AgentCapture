@@ -20,7 +20,7 @@ def matches_canary_token(session_id: str, token: str | None) -> bool:
     if not token:
         return False
     expected = issue_canary_token(session_id)
-    return hmac.compare_digest(expected, token.strip())
+    return hmac.compare_digest(expected.encode(), token.strip().encode("utf-8", "replace"))
 
 
 def decoy_api_key(source_ip: str) -> str:
