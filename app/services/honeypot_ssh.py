@@ -17,6 +17,7 @@ legacy banner-level handler in :mod:`app.services.honeypot_services`.
 from __future__ import annotations
 
 import logging
+import secrets
 import socket
 import threading
 from datetime import datetime, timezone
@@ -111,6 +112,15 @@ def _append_transcript(entries: list[dict], entry: dict) -> list[dict]:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _new_session_id(source_ip: str) -> str:
+    """One id per connection. ``honeypot_sessions.session_id`` is UNIQUE and a
+    bare ``ssh:<ip>:<HHMMSS>`` collided for parallel connections from one IP
+    (a brute-forcer opens several per second), killing the second session right
+    after its successful login."""
+    stamp = datetime.now(timezone.utc).strftime("%H%M%S")
+    return f"ssh:{source_ip}:{stamp}-{secrets.token_hex(3)}"[:64]
 
 
 def _session_create(session_id: str, source_ip: str, port: int, *,
@@ -303,7 +313,7 @@ class _ConnectionState:
         self.addr = addr
         self.source_ip = addr[0] if addr else "unknown"
         self.username = ""
-        self.session_id = f"ssh:{self.source_ip}:{datetime.now(timezone.utc).strftime('%H%M%S')}"
+        self.session_id = _new_session_id(self.source_ip)
         self.session_pk: int | None = None
         self.term = "xterm"
         # pre-auth bookkeeping: flushed into the row once auth succeeds and
