@@ -755,6 +755,42 @@ async def _handle_mysql(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 # Redis Emulator
 # ---------------------------------------------------------------------------
 
+REDIS_MAX_ARGS = 256                  # elements in one RESP array
+REDIS_MAX_BULK_BYTES = 1024 * 1024    # one bulk string
+REDIS_MAX_COMMAND_BYTES = 4 * 1024 * 1024  # whole command
+
+
+FTP_DATA_ACCEPT_TIMEOUT = 120          # passive port waits this long for the data connection
+FTP_DATA_IDLE_TIMEOUT = 15             # a stalled data connection is dropped
+
+
+async def _close_data_conn(data_conn: dict, *, from_accept_task: bool = False) -> None:
+    """Tear down an FTP session's data channel completely.
+
+    ``Server.close()`` alone never resolves a coroutine parked in
+    ``sock_accept``, so replacing the channel on every PASV used to leak one
+    task (and its closure) per command. ``from_accept_task`` is set when the
+    accept coroutine itself times out: it cannot cancel or await itself."""
+    task = None if from_accept_task else data_conn.pop("accept_task", None)
+    if task is not None and not task.done():
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except (OSError, RuntimeError):
+            pass
+    server = data_conn.pop("server", None)
+    if server is not None:
+        server.close()
+    sock = data_conn.pop("sock", None)
+    if sock is not None:
+        sock.close()
+    data_writer = data_conn.pop("writer", None)
+    if data_writer is not None:
+        data_writer.close()
+
+
 async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                         service_key: str, port: int):
     addr = writer.get_extra_info("peername")
@@ -777,16 +813,33 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 
             # Handle RESP array header
             if cmd.startswith("*"):
-                # Read the specified number of bulk strings
+                # Read the specified number of bulk strings. Both the element
+                # count and every length are attacker-chosen, so they are
+                # capped: one connection must not be able to make this
+                # process buffer gigabytes.
                 count = int(cmd[1:])
+                if count > REDIS_MAX_ARGS:
+                    writer.write(b"-ERR protocol error: too many elements\r\n")
+                    await writer.drain()
+                    break
                 args = []
-                for _ in range(count):
+                buffered = 0
+                too_big = False
+                for _ in range(max(count, 0)):
                     bulk_header = await asyncio.wait_for(reader.readline(), timeout=5)
                     if bulk_header.startswith(b"$"):
                         length = int(bulk_header[1:].strip())
+                        if length > REDIS_MAX_BULK_BYTES or buffered + max(length, 0) > REDIS_MAX_COMMAND_BYTES:
+                            too_big = True
+                            break
                         data = await asyncio.wait_for(reader.readexactly(length), timeout=5)
+                        buffered += len(data)
                         args.append(data.decode("utf-8", errors="replace"))
                         await asyncio.wait_for(reader.readline(), timeout=5)  # trailing CRLF
+                if too_big:
+                    writer.write(b"-ERR protocol error: too big\r\n")
+                    await writer.drain()
+                    break
                 command = args[0].upper() if args else ""
                 command_args = args[1:]
             else:
@@ -795,7 +848,8 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 
             _log_event(service_key, port, addr, "redis_command", {
                 "command": command,
-                "args": command_args[:5],
+                # excerpts only: a single bulk string can be as large as the command cap
+                "args": [str(a)[:512] for a in command_args[:5]],
             }, session_id=session)
             _ps_log(ps, client_line=" ".join([command] + [str(a) for a in command_args[:3]]))
 
@@ -917,10 +971,8 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     writer.write(b"530 Please login with USER and PASS.\r\n")
                 else:
                     is_epsv = verb == "EPSV"
-                    # Close any previous data channel first.
-                    old = data_conn.pop("server", None)
-                    if old is not None:
-                        old.close()
+                    # tear the previous data channel down, pending accept included
+                    await _close_data_conn(data_conn)
                     data_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                     data_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                     data_sock.bind(("0.0.0.0", 0))
@@ -937,9 +989,11 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     else:
                         advert_ip = _outbound_advertised_ip(addr)
                         p_hi, p_lo = dport // 256, dport % 256
+                        # byte-wise join: a str separator over bytes items raises
+                        # TypeError, which used to drop the control connection on every PASV
                         writer.write(
                             b"227 Entering Passive Mode ("
-                            + ",".join(str(o).encode() for o in advert_ip.split("."))
+                            + b",".join(str(o).encode() for o in advert_ip.split("."))
                             + f",{p_hi},{p_lo}".encode() + b")\r\n"
                         )
 
@@ -947,11 +1001,17 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 
                     async def _accept_data():
                         try:
-                            client_sock, _ = await loop.sock_accept(
-                                data_conn["sock"]
+                            # the passive port does not stay open forever either
+                            client_sock, _ = await asyncio.wait_for(
+                                loop.sock_accept(data_conn["sock"]), timeout=FTP_DATA_ACCEPT_TIMEOUT
                             )
                             _r, w = await asyncio.open_connection(sock=client_sock)
                             data_conn["writer"] = w
+                        except TimeoutError:
+                            # nobody connected: release the listening port
+                            await _close_data_conn(data_conn, from_accept_task=True)
+                        except asyncio.CancelledError:
+                            raise
                         except Exception:
                             pass
 
@@ -992,7 +1052,8 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                                 ln.split()[-1] for ln in listing.strip().splitlines()
                             ).encode() + b"\r\n"
                         )
-                        await dwriter.drain()
+                        # a client that never reads must not hold this coroutine
+                        await asyncio.wait_for(dwriter.drain(), timeout=FTP_DATA_IDLE_TIMEOUT)
                     except Exception:
                         pass
                     finally:
@@ -1010,10 +1071,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
         pass
     finally:
         try:
-            if data_conn.get("server"):
-                data_conn["server"].close()
-            if data_conn.get("sock"):
-                data_conn["sock"].close()
+            await _close_data_conn(data_conn)
         except Exception:
             pass
         writer.close()

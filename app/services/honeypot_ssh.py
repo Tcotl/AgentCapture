@@ -16,6 +16,7 @@ legacy banner-level handler in :mod:`app.services.honeypot_services`.
 
 from __future__ import annotations
 
+import errno
 import logging
 import secrets
 import socket
@@ -527,9 +528,37 @@ if SSH_AVAILABLE:
 # ---------------------------------------------------------------------------
 # connection handling + server loop
 # ---------------------------------------------------------------------------
+# The SSH port faces the internet and shares one process with the console, so
+# nothing a client opens here may grow without bound.
+MAX_CONNECTIONS = 256              # concurrent connection threads, all sources
+MAX_CONNECTIONS_PER_IP = 24
+MAX_CHANNELS_PER_CONNECTION = 16
+CHANNEL_IDLE_TIMEOUT = 900         # seconds without input before a channel closes
+CONNECTION_MAX_LIFETIME = 6 * 3600
+MAX_LINE_CHARS = 8192              # one typed command line
+_FATAL_ACCEPT_ERRNOS = frozenset(filter(None, (
+    getattr(errno, "EBADF", None), getattr(errno, "EINVAL", None), getattr(errno, "ENOTSOCK", None),
+)))
+
+
+def _close_quietly(closable) -> None:
+    """Close a channel or socket whatever state a broken peer left it in."""
+    try:
+        closable.close()
+    except Exception:  # noqa: BLE001, S110
+        pass
 
 
 def _handle_connection(server: "SshHoneypotServer", sock: socket.socket, addr) -> None:
+    """Accounting wrapper: keeps the server's live-connection counters exact."""
+    ip = addr[0] if addr else ""
+    try:
+        _serve_connection(server, sock, addr)
+    finally:
+        server._release(ip)
+
+
+def _serve_connection(server: SshHoneypotServer, sock: socket.socket, addr) -> None:
 
     conn = _ConnectionState(server, addr)
     try:
@@ -568,17 +597,32 @@ def _handle_connection(server: "SshHoneypotServer", sock: socket.socket, addr) -
 
     import time as _time
 
+    opened = 0
+    deadline = _time.monotonic() + CONNECTION_MAX_LIFETIME
     try:
-        while transport.is_active() and not server._stopping.is_set():
+        while transport.is_active() and not server._stopping.is_set() and _time.monotonic() < deadline:
             channel = transport.accept(2)
             if channel is None:
                 continue
             if channel.closed:
                 continue
-            threading.Thread(
-                target=_serve_channel, args=(conn, channel),
-                daemon=True, name="ssh-honeypot-channel",
-            ).start()
+            if opened >= MAX_CHANNELS_PER_CONNECTION:
+                # one client cannot pin an unbounded number of channel threads
+                _close_quietly(channel)
+                continue
+            opened += 1
+            try:
+                # recv/send raise after this much inactivity, so an abandoned
+                # shell does not hold its thread (and buffers) forever
+                channel.settimeout(CHANNEL_IDLE_TIMEOUT)
+                threading.Thread(
+                    target=_serve_channel, args=(conn, channel),
+                    daemon=True, name="ssh-honeypot-channel",
+                ).start()
+            except (RuntimeError, OSError, EOFError) as exc:
+                opened -= 1
+                logger.debug("ssh channel dropped from %s: %s", conn.source_ip, exc)
+                _close_quietly(channel)
         # drain: wait briefly for channel threads to finish their writes
         _time.sleep(0.2)
     finally:
@@ -703,7 +747,8 @@ def _interactive_shell(conn: _ConnectionState, shell_session, channel) -> None:
                 continue
             if byte == b"\t":  # tab: no completion, keep it neutral
                 continue
-            buffer += byte.decode("utf-8", errors="replace")
+            if len(buffer) < MAX_LINE_CHARS:
+                buffer += byte.decode("utf-8", errors="replace")
 
 
 class SshHoneypotServer:
@@ -719,6 +764,30 @@ class SshHoneypotServer:
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._stopping = threading.Event()
+        self._lock = threading.Lock()
+        self._live_total = 0
+        self._live_by_ip: dict[str, int] = {}
+
+    def _admit(self, ip: str) -> bool:
+        """Reserve a connection slot; False when a limit is reached."""
+        with self._lock:
+            if (
+                self._live_total >= MAX_CONNECTIONS
+                or self._live_by_ip.get(ip, 0) >= MAX_CONNECTIONS_PER_IP
+            ):
+                return False
+            self._live_total += 1
+            self._live_by_ip[ip] = self._live_by_ip.get(ip, 0) + 1
+            return True
+
+    def _release(self, ip: str) -> None:
+        with self._lock:
+            self._live_total = max(0, self._live_total - 1)
+            left = self._live_by_ip.get(ip, 0) - 1
+            if left > 0:
+                self._live_by_ip[ip] = left
+            else:
+                self._live_by_ip.pop(ip, None)
 
     def start(self) -> None:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -732,15 +801,50 @@ class SshHoneypotServer:
         logger.info("Interactive SSH honeypot listening on %s:%d", self.bind, self.port)
 
     def _accept_loop(self) -> None:
+        import time
+
+        warned = False
         while not self._stopping.is_set():
             try:
                 sock, addr = self._sock.accept()
-            except OSError:
-                break
-            threading.Thread(
-                target=_handle_connection, args=(self, sock, addr),
-                daemon=True, name=f"honeypot-ssh-{addr[0] if addr else '?'}",
-            ).start()
+            except OSError as exc:
+                # a listener that is gone or no longer a socket cannot come
+                # back: exit instead of spinning on it
+                if self._stopping.is_set() or exc.errno in _FATAL_ACCEPT_ERRNOS:
+                    break
+                # anything else (e.g. EMFILE under a connection flood) is
+                # transient: keep the listener alive instead of leaving the
+                # port open but dead
+                if not warned:
+                    logger.warning("ssh honeypot accept failed on :%d: %s", self.port, exc)
+                    warned = True
+                time.sleep(0.5)
+                continue
+            ip = addr[0] if addr else ""
+            if not self._admit(ip):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                continue
+            try:
+                threading.Thread(
+                    target=_handle_connection, args=(self, sock, addr),
+                    daemon=True, name=f"honeypot-ssh-{ip or '?'}",
+                ).start()
+            except RuntimeError as exc:
+                # thread exhaustion must not end the accept loop for good
+                self._release(ip)
+                if not warned:
+                    logger.warning("ssh honeypot cannot start connection threads: %s", exc)
+                    warned = True
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                time.sleep(0.5)
+            else:
+                warned = False
 
     def stop(self) -> None:
         self._stopping.set()

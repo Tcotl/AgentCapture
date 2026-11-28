@@ -24,6 +24,7 @@ from app.services.honeypot_fs import FsNode, build_context, build_default_fs, de
 # transcript or the channel.
 MAX_OUTPUT_CHARS = 24000
 MAX_HISTORY = 500
+MAX_HISTORY_CHARS = 4096          # one history entry (kept in memory per shell)
 
 _PS_OUTPUT = (
     "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
@@ -125,7 +126,7 @@ class ShellSession:
         line = line.strip()
         if not line:
             return ""
-        self.history.append(line)
+        self.history.append(line[:MAX_HISTORY_CHARS])
         if len(self.history) > MAX_HISTORY:
             self.history.pop(0)
 

@@ -6,7 +6,7 @@ Asia/Shanghai on the CN test host), so every rendered timestamp goes
 through `fmt_dt` — registered as the Jinja `dt` filter — instead of
 calling `.strftime` on the raw UTC value.
 """
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 DEFAULT_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -17,6 +17,19 @@ def as_utc(value: datetime | None) -> datetime | None:
     if value is None or value.tzinfo is not None:
         return value
     return value.replace(tzinfo=timezone.utc)
+
+
+def local_to_utc(value: datetime) -> datetime:
+    """Interpret a naive wall-clock value in the server's local timezone.
+
+    This is the timezone ``fmt_dt`` displays in, so a date the operator picks
+    from the UI means the same calendar day here as the one they see. The
+    offset is the one in effect now; in zones with DST a boundary that falls
+    in the other season can be off by the DST step.
+    """
+    if value.tzinfo is not None:
+        return value.astimezone(UTC)
+    return value.replace(tzinfo=datetime.now().astimezone().tzinfo).astimezone(UTC)
 
 
 def fmt_dt(value, fmt: str = DEFAULT_FORMAT, none_text: str = "—") -> str:

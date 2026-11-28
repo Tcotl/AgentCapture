@@ -3812,23 +3812,25 @@ def admin_attacks_clear(
     attribution record)."""
     user = _require_admin(request, db)
 
-    conditions = []
-    if date_from:
-        try:
-            conditions.append(
-                Event.created_at
-                >= datetime.fromisoformat(date_from).replace(tzinfo=timezone.utc)
-            )
-        except ValueError:
-            pass
-    if date_to:
-        try:
-            end = datetime.fromisoformat(date_to).replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
-            )
-            conditions.append(Event.created_at <= end)
-        except ValueError:
-            pass
+    # Same date interpretation as the list filter (server-local calendar
+    # days, through the shared parser): what "clear with current filters"
+    # removes is exactly what the filter shows. Each bound is parsed once and
+    # applied to all three record surfaces.
+    from app.services.events import _parse_datetime_filter
+
+    bounds = (
+        ("start", _parse_datetime_filter(date_from)),
+        ("end", _parse_datetime_filter(date_to, end_of_day=True)),
+    )
+
+    def _apply(created_at_column) -> list:
+        out = []
+        for name, value in bounds:
+            if value is not None:
+                out.append(created_at_column >= value if name == "start" else created_at_column < value)
+        return out
+
+    conditions = _apply(Event.created_at)
     if source_ip:
         conditions.append(Event.source_ip == source_ip)
     if site_id:
@@ -3853,24 +3855,8 @@ def admin_attacks_clear(
     from app.models.credential import CredentialObservation
     from app.models.login_log import LoginLog
 
-    cred_conditions = []
-    login_conditions = []
-    if date_from:
-        try:
-            start = datetime.fromisoformat(date_from).replace(tzinfo=timezone.utc)
-            cred_conditions.append(CredentialObservation.created_at >= start)
-            login_conditions.append(LoginLog.created_at >= start)
-        except ValueError:
-            pass
-    if date_to:
-        try:
-            end = datetime.fromisoformat(date_to).replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
-            )
-            cred_conditions.append(CredentialObservation.created_at <= end)
-            login_conditions.append(LoginLog.created_at <= end)
-        except ValueError:
-            pass
+    cred_conditions = _apply(CredentialObservation.created_at)
+    login_conditions = _apply(LoginLog.created_at)
     if source_ip:
         cred_conditions.append(CredentialObservation.source_ip == source_ip)
         login_conditions.append(LoginLog.ip_address == source_ip)
@@ -3887,21 +3873,7 @@ def admin_attacks_clear(
     # --- honeypot session transcripts ---
     from app.models.honeypot_session import HoneypotSession
 
-    session_conditions = []
-    if date_from:
-        try:
-            start = datetime.fromisoformat(date_from).replace(tzinfo=timezone.utc)
-            session_conditions.append(HoneypotSession.started_at >= start)
-        except ValueError:
-            pass
-    if date_to:
-        try:
-            end = datetime.fromisoformat(date_to).replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
-            )
-            session_conditions.append(HoneypotSession.started_at <= end)
-        except ValueError:
-            pass
+    session_conditions = _apply(HoneypotSession.started_at)
     if source_ip:
         session_conditions.append(HoneypotSession.source_ip == source_ip)
     deleted_sessions = 0

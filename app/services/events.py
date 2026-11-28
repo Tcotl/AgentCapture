@@ -1,7 +1,7 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from app.services.timefmt import as_utc
+from app.services.timefmt import as_utc, local_to_utc
 from urllib.parse import urlparse
 
 from sqlalchemy import and_, desc, func, or_, select
@@ -237,18 +237,16 @@ def _parse_datetime_filter(value: str | None, *, end_of_day: bool = False) -> da
     raw = value.strip()
     if not raw:
         return None
+    # A bare date (or a naive datetime) is a server-local calendar day: the
+    # wall clock the operator reads off the page. Returns the UTC instant.
     try:
         if len(raw) == 10:
             dt = datetime.fromisoformat(raw)
             if end_of_day:
-                dt = dt + timedelta(days=1)
+                dt = dt + timedelta(days=1)  # exclusive bound: next local midnight
         else:
             dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        else:
-            dt = dt.astimezone(timezone.utc)
-        return dt
+        return local_to_utc(dt)
     except ValueError:
         return None
 
@@ -265,7 +263,7 @@ def _event_matches_filters(
         return False
     if site_id and event.site_id != site_id:
         return False
-    ts = event.created_at.astimezone(timezone.utc)
+    ts = as_utc(event.created_at)  # stored naive = UTC; .astimezone() would read it as local
     start = _parse_datetime_filter(date_from)
     end = _parse_datetime_filter(date_to, end_of_day=True)
     if start and ts < start:
@@ -287,7 +285,7 @@ def _credential_matches_filters(
         return False
     if node_name and item.node_name != node_name:
         return False
-    ts = item.created_at.astimezone(timezone.utc)
+    ts = as_utc(item.created_at)
     start = _parse_datetime_filter(date_from)
     end = _parse_datetime_filter(date_to, end_of_day=True)
     if start and ts < start:
