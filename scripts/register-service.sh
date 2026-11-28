@@ -68,7 +68,7 @@ Wants=network-online.target
 [Service]
 $user_line
 WorkingDirectory=$dir
-EnvironmentFile="$dir/.env"
+EnvironmentFile=$dir/.env
 Environment=PYTHONUNBUFFERED=1
 Environment=HOME=$dir/data/home
 ExecStart="$dir/.venv/bin/uvicorn" app.main:app --host \${HOST:-0.0.0.0} --port \${PORT:-4877}
