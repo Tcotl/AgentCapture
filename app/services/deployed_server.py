@@ -22,23 +22,24 @@ from app.core import paths as _paths
 router = APIRouter()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-# The only directory a per-port server may ever expose: uploaded and cloned
-# web-app templates. Deployment records are writable through node heartbeats,
-# so the confinement lives here, at the point of use.
+# The only directories a per-port server may ever expose: uploaded and cloned
+# web-app templates, in the data directory and — for files written by earlier
+# releases, when that is a different place — under <project>/data. Deployment
+# records are writable through node heartbeats, so the confinement lives
+# here, at the point of use.
 UPLOAD_ROOT = _paths.web_template_root().resolve()
+LEGACY_UPLOAD_ROOT = (PROJECT_ROOT / "data" / "web_app_templates").resolve()
 
 
 def resolve_artifact(artifact_path: str) -> Path | None:
-    """Resolve a project-relative artifact path, or ``None`` when it does not
-    resolve to a location inside :data:`UPLOAD_ROOT` (absolute paths, ``..``,
-    symlinks pointing elsewhere are all rejected)."""
+    """Resolve a stored artifact path, or ``None`` when it does not resolve
+    to a location inside :data:`UPLOAD_ROOT` (or the earlier upload
+    directory; ``..`` and symlinks pointing elsewhere are rejected)."""
     text = (artifact_path or "").strip()
     if not text:
         return None
     abs_path = _paths.stored_path(text, PROJECT_ROOT).resolve()
-    try:
-        abs_path.relative_to(UPLOAD_ROOT)
-    except ValueError:
+    if not any(abs_path == root or root in abs_path.parents for root in (UPLOAD_ROOT, LEGACY_UPLOAD_ROOT)):
         return None
     return abs_path
 

@@ -232,6 +232,12 @@ from app.core import paths as _paths
 
 WEB_TEMPLATE_UPLOAD_ROOT = _paths.web_template_root()
 DECOY_FILE_UPLOAD_ROOT = _paths.decoy_file_root()
+# Where earlier releases kept uploads (<project>/data). When that is not the
+# configured data directory (a deployment started from another working
+# directory), files written back then must still preview, serve and delete.
+# New files always go to the roots above.
+LEGACY_WEB_TEMPLATE_ROOT = PROJECT_ROOT / "data" / "web_app_templates"
+LEGACY_DECOY_FILE_ROOT = PROJECT_ROOT / "data" / "decoy_files"
 WEB_TEMPLATE_KIND = "web-app-honeypot"
 CLONED_TEMPLATE_ROOT = WEB_TEMPLATE_UPLOAD_ROOT / "cloned"
 
@@ -1348,6 +1354,27 @@ def _artifact_fs_path(stored_path: str) -> Path:
     return _paths.stored_path(stored_path, PROJECT_ROOT)
 
 
+def _within_upload_roots(target: Path) -> bool:
+    """Whether a resolved path lies inside an upload directory — the current
+    one or, for files written by earlier releases, the earlier one."""
+    target = target.resolve()
+    return any(
+        target == root.resolve() or root.resolve() in target.parents
+        for root in (
+            WEB_TEMPLATE_UPLOAD_ROOT,
+            DECOY_FILE_UPLOAD_ROOT,
+            LEGACY_WEB_TEMPLATE_ROOT,
+            LEGACY_DECOY_FILE_ROOT,
+        )
+    )
+
+
+def _cloned_template_roots() -> tuple[Path, ...]:
+    """Clone directories (resolved, like the paths they are compared with)."""
+    roots = [CLONED_TEMPLATE_ROOT.resolve(), (LEGACY_WEB_TEMPLATE_ROOT / "cloned").resolve()]
+    return tuple(roots) if roots[0] != roots[1] else (roots[0],)
+
+
 def _delete_artifact_files(stored_path: str) -> None:
     """Remove a template's file (or its whole clone directory) from disk.
 
@@ -1358,12 +1385,10 @@ def _delete_artifact_files(stored_path: str) -> None:
         return
     try:
         target = _artifact_fs_path(stored_path).resolve()
-        roots = (WEB_TEMPLATE_UPLOAD_ROOT.resolve(), DECOY_FILE_UPLOAD_ROOT.resolve())
-        if not any(root == target or root in target.parents for root in roots):
+        if not _within_upload_roots(target):
             logger.warning("not deleting artifact outside the upload roots: %s", stored_path)
             return
-        cloned_root = CLONED_TEMPLATE_ROOT.resolve()
-        if cloned_root in target.parents:
+        if any(root in target.parents for root in _cloned_template_roots()):
             target = target.parent  # a cloned site is a directory of page + assets
         if target.is_dir():
             shutil.rmtree(target, ignore_errors=True)
@@ -6312,10 +6337,7 @@ def _resolve_preview_artifact(
     abs_path = _artifact_fs_path(artifact_path).resolve()
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="文件不存在")
-    if (
-        WEB_TEMPLATE_UPLOAD_ROOT.resolve() not in abs_path.parents
-        and abs_path != WEB_TEMPLATE_UPLOAD_ROOT.resolve()
-    ):
+    if not _within_upload_roots(abs_path):
         raise HTTPException(status_code=403, detail="模板文件不在允许预览目录内")
     return user, template, abs_path
 
@@ -6329,11 +6351,11 @@ def preview_template(template_id: int, request: Request, db: Session = Depends(g
         dir_name = abs_path.name
         frame_url = f"/_preview/cloned/{dir_name}/index.html"
     elif abs_path.is_file():
-        cloned_root = CLONED_TEMPLATE_ROOT.resolve()
-        if cloned_root in abs_path.parents:
+        cloned_root = next((root for root in _cloned_template_roots() if root.resolve() in abs_path.parents), None)
+        if cloned_root is not None:
             # file inside a cloned site: static URL, so the page's relative
             # asset references keep resolving next to it
-            rel = abs_path.relative_to(cloned_root)
+            rel = abs_path.relative_to(cloned_root.resolve())
             frame_url = "/_preview/cloned/" + quote(rel.as_posix())
         else:
             frame_url = f"/admin/templates/{template_id}/preview/frame"

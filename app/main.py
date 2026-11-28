@@ -4,8 +4,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, Response
 
 from app.core.config import enforce_secret_key, get_settings
 from app.core.db import SessionLocal, init_db
@@ -162,6 +163,26 @@ class PreviewStaticFiles(StaticFiles):
 
     _csp = "sandbox allow-scripts allow-forms allow-popups allow-downloads"
 
+    def __init__(self, *directories: str):
+        # a requested path is looked up in each upload directory in turn;
+        # each lookup stays confined to its own directory
+        self._more = [StaticFiles(directory=directory) for directory in directories[1:]]
+        super().__init__(directory=directories[0])
+
+    async def get_response(self, path: str, scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+        for other in self._more:
+            try:
+                return await other.get_response(path, scope)
+            except HTTPException as exc:
+                if exc.status_code != 404:
+                    raise
+        raise HTTPException(status_code=404)
+
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "http" and not (scope.get("session") or {}).get("user_id"):
             await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
@@ -178,9 +199,16 @@ class PreviewStaticFiles(StaticFiles):
         await super().__call__(scope, receive, _send)
 
 
+# clones written by earlier releases under <project>/data stay previewable
+# when that is not the data directory
+_legacy_cloned_root = Path(__file__).resolve().parents[1] / "data" / "web_app_templates" / "cloned"
+_preview_dirs = (str(_cloned_root),)
+if _legacy_cloned_root.resolve() != _cloned_root.resolve() and _legacy_cloned_root.is_dir():
+    _preview_dirs += (str(_legacy_cloned_root),)
+
 try:
     _cloned_root.mkdir(parents=True, exist_ok=True)
-    app.mount("/_preview/cloned", PreviewStaticFiles(directory=str(_cloned_root)), name="preview-cloned")
+    app.mount("/_preview/cloned", PreviewStaticFiles(*_preview_dirs), name="preview-cloned")
 except OSError:
     pass
 
