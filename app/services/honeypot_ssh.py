@@ -864,10 +864,22 @@ class SshHoneypotServer:
         logger.info("Interactive SSH honeypot listening on %s:%d", self.bind, self.port)
 
     def _accept_loop(self) -> None:
+        import select
         import time
 
         warned = False
         while not self._stopping.is_set():
+            # Wait for a connection without sitting in a blocking call on the
+            # listening socket: CPython only really closes a socket once no
+            # blocking call on it is left, so a thread parked in accept()
+            # kept the port taken after stop() until the next connection woke
+            # it — and an immediate restart failed with "address already in use".
+            try:
+                ready, _, _ = select.select([self._sock], [], [], 0.5)
+            except (OSError, ValueError):
+                break                                   # closed by stop()
+            if not ready:
+                continue
             try:
                 sock, addr = self._sock.accept()
             except OSError as exc:
@@ -883,6 +895,9 @@ class SshHoneypotServer:
                     warned = True
                 time.sleep(0.5)
                 continue
+            if self._stopping.is_set():
+                _close_quietly(sock)
+                break
             ip = addr[0] if addr else ""
             if not self._admit(ip):
                 try:
@@ -911,11 +926,26 @@ class SshHoneypotServer:
 
     def stop(self) -> None:
         self._stopping.set()
-        if self._sock:
-            try:
-                self._sock.close()
-            except Exception:
+        sock = self._sock
+        if not sock:
+            return
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            sock.close()
+        except OSError:
+            pass
+        # The port is released only once the accept loop's wait on the socket
+        # ends (see _accept_loop): a connection to our own listener ends it at
+        # once instead of at the next timeout — Stop followed by Start works.
+        try:
+            nudge_host = self.bind if self.bind not in ("0.0.0.0", "") else "127.0.0.1"
+            with socket.create_connection((nudge_host, self.port), timeout=0.5):
                 pass
+        except OSError:
+            pass
 
     # honeypot_services.stop_service compat
     def close(self) -> None:
