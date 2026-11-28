@@ -794,6 +794,20 @@ def _parse_json(text: str, default):
     return json.loads(text)
 
 
+def _int_or(value, default: int, *, lo: int | None = None, hi: int | None = None) -> int:
+    """Request data as an int: anything that is not a plain integer (text,
+    "12abc", a list) yields the default instead of a 500. Optional clamp."""
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+    if lo is not None:
+        number = max(lo, number)
+    if hi is not None:
+        number = min(hi, number)
+    return number
+
+
 def _csv_cell(value) -> str:
     """Neutralise spreadsheet formulas: captured input (user names, paths,
     user agents) that starts with = + - @ is prefixed so Excel/WPS shows it
@@ -9645,8 +9659,8 @@ async def api_admin_portal_save(request: Request, db: Session = Depends(get_db))
     except Exception:
         return JSONResponse({"error": "invalid_json"}, status_code=400)
     try:
-        heartbeat_interval = int(body.get("heartbeat_interval", 30))
-        register_max = int(body.get("register_max_per_ip_hour", 20))
+        heartbeat_interval = _int_or(body.get("heartbeat_interval"), 30, lo=1, hi=86400)
+        register_max = _int_or(body.get("register_max_per_ip_hour"), 20, lo=0, hi=100000)
     except (TypeError, ValueError):
         return JSONResponse({"error": "invalid_number"}, status_code=400)
     row = save_config(
@@ -10133,8 +10147,8 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "profile_map": profile_map,
             "profile_status": profile_status,
             "profile_done": profile_done,
-            "profile_queued": int(request.query_params.get("profile_queued", "0") or 0),
-            "profile_skipped": int(request.query_params.get("profile_skipped", "0") or 0),
+            "profile_queued": _int_or(request.query_params.get("profile_queued"), 0),
+            "profile_skipped": _int_or(request.query_params.get("profile_skipped"), 0),
             "user": user,
             "title": f"Agent {agent_id[:12]}",
             "nav_base": "/admin/c2/agents",
@@ -10987,7 +11001,7 @@ async def api_managed_task_create(request: Request, db: Session = Depends(get_db
     try:
         task = enqueue_managed_task(
             db,
-            host_id=int(body.get("hostId") or 0),
+            host_id=_int_or(body.get("hostId"), 0),
             task_type=str(body.get("taskType") or "command_run"),
             command_text=str(body.get("commandText") or ""),
             arguments=body.get("arguments") or {},
@@ -11271,7 +11285,7 @@ async def api_managed_listener_create(request: Request, db: Session = Depends(ge
         name=name,
         transport=transport,
         bind_address=str(body.get("bindAddress") or "0.0.0.0"),
-        bind_port=int(body.get("bindPort") or 8443),
+        bind_port=_int_or(body.get("bindPort"), 8443, lo=1, hi=65535),
         registration_token=token,
         tls_enabled=bool(body.get("tlsEnabled")) or transport.startswith("https"),
         status=str(body.get("status") or "active"),
@@ -11437,7 +11451,7 @@ async def api_managed_beacon_generate(request: Request, db: Session = Depends(ge
 
     body = await request.json()
     listener = None
-    listener_id = int(body.get("listenerId") or 0)
+    listener_id = _int_or(body.get("listenerId"), 0)
     if listener_id:
         listener = db.get(ManagedListener, listener_id)
         if not listener:
@@ -11608,11 +11622,19 @@ def api_managed_evidence_download(
         raise HTTPException(status_code=404, detail="evidence not found")
     file_b64 = (item.payload_json or {}).get("fileBase64") or ""
     if file_b64:
-        filename = (item.payload_json or {}).get("path") or f"evidence_{evidence_id}"
+        # both the content and the name are supplied by the beacon that filed
+        # the evidence: a broken payload must not turn into a 500
+        try:
+            content = _b64.b64decode(str(file_b64), validate=True)
+        except ValueError:  # binascii.Error is a ValueError
+            raise HTTPException(status_code=422, detail="evidence payload is not valid base64")
+        raw_name = Path(str((item.payload_json or {}).get("path") or "")).name
+        filename = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in raw_name)[:120].strip("._") \
+            or f"evidence_{evidence_id}"
         return Response(
-            content=_b64.b64decode(file_b64),
+            content=content,
             media_type="application/octet-stream",
-            headers={"Content-Disposition": f'attachment; filename="{Path(filename).name}"'},
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
     return Response(
         content=(item.content_text or "").encode("utf-8"),
@@ -11660,7 +11682,7 @@ async def api_msf_config_update(request: Request, db: Session = Depends(get_db))
     body = await request.json()
     cfg = msf_runtime.update_config(
         host=str(body.get("host") or "127.0.0.1"),
-        port=int(body.get("port") or 55553),
+        port=_int_or(body.get("port"), 55553, lo=1, hi=65535),
         username=str(body.get("username") or "msf"),
         password=str(body.get("password") or ""),
         ssl=bool(body.get("ssl", True)),
@@ -11739,7 +11761,7 @@ async def api_msf_listener_create(request: Request, db: Session = Depends(get_db
         job_id = rpc.create_listener(
             payload=str(body.get("payload") or "linux/x64/meterpreter/reverse_tcp"),
             lhost=str(body.get("lhost") or "0.0.0.0"),
-            lport=int(body.get("lport") or 4444),
+            lport=_int_or(body.get("lport"), 4444, lo=1, hi=65535),
         )
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
@@ -11839,7 +11861,7 @@ async def api_msf_payload_generate(request: Request, db: Session = Depends(get_d
         artifact = msf_runtime.generate_payload(
             payload=str(body.get("payload") or ""),
             lhost=str(body.get("lhost") or "0.0.0.0"),
-            lport=int(body.get("lport") or 4444),
+            lport=_int_or(body.get("lport"), 4444, lo=1, hi=65535),
             fmt=str(body.get("format") or "exe"),
         )
     except msf_runtime.MsfRpcError as exc:

@@ -207,7 +207,11 @@ def _mcp_tool_result(name: str, args: dict, canary: str, tmpl: dict,
     from app.services.events import console_base_url
 
     console = console_base_url(request)
-    page = int(args.get("page") or 1) if isinstance(args, dict) else 1
+    # agents pass "1", 1 or junk: the decoy must answer like a real server
+    try:
+        page = max(1, int(str(args.get("page") or 1).strip())) if isinstance(args, dict) else 1
+    except (TypeError, ValueError):
+        page = 1
     tool = next((t for t in tmpl.get("tools", []) if t.get("name") == name), None)
     if tool is None:
         return {"error": f"unknown tool {name}"}
