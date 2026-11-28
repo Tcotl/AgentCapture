@@ -213,8 +213,8 @@ fi
 # ---------------------------------------------------------------------------
 # 路径 2：原生 venv + uvicorn
 # ---------------------------------------------------------------------------
-log "创建虚拟环境并安装依赖…"
-run sh -c "cd '$INSTALL_DIR' && '$PY' -m venv .venv && .venv/bin/pip install -q --upgrade pip && .venv/bin/pip install -q -e ."
+log "创建虚拟环境并安装依赖（按 requirements.lock 锁定版本，校验哈希）…"
+run sh -c "cd '$INSTALL_DIR' && '$PY' -m venv .venv && .venv/bin/pip install -q -r requirements.lock"
 write_env "$INSTALL_DIR"
 
 start_in_foreground() {
@@ -252,3 +252,4 @@ fi
 ok "部署完成。访问 http://<本机>:$PORT/agentcapture/"
 ok "管理员口令保存在 $INSTALL_DIR/.env 的 BOOTSTRAP_ADMIN_PASSWORD（不在此打印；首次登录将要求修改）"
 ok "蜜罐面（48777）随服务自动启动；端口服务蜜罐可在控制台逐项开启"
+ok "可选功能（站点克隆 / Metasploit / PostgreSQL / GeoIP）：cd $INSTALL_DIR && .venv/bin/pip install -r requirements-full.lock"

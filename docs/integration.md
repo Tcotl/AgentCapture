@@ -700,4 +700,17 @@ X-Agent-Capture-Score: <0-100>
 后台「告警配置 → 主动隔离」可即时解除单条隔离；白名单 IP 强制 allow；必要时缩短 `ISOLATION_TTL_MINUTES`。
 
 **Q5：升级 AC 会丢数据吗？**
-Docker named volume 持久化（`/data`）；升级前建议 `docker compose stop honeypot` 后备份卷目录。
+全部运行期状态（数据库、上传/克隆的模板、证据、MSF RPC 配置）都在数据卷 `/data` 下，随 named volume 持久化；升级前建议 `docker compose stop honeypot` 后备份卷目录。从旧版本升级时，部署脚本会把旧容器内的上传文件自动迁入数据卷。
+
+### 附录 D：依赖锁定
+
+| 文件 | 内容 | 使用者 |
+|------|------|--------|
+| `requirements.lock` | 运行依赖的精确版本，附每个发行包的 SHA-256，对所有受支持的平台与 Python 版本通用 | Docker 镜像、`install.sh` 原生安装 |
+| `requirements-full.lock` | 运行依赖 + 全部可选功能（站点克隆、Metasploit RPC、PostgreSQL、GeoIP），与前者版本一致 | 需要可选功能的原生部署；与 `requirements.lock` 二选一 |
+| `requirements-dev.lock` | 运行依赖 + 测试与静态检查工具 | 本地开发 |
+| `api/requirements.txt` | `requirements.lock` 去掉服务器组件（Vercel 无服务器环境） | Vercel 部署 |
+
+安装时 pip 逐包校验哈希（清单中全部条目带哈希即自动启用），任一包被篡改或版本漂移都会安装失败。`pyproject.toml` 中的直接依赖只给出已验证可用的版本区间，部署环境不会自行解析到未经测试的新版本。
+
+升级依赖：修改 `pyproject.toml` 的区间后，在仓库根目录执行各锁文件头部记录的命令重新生成，跑完全部测试再重建镜像。

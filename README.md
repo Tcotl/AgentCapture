@@ -337,9 +337,11 @@ Set `SECRET_KEY` in `.env.docker` first (`openssl rand -hex 32`): compose refuse
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install -r requirements-dev.lock      # pinned runtime + test/lint tooling, hash-checked
 uvicorn app.main:app --reload --host 0.0.0.0 --port 4877
 ```
+
+Dependencies are locked: `requirements.lock` holds the exact runtime set (with the SHA-256 of every distribution) that Docker and the installers use, `requirements-full.lock` adds the optional extras (site cloning, Metasploit RPC, PostgreSQL, GeoIP), `requirements-dev.lock` the test and lint tools. See the integration guide for regenerating them.
 
 ---
 

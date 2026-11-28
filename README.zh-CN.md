@@ -339,9 +339,11 @@ HOST_PORT=4877 docker compose --env-file .env.docker up -d --build
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install -r requirements-dev.lock      # 锁定的运行依赖 + 测试/检查工具，逐包校验哈希
 uvicorn app.main:app --reload --host 0.0.0.0 --port 4877
 ```
+
+依赖已锁定：`requirements.lock` 是 Docker 与安装脚本使用的精确运行依赖清单（含每个发行包的 SHA-256）；`requirements-full.lock` 在其上增加可选功能依赖（站点克隆、Metasploit RPC、PostgreSQL、GeoIP）；`requirements-dev.lock` 为测试与静态检查工具。重新生成方法见接入指南附录 D。
 
 ### 方式四：Vercel 无服务器部署（Web 反制层）
 
