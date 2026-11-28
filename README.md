@@ -314,11 +314,11 @@ chmod +x deploy.sh
 Common flags:
 
 ```bash
-./scripts/scripts/deploy.sh --port 8080
-./scripts/scripts/deploy.sh --admin-password 'admin'
-./scripts/scripts/deploy.sh --platform linux/arm64 --pull
-./scripts/scripts/deploy.sh --reset-data --yes
-./scripts/scripts/deploy.sh --logs
+./scripts/deploy.sh --port 8080
+./scripts/deploy.sh --admin-password 'admin'
+./scripts/deploy.sh --platform linux/arm64 --pull
+./scripts/deploy.sh --reset-data --yes
+./scripts/deploy.sh --logs
 ```
 
 ### Option 2: Docker Compose manually

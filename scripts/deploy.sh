@@ -4,7 +4,17 @@ set -Eeuo pipefail
 # AgentCapture Honeypot one-click Docker deployment script.
 # Supports Linux/macOS on x86_64/amd64 and arm64/aarch64 hosts.
 
-PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The script ships under scripts/, so the project root is its parent; it must
+# also keep working from a checkout where it sits next to docker-compose.yml.
+if [[ -f "$SCRIPT_DIR/docker-compose.yml" ]]; then
+  PROJECT_DIR="$SCRIPT_DIR"
+elif [[ -f "$SCRIPT_DIR/../docker-compose.yml" ]]; then
+  PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+  echo "[Error] 找不到 docker-compose.yml（脚本应位于项目根目录或其 scripts/ 下）: $SCRIPT_DIR" >&2
+  exit 1
+fi
 COMPOSE_FILE="$PROJECT_DIR/docker-compose.yml"
 ENV_FILE="${ENV_FILE:-$PROJECT_DIR/.env.docker}"
 SERVICE_NAME="honeypot"
@@ -307,18 +317,20 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   "${COMPOSE_CMD[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
 fi
 
+ADMIN_ACCESS_PATH="${ADMIN_ACCESS_PATH:-agentcapture}"
 cat <<EOF
 
 部署完成：
-  后台地址: http://127.0.0.1:${HOST_PORT}/admin/login
-  默认账号: ${BOOTSTRAP_ADMIN_USERNAME}
-  默认密码: ${BOOTSTRAP_ADMIN_PASSWORD}
+  后台地址: http://127.0.0.1:${HOST_PORT}/${ADMIN_ACCESS_PATH}/admin/login
+            （控制台只在安全路径 /${ADMIN_ACCESS_PATH}/ 下开放，裸 /admin 返回 404；路径可在后台修改）
+  管理员账号: ${BOOTSTRAP_ADMIN_USERNAME}（口令为 .env.docker 中的 BOOTSTRAP_ADMIN_PASSWORD，不在此打印；
+            沿用示例口令时首次登录会被要求修改）
   平台架构: ${PLATFORM}
 
 常用命令：
   查看日志: ${COMPOSE_CMD[*]} --env-file "$ENV_FILE" -f "$COMPOSE_FILE" logs -f ${SERVICE_NAME}
   停止服务: ${COMPOSE_CMD[*]} --env-file "$ENV_FILE" -f "$COMPOSE_FILE" down
-  更新重建: ./deploy.sh --port ${HOST_PORT}
+  更新重建: $0 --port ${HOST_PORT}
 
 提示：如果数据库 volume 已存在，修改 BOOTSTRAP_ADMIN_PASSWORD 不会自动重置已有管理员密码，请在后台用户管理中修改。
 EOF

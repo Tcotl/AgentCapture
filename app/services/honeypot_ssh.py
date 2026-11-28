@@ -33,28 +33,51 @@ try:
     import paramiko
 
     class _ScannerNoiseFilter(logging.Filter):
-        """Drop paramiko's ERROR-level tracebacks for pre-banner probe noise.
+        """Drop paramiko's ERROR-level records for pre-banner probe noise.
 
         Port scanners and low-quality clients constantly open connections and
         disappear before the SSH banner exchange; paramiko's transport thread
-        logs a full traceback for each. That is expected background noise for
-        a honeypot, not a fault — keep everything else.
+        logs an error plus a full traceback for each. That is expected
+        background noise for a honeypot, not a fault — keep everything else.
+
+        paramiko emits the message and the traceback as two consecutive
+        records, so the filter remembers a dropped noise message and drops the
+        traceback record that follows it in the same thread.
         """
 
         _NOISE = (
             "Error reading SSH protocol banner",
             "EOF when attempting to read the banner",
+            "EOF in transport thread",
             "Connection reset by peer",
             "Socket exception",
         )
+        _TB_STARTS = ("Traceback", "During handling")
+
+        def __init__(self) -> None:
+            super().__init__()
+            self._state = threading.local()
 
         def filter(self, record: logging.LogRecord) -> bool:
             try:
-                return not any(n in record.getMessage() for n in self._NOISE)
+                message = record.getMessage()
             except Exception:
                 return True
+            if any(noise in message for noise in self._NOISE):
+                self._state.skip_traceback = True
+                return False
+            skip = getattr(self._state, "skip_traceback", False)
+            self._state.skip_traceback = False
+            return not (skip and message.startswith(self._TB_STARTS))
 
-    logging.getLogger("paramiko").addFilter(_ScannerNoiseFilter())
+    # A filter on a logger never sees records emitted by its children, and
+    # paramiko logs from "paramiko.transport": the filter belongs on a handler.
+    _paramiko_logger = logging.getLogger("paramiko")
+    _paramiko_handler = logging.StreamHandler()
+    _paramiko_handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s: %(message)s"))
+    _paramiko_handler.addFilter(_ScannerNoiseFilter())
+    _paramiko_logger.addHandler(_paramiko_handler)
+    _paramiko_logger.propagate = False
 except ImportError:  # pragma: no cover - exercised only without the extra
     paramiko = None
 
