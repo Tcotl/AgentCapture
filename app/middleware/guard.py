@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import get_settings
@@ -62,6 +63,28 @@ SKIP_PREFIXES = (
 
 _UPSTREAM_TTL = 10.0
 _upstream_cache: dict[str, Any] = {"at": 0.0, "map": {}}
+
+
+def _is_platform_path(path: str) -> bool:
+    """Whether a request path belongs to the platform itself.
+
+    An entry ending in "/" owns its whole subtree; any other entry is an
+    exact path or a whole leading segment. A bare ``startswith`` let
+    ``/console`` swallow ``/console-logs`` of the guarded business site and
+    skip enforcement for it. The configured console access path is included
+    dynamically: with a renamed path, console requests carrying a ledger
+    host name used to be proxied to the business upstream (login page
+    included)."""
+    from app.services.system_settings import get_admin_access_path
+
+    access = "/" + (get_admin_access_path() or "admin").strip("/")
+    for prefix in (*SKIP_PREFIXES, access):
+        if prefix.endswith("/"):
+            if path.startswith(prefix):
+                return True
+        elif path == prefix or path.startswith(prefix + "/"):
+            return True
+    return False
 
 _SESSION_ID_RE = __import__("re").compile(r"^[a-f0-9]{32}$")
 
@@ -109,7 +132,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         if not getattr(settings, "guard_mode_enabled", False):
             return await call_next(request)
         path = request.url.path
-        if path.startswith(SKIP_PREFIXES):
+        if _is_platform_path(path):
             return await call_next(request)
 
         host = (request.headers.get("host") or "").split(":")[0].strip().lower()
@@ -124,16 +147,21 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         request.state.canary_token = canary_token
         source_ip = extract_client_ip(request)
 
-        with SessionLocal() as db:
-            whitelisted = is_ip_whitelisted(db, source_ip)
-            isolation = (
-                None if whitelisted else get_active_isolation(db, source_ip=source_ip, session_id=session_id)
-            )
-            recent = count_recent_events(db, session_id=session_id)
-            recent_ip = count_recent_events_by_ip(db, source_ip=source_ip)
-            challenges = count_recent_decisions(
-                db, session_id=session_id, source_ip=source_ip, decision="challenge"
-            )
+        def _lookup():
+            with SessionLocal() as db:
+                whitelisted = is_ip_whitelisted(db, source_ip)
+                isolation = (
+                    None if whitelisted else get_active_isolation(db, source_ip=source_ip, session_id=session_id)
+                )
+                recent = count_recent_events(db, session_id=session_id)
+                recent_ip = count_recent_events_by_ip(db, source_ip=source_ip)
+                challenges = count_recent_decisions(
+                    db, session_id=session_id, source_ip=source_ip, decision="challenge"
+                )
+            return whitelisted, isolation, recent, recent_ip, challenges
+
+        # synchronous SQLite work stays off the event loop shared by every plane
+        whitelisted, isolation, recent, recent_ip, challenges = await run_in_threadpool(_lookup)
 
         if isolation:
             return self._isolated(request, session_id, source_ip, isolation.reason)
