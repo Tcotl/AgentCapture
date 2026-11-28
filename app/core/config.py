@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     max_docker_image_mb: int = 4096
     chromium_no_sandbox: bool = False
     msf_rpc_cafile: str = ""
+    guard_max_body_mb: int = 25
+    guard_max_html_mb: int = 10
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

@@ -17,13 +17,16 @@ pass through to the normal management-plane routes untouched.
 """
 from __future__ import annotations
 
+import logging
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
+import anyio
 import httpx
 from fastapi import Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -63,6 +66,60 @@ SKIP_PREFIXES = (
 
 _UPSTREAM_TTL = 10.0
 _upstream_cache: dict[str, Any] = {"at": 0.0, "map": {}}
+# a slow download must not be cut: generous between chunks, short to connect
+_UPSTREAM_TIMEOUT = httpx.Timeout(connect=20.0, read=60.0, write=60.0, pool=20.0)
+# headers that describe this connection, never the one to the visitor
+_HOP_BY_HOP = frozenset(
+    name.encode() for name in (
+        "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
+        "trailers", "transfer-encoding", "upgrade",
+    )
+)
+_DROP_IN_REQUEST = _HOP_BY_HOP | {b"host", b"content-length", b"expect", b"proxy-connection"}
+logger = logging.getLogger("agent_capture.guard")
+
+
+def _limit_bytes(name: str) -> int:
+    mb = int(getattr(settings, name, 0) or 0)
+    return mb * 1024 * 1024 if mb > 0 else 64 * 1024 * 1024
+
+
+def _carry_headers(resp: Response, up_headers: httpx.Headers, *, decoded: bool) -> Response:
+    """Give the visitor's response the upstream's headers, duplicates kept
+    (several Set-Cookie lines; a mapping would keep only the last). A body
+    that was decoded on the way through no longer matches the upstream's
+    length or encoding, so a buffered one carries its own computed length."""
+    drop = _HOP_BY_HOP | ({b"content-length", b"content-encoding"} if decoded else frozenset())
+    headers = [(name, value) for name, value in up_headers.raw if name.lower() not in drop]
+    if getattr(resp, "body", None) is not None:
+        headers += [(name, value) for name, value in resp.raw_headers if name == b"content-length"]
+    resp.raw_headers = headers
+    return resp
+
+
+def _inject_lure(page: bytes, snippet: bytes) -> bytes:
+    idx = page.rstrip().rfind(b"</body>")
+    return page[:idx] + snippet + page[idx:] if idx >= 0 else page + snippet
+
+
+async def _relay(chunks: AsyncIterator[bytes], up: httpx.Response, client: httpx.AsyncClient, prefix: bytes):
+    """Body of an upstream response as it arrives. Owns the response and its
+    connection and releases both once the visitor is served (or gone).
+    ``chunks`` is the upstream iterator, possibly already advanced: an httpx
+    stream can only be read through the iterator object it was started with."""
+    try:
+        if prefix:
+            yield prefix
+        async for chunk in chunks:
+            yield chunk
+    except httpx.HTTPError as exc:
+        # the headers are already out: the body simply ends short
+        logger.warning("upstream stream ended early: %s", exc)
+    finally:
+        # also runs (and completes) when a departing visitor cancels the stream
+        with anyio.CancelScope(shield=True):
+            await up.aclose()
+            await client.aclose()
 
 
 def _is_platform_path(path: str) -> bool:
@@ -136,7 +193,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         host = (request.headers.get("host") or "").split(":")[0].strip().lower()
-        upstream = _cached_upstreams().get(host)
+        upstream = (await run_in_threadpool(_cached_upstreams)).get(host)
         if not upstream:
             return await call_next(request)
 
@@ -164,7 +221,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         whitelisted, isolation, recent, recent_ip, challenges = await run_in_threadpool(_lookup)
 
         if isolation:
-            return self._isolated(request, session_id, source_ip, isolation.reason)
+            return await self._isolated(request, session_id, source_ip, isolation.reason)
 
         echoed = request.headers.get(settings.canary_header_name)
         canary_echo = matches_canary_token(session_id, echoed) and not whitelisted
@@ -181,9 +238,14 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             decision.signals = [s for s in decision.signals if s != "prompt_canary_echo"] + ["whitelisted_source"]
         request.state.risk_decision = decision
 
-        if canary_echo:
+        def _isolate(reason: str, also_ip: bool) -> None:
             with SessionLocal() as db:
-                isolate_target(db, kind="session", value=session_id, reason="canary_token_echo")
+                isolate_target(db, kind="session", value=session_id, reason=reason)
+                if also_ip and source_ip and source_ip != "unknown":
+                    isolate_target(db, kind="ip", value=source_ip, reason=reason)
+
+        if canary_echo:
+            await run_in_threadpool(_isolate, "canary_token_echo", False)
 
         if decision.decision == "block":
             body = None
@@ -200,7 +262,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                     "reason": "high confidence automated probing detected",
                     "score": decision.score,
                 }
-            self._persist(request, session_id, status, decision, echoed)
+            await run_in_threadpool(self._persist, request, session_id, status, decision, echoed)
             resp = (
                 HTMLResponse(body, status_code=status)
                 if isinstance(body, str)
@@ -223,66 +285,118 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                     headers={"Cache-Control": "no-store", "Retry-After": "1"},
                 )
                 self._decorate(resp, session_id)
-                self._persist(request, session_id, 200, decision, echoed)
+                await run_in_threadpool(self._persist, request, session_id, 200, decision, echoed)
                 return resp
             decision.signals.append("challenge_passed")
 
         if decision.decision == "isolate":
-            with SessionLocal() as db:
-                isolate_target(db, kind="session", value=session_id, reason="risk_isolate")
-                if source_ip and source_ip != "unknown":
-                    isolate_target(db, kind="ip", value=source_ip, reason="risk_isolate")
-            self._persist(request, session_id, 200, decision, echoed)
+            await run_in_threadpool(_isolate, "risk_isolate", True)
+            await run_in_threadpool(self._persist, request, session_id, 200, decision, echoed)
             resp = HTMLResponse(generate_isolation_page(session_id, source_ip, canary_token), status_code=200)
             resp.headers["Cache-Control"] = "no-store"
             self._decorate(resp, session_id)
             return resp
 
         # pass -> proxy to the registered upstream
-        body = await request.body()
-        forward_headers = {
-            k: v for k, v in request.headers.items()
-            if k.lower() not in ("host", "content-length", "connection", "transfer-encoding")
-        }
-        forward_headers["Host"] = host
+        limit = _limit_bytes("guard_max_body_mb")
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            return await self._too_large(request, session_id, decision, echoed, limit)
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():  # read up to the limit, never past it
+            size += len(chunk)
+            if size > limit:
+                return await self._too_large(request, session_id, decision, echoed, limit)
+            chunks.append(chunk)
+        body = b"".join(chunks)
+        forward_headers = [
+            (name, value) for name, value in request.headers.raw
+            if name.lower() not in _DROP_IN_REQUEST
+        ]
+        forward_headers.append((b"host", host.encode("idna")))
         # the resolved client address only — never the client's own header
-        forward_headers["X-Forwarded-For"] = source_ip
+        forward_headers.append((b"x-forwarded-for", source_ip.encode()))
         upstream_url = upstream + path + (f"?{request.url.query}" if request.url.query else "")
+
+        client = httpx.AsyncClient(timeout=_UPSTREAM_TIMEOUT, follow_redirects=False)
+        up: httpx.Response | None = None
+        streamed = False  # ownership of `up` and `client` moved to _relay()
+        status = 502
         try:
-            async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
-                up = await client.request(request.method, upstream_url, content=body, headers=forward_headers)
-            content = up.content
-            resp_headers = {
-                k: v for k, v in up.headers.items()
-                if k.lower() not in ("content-length", "connection", "transfer-encoding", "content-encoding")
-            }
-            resp = Response(content=content, status_code=up.status_code, headers=resp_headers)
+            req = client.build_request(
+                request.method, upstream_url, content=body or None, headers=forward_headers
+            )
+            up = await client.send(req, stream=True)
+            status = up.status_code
+            is_html = "text/html" in up.headers.get("content-type", "").lower()
+            if not is_html or request.method == "HEAD":
+                # everything else streams through as it came, length and
+                # encoding intact, in chunks as the upstream produces them
+                resp = _carry_headers(
+                    StreamingResponse(_relay(up.aiter_raw(), up, client, b""), status_code=status),
+                    up.headers,
+                    decoded=False,
+                )
+                streamed = True
+            else:
+                # a page gets the lure injected before </body>: buffer it, but
+                # only up to a limit; a larger one is relayed untouched
+                html_limit = _limit_bytes("guard_max_html_mb")
+                chunks = up.aiter_bytes()
+                data = bytearray()
+                async for chunk in chunks:
+                    data += chunk
+                    if len(data) > html_limit:
+                        break
+                if len(data) <= html_limit:
+                    page = _inject_lure(
+                        bytes(data), _render_guard_injection(request, canary_token).encode("utf-8")
+                    )
+                    resp = _carry_headers(
+                        Response(content=page, status_code=status), up.headers, decoded=True
+                    )
+                else:
+                    resp = _carry_headers(
+                        StreamingResponse(_relay(chunks, up, client, bytes(data)), status_code=status),
+                        up.headers,
+                        decoded=True,
+                    )
+                    streamed = True
         except httpx.HTTPError:
             resp = JSONResponse({"status": "upstream_unavailable"}, status_code=502)
+            status = 502
+        finally:
+            if not streamed:
+                if up is not None:
+                    await up.aclose()
+                await client.aclose()
 
-        if "text/html" in resp.headers.get("content-type", "").lower():
-            injected = _render_guard_injection(request, canary_token).encode("utf-8")
-            body_bytes = bytes(resp.body or b"")
-            idx = body_bytes.rstrip().rfind(b"</body>")
-            merged = (body_bytes[:idx] + injected + body_bytes[idx:]) if idx >= 0 else body_bytes + injected
-            out_headers = {
-                k: v for k, v in resp.headers.items() if k.lower() != "content-length"
-            }
-            resp = Response(content=merged, status_code=resp.status_code, headers=out_headers)
-        self._persist(request, session_id, resp.status_code, decision, echoed)
+        await run_in_threadpool(self._persist, request, session_id, status, decision, echoed)
+        self._decorate(resp, session_id)
+        return resp
+
+    async def _too_large(self, request: Request, session_id: str, decision, echoed, limit: int) -> Response:
+        """The request body is over the limit: nothing is forwarded."""
+        resp = JSONResponse(
+            {"status": "payload_too_large", "limit_mb": limit // (1024 * 1024)}, status_code=413
+        )
+        await run_in_threadpool(self._persist, request, session_id, 413, decision, echoed)
         self._decorate(resp, session_id)
         return resp
 
     # -- helpers ---------------------------------------------------------
 
-    def _isolated(self, request: Request, session_id: str, source_ip: str, reason: str) -> Response:
+    async def _isolated(
+        self, request: Request, session_id: str, source_ip: str, reason: str
+    ) -> Response:
         resp = HTMLResponse(
             generate_isolation_page(session_id, source_ip, request.state.canary_token),
             status_code=503,
             headers={"Cache-Control": "no-store", "Retry-After": "60"},
         )
         self._decorate(resp, session_id)
-        self._persist_isolated(request, session_id, reason)
+        await run_in_threadpool(self._persist_isolated, request, session_id, reason)
         return resp
 
     def _persist(self, request: Request, session_id: str, status_code: int, decision, token_echo) -> None:

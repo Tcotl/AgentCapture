@@ -635,6 +635,8 @@ X-Agent-Capture-Score: <0-100>
 | `MAX_TEMPLATE_UPLOAD_MB` | `25` | 单个模板 / 诱饵文件上传上限（MB） |
 | `MAX_DOCKER_IMAGE_MB` | `4096` | Docker 镜像 tar 导入上限（MB），镜像包流式送给 Docker、不占内存 |
 | `MSF_RPC_CAFILE` | 空 | 远程 msfrpcd 的 TLS 证书按系统信任库校验；其使用私有 CA 签发时填 CA 证书路径。本机（回环）msfrpcd 的自签证书不校验，由 RPC 口令确认身份；口令保存在数据目录 `msf/msf_rpc.json`（权限 600），经环境变量传给 msfrpcd，不出现在进程列表 |
+| `GUARD_MAX_BODY_MB` | `25` | 守护模式转发的请求体上限（MB），超过直接返回 413，不送达业务站；请求体按此上限流式读取 |
+| `GUARD_MAX_HTML_MB` | `10` | 守护模式注入诱饵的 HTML 页面上限（MB），更大的页面原样流式转发、不注入 |
 | `CHROMIUM_NO_SANDBOX` | `false` | 站点克隆用的无头浏览器默认带沙箱运行；仅在运行环境本身已隔离（如受限容器）且沙箱无法启动时置 `true` |
 | `SECRET_KEY` | 无（必填） | 会话签名 / 蜜标令牌密钥；非 dev 环境沿用出厂示例值拒绝启动 |
 | `ALLOW_INSECURE_DEFAULTS` | `false` | 允许非 dev 环境使用出厂默认 `SECRET_KEY`（仅限隔离实验环境） |
