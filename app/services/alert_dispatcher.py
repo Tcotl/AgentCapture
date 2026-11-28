@@ -16,6 +16,7 @@ import base64
 import json
 import logging
 import smtplib
+import queue
 import threading
 import time
 from dataclasses import dataclass, asdict
@@ -70,6 +71,9 @@ def get_alert_dispatcher() -> AlertDispatcher:
     return _alert_dispatcher
 
 
+ALERT_QUEUE_MAX = 2000             # events waiting for the dispatcher
+
+
 class AlertDispatcher:
     """Fire-and-forget alert delivery with deduplication and policy matching."""
 
@@ -82,19 +86,43 @@ class AlertDispatcher:
         self._cache_lock = threading.Lock()
         self._cache: dict[str, Any] = {}  # {"ts": float, "policies": [...], "channels": {name: AlertChannel}}
         self._cache_ttl = 60.0  # 60s
+        # one worker drains a bounded queue: a capture flood must not turn
+        # into one thread per event
+        self._queue: queue.Queue[AlertPayload] = queue.Queue(maxsize=ALERT_QUEUE_MAX)
+        self._worker: threading.Thread | None = None
+        self._dropped = 0
 
     # ---- public entry point (fire-and-forget) ----------------------------
 
     def start_event(self, payload: AlertPayload) -> None:
-        """Schedule alert dispatch in a daemon thread. Never raises."""
-        def _run() -> None:
+        """Queue alert dispatch for the worker. Never raises; when the queue
+        is full the event is dropped (counted) rather than blocking capture."""
+        try:
+            self._ensure_worker()
+            self._queue.put_nowait(payload)
+        except queue.Full:
+            self._dropped += 1
+            if self._dropped % 1000 == 1:
+                logger.warning("alert queue full: %d event(s) dropped so far", self._dropped)
+        except Exception:  # alerting must never break capture
+            logger.exception("alert dispatch could not be queued for %s", payload.event_type)
+
+    def _ensure_worker(self) -> None:
+        with self._lock:
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._drain, daemon=True, name="alert-dispatcher")
+                self._worker.start()
+
+    def _drain(self) -> None:
+        while True:
+            payload = self._queue.get()
             try:
                 self._dispatch(payload)
             except Exception:
                 logger.exception("alert dispatch failed for %s from %s",
                                  payload.event_type, payload.source_ip)
-        threading.Thread(target=_run, daemon=True,
-                         name=f"alert-{payload.event_type}").start()
+            finally:
+                self._queue.task_done()
 
     # ---- synchronous dispatch (used by test-send too) --------------------
 

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import secrets
 import struct
+import threading
+import time
 from datetime import datetime, timezone
 
 _MAX_ENTRY_CHARS = 8000
@@ -65,6 +67,47 @@ def open_protocol_session(*, service: str, source_ip: str, port: int,
         return row.id
 
 
+# Per-source budget for per-command capture. A client can stream commands
+# faster than anyone reads them, and every recorded command costs an event
+# row plus a rewrite of the whole transcript, so past the budget commands are
+# only counted; the count is flushed into the session row when it closes.
+CAPTURE_BUDGET = 600              # recorded commands per source address ...
+CAPTURE_BUDGET_WINDOW = 60.0      # ... per this many seconds
+_budget_lock = threading.Lock()
+_budget: dict[str, tuple[float, int]] = {}
+
+
+def capture_within_budget(source_ip: str) -> bool:
+    """Consume one unit of the source address's command budget."""
+    now = time.monotonic()
+    with _budget_lock:
+        if len(_budget) > 10000:  # keep the table itself bounded
+            for key in [k for k, (start, _) in _budget.items() if now - start >= CAPTURE_BUDGET_WINDOW]:
+                _budget.pop(key, None)
+        start, used = _budget.get(source_ip, (now, 0))
+        if now - start >= CAPTURE_BUDGET_WINDOW:
+            start, used = now, 0
+        if used >= CAPTURE_BUDGET:
+            return False
+        _budget[source_ip] = (start, used + 1)
+        return True
+
+
+_suppressed_lock = threading.Lock()
+_suppressed: dict[int, int] = {}  # session pk -> commands counted but not recorded
+
+
+def note_suppressed(session_pk: int) -> None:
+    with _suppressed_lock:
+        if session_pk in _suppressed or len(_suppressed) < 50000:
+            _suppressed[session_pk] = _suppressed.get(session_pk, 0) + 1
+
+
+def take_suppressed(session_pk: int) -> int:
+    with _suppressed_lock:
+        return _suppressed.pop(session_pk, 0)
+
+
 def log_interaction(session_pk: int, *, client_line: str | None = None,
                     server_line: str | None = None, auth: dict | None = None) -> None:
     """Append one request/response step to the session transcript."""
@@ -74,6 +117,9 @@ def log_interaction(session_pk: int, *, client_line: str | None = None,
     with SessionLocal() as db:
         row = db.get(HoneypotSession, session_pk)
         if row is None:
+            return
+        if client_line is not None and not capture_within_budget(row.source_ip or ""):
+            note_suppressed(session_pk)
             return
         entries = list(row.transcript_json or [])
         if auth is not None:
@@ -108,8 +154,15 @@ def close_session(session_pk: int) -> None:
             return
         row.status = "closed"
         row.ended_at = datetime.now(timezone.utc)
-        row.transcript_json = _append_transcript(list(row.transcript_json or []),
-                                                 {"ts": _now_iso(), "kind": "session_close"})
+        entries = list(row.transcript_json or [])
+        extra = take_suppressed(session_pk)
+        if extra:
+            row.command_count = (row.command_count or 0) + extra
+            entries = _append_transcript(entries, {
+                "ts": _now_iso(), "kind": "note",
+                "note": f"{extra} more command(s) not recorded (per-source capture budget)",
+            })
+        row.transcript_json = _append_transcript(entries, {"ts": _now_iso(), "kind": "session_close"})
         db.add(row)
         db.commit()
 

@@ -316,6 +316,7 @@ class _ConnectionState:
         self.username = ""
         self.session_id = _new_session_id(self.source_ip)
         self.session_pk: int | None = None
+        self.suppressed_commands = 0
         self.term = "xterm"
         # pre-auth bookkeeping: flushed into the row once auth succeeds and
         # the session row exists
@@ -411,6 +412,13 @@ class _ConnectionState:
 
 
     def record_command(self, command: str, output: str) -> None:
+        from app.services.protocol_sessions import capture_within_budget
+
+        # same per-source budget as the other protocol honeypots: past it a
+        # scripted client's commands are counted, not recorded one by one
+        if not capture_within_budget(self.source_ip):
+            self.suppressed_commands += 1
+            return
         _log_event(
             "ssh_command",
             self.source_ip,
@@ -626,7 +634,15 @@ def _serve_connection(server: SshHoneypotServer, sock: socket.socket, addr) -> N
         # drain: wait briefly for channel threads to finish their writes
         _time.sleep(0.2)
     finally:
-        _session_update(conn.session_pk, ended=True)
+        extra = conn.suppressed_commands
+        _session_update(
+            conn.session_pk,
+            command_count_delta=extra,
+            transcript_entry={"ts": _now().isoformat(), "kind": "note",
+                              "note": f"{extra} more command(s) not recorded (per-source capture budget)"}
+            if extra else None,
+            ended=True,
+        )
         try:
             transport.close()
         except Exception:

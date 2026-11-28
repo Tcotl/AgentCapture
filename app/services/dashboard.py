@@ -146,17 +146,22 @@ def dashboard_stats(db: Session) -> dict:
     }
 
 
+def _day_counts(db: Session, start: datetime, end: datetime | None) -> dict[str, int]:
+    """Event counts per UTC calendar day between ``start`` and ``end`` (end
+    exclusive, open-ended when None), for non-local sources. Rows are stored
+    as naive UTC, so the day is the first ten characters of the column."""
+    day = func.substr(Event.created_at, 1, 10)
+    stmt = select(day, func.count()).where(Event.created_at >= start, exclude_local_sources())
+    if end is not None:
+        stmt = stmt.where(Event.created_at < end)
+    return {str(d): int(n) for d, n in db.execute(stmt.group_by(day)).all()}
+
+
 def attack_trends(db: Session, days: int = 7) -> list[dict]:
     threshold = datetime.now(timezone.utc) - timedelta(days=days - 1)
-    events = db.scalars(
-        select(Event)
-        .where(Event.created_at >= threshold, exclude_local_sources())
-        .order_by(Event.created_at)
-    ).all()
-    buckets: dict[str, int] = defaultdict(int)
-    for event in events:
-        day = event.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
-        buckets[day] += 1
+    # grouped in SQL: loading every event of the window (JSON columns
+    # included) only to count them does not scale with capture volume
+    buckets = _day_counts(db, threshold, None)
     results = []
     for offset in range(days):
         day = (threshold + timedelta(days=offset)).strftime("%Y-%m-%d")
@@ -171,15 +176,7 @@ def attack_trends_previous(db: Session, days: int = 7) -> list[int]:
     """
     end = datetime.now(timezone.utc) - timedelta(days=days - 1)
     start = end - timedelta(days=days)
-    events = db.scalars(
-        select(Event).where(
-            Event.created_at >= start, Event.created_at < end, exclude_local_sources()
-        )
-    ).all()
-    buckets: dict[str, int] = defaultdict(int)
-    for event in events:
-        day = event.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
-        buckets[day] += 1
+    buckets = _day_counts(db, start, end)
     return [buckets.get((start + timedelta(days=offset)).strftime("%Y-%m-%d"), 0) for offset in range(days)]
 
 
@@ -191,12 +188,16 @@ def attack_chain(db: Session) -> dict:
         for event in db.scalars(select(Event).order_by(desc(Event.created_at)).limit(1000)).all()
         if not is_local_source_ip(event.source_ip)
     ]
-    credentials = db.scalars(select(CredentialObservation)).all()
+    # counted in SQL rather than loading every captured credential
+    keywords_len = func.coalesce(func.json_array_length(CredentialObservation.matched_keywords_json), 0)
+    login_attempt, high_risk_login = db.execute(
+        select(func.count(), func.count().filter(keywords_len > 0)).select_from(CredentialObservation)
+    ).one()
     return {
         "scan": sum(1 for item in events if item.event_type == "scan" or "high_request_velocity" in (item.signals_json or [])),
         "attack": sum(1 for item in events if item.event_type == "http_request"),
-        "login_attempt": len(credentials),
-        "high_risk_login": sum(1 for item in credentials if item.matched_keywords_json),
+        "login_attempt": int(login_attempt or 0),
+        "high_risk_login": int(high_risk_login or 0),
         "compromise_hint": int(
             db.scalar(
                 select(func.count()).select_from(DecoyDeployment).where(DecoyDeployment.status == "triggered")

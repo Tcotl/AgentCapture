@@ -262,6 +262,18 @@ def _match_decoy_credentials(db, username: str, password: str) -> int:
     return len(rows)
 
 
+# Event types emitted once per client request/command on the protocol
+# honeypots. They are subject to the per-source capture budget: a client
+# streaming commands would otherwise add a row (and an alert dispatch) per
+# command for as long as it keeps the connection open.
+_PER_REQUEST_EVENTS = frozenset({
+    "redis_command", "mysql_query", "elasticsearch_request", "nginx_admin_request",
+})
+SUPPRESSED_SUMMARY_EVERY = 1000
+_suppressed_events_lock = threading.Lock()
+_suppressed_events: dict[str, int] = {}
+
+
 def _log_event(service_key: str, port: int, addr: tuple, event_type: str,
                payload: dict | None = None, *, session_id: str | None = None,
                credential: dict | None = None):
@@ -269,7 +281,27 @@ def _log_event(service_key: str, port: int, addr: tuple, event_type: str,
     try:
         from app.core.db import SessionLocal
         from app.services.events import create_credential_observation, create_event
+        from app.services.protocol_sessions import capture_within_budget
         source_ip = addr[0] if addr else "unknown"
+        if event_type in _PER_REQUEST_EVENTS and not capture_within_budget(source_ip):
+            # keep the flood visible without growing with it: one summary
+            # row per SUPPRESSED_SUMMARY_EVERY commands not recorded
+            with _suppressed_events_lock:
+                if len(_suppressed_events) > 10000:
+                    _suppressed_events.clear()
+                done = _suppressed_events[source_ip] = _suppressed_events.get(source_ip, 0) + 1
+            if done % SUPPRESSED_SUMMARY_EVERY == 0:
+                with SessionLocal() as db:
+                    create_event(
+                        db, site_id="honeypot", session_id=(session_id or "capture-budget")[:64],
+                        source_ip=source_ip, method="TCP", path=f"/{service_key}:{port}", status_code=0,
+                        event_type="capture_suppressed", user_agent="", headers_json={},
+                        payload_json={"service": service_key, "port": port,
+                                      "suppressed_total": done,
+                                      "note": "commands beyond the per-source capture budget; counted, not recorded"},
+                        signals_json=["honeypot-service", "capture_budget"], risk_score=85, decision="observe",
+                    )
+            return
         session = session_id or _honeypot_session(service_key, addr)
         with SessionLocal() as db:
             create_event(
