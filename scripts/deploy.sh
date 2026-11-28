@@ -23,7 +23,7 @@ source "$PROJECT_DIR/scripts/carry_uploads.sh"
 # non-empty on exit means they could not be handed over (the trap says where
 # they are).
 CARRY_DIR=""
-trap '[[ -z "$CARRY_DIR" ]] || warn "从旧容器取出的上传文件保留在 $CARRY_DIR（可手动 docker cp 进容器的 /data/ 下）"' EXIT
+trap '[[ -z "$CARRY_DIR" ]] || warn "从旧容器取出的上传文件保留在 ${CARRY_DIR}（可手动 docker cp 进容器的 /data/ 下）"' EXIT
 SERVICE_NAME="honeypot"
 CONTAINER_NAME="agent-capture-honeypot"
 
@@ -256,8 +256,8 @@ BOOTSTRAP_ADMIN_PASSWORD=$BOOTSTRAP_ADMIN_PASSWORD
 BOOTSTRAP_ADMIN_EMAIL=$BOOTSTRAP_ADMIN_EMAIL
 EOF
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    log "DRY-RUN: 写入环境文件 $ENV_FILE"
-    cat "$tmp"
+    log "DRY-RUN: 将写入环境文件 ${ENV_FILE}（密钥与口令已隐藏）"
+    sed -E 's/^(SECRET_KEY|BOOTSTRAP_ADMIN_PASSWORD)=.+$/\1=<已隐藏>/' "$tmp"
     rm -f "$tmp"
   else
     mv "$tmp" "$ENV_FILE"

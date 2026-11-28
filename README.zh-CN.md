@@ -290,6 +290,8 @@ curl -fsSL https://raw.githubusercontent.com/Tcotl/AgentCapture/main/scripts/ins
 
 脚本自动识别 Linux / macOS 与 x86_64 / aarch64，优先使用 Docker，否则原生 venv + uvicorn 部署（Linux 自动注册 systemd 服务）。支持 `--docker`、`--native`、`--port`、`--dir`、`--admin-password`、`--no-start`、`--dry-run` 等参数。
 
+以 root 执行原生安装时，服务注册在专用系统账号 `agentcapture` 下，并启用加固（不可提权、系统目录只读、独立 tmp、仅 `<安装目录>/data` 可写）；以普通用户安装则注册为用户服务（`systemctl --user`，退出登录后仍需常驻请执行 `loginctl enable-linger`）。初始管理员口令写入 `<安装目录>/.env`，安装过程不打印。
+
 ## 快速开始
 
 ### 环境要求

@@ -290,6 +290,8 @@ curl -fsSL https://raw.githubusercontent.com/Tcotl/AgentCapture/main/scripts/ins
 
 The installer auto-detects Linux / macOS and x86_64 / aarch64, prefers Docker, and falls back to a native venv + uvicorn deployment (registers a systemd service on Linux). Flags: `--docker`, `--native`, `--port`, `--dir`, `--admin-password`, `--no-start`, `--dry-run`.
 
+A native install run as root registers the service under a dedicated system account (`agentcapture`) in a hardened unit: no privilege gain, read-only system directories, a private tmp, and write access to `<install dir>/data` only. Installed by a normal user, it becomes a user service (`systemctl --user`; run `loginctl enable-linger` to keep it running after logout). The initial admin password is written to `<install dir>/.env` and is never printed by the installer.
+
 ## Quick Start
 
 ### Requirements

@@ -7,7 +7,8 @@
 # 跨系统 / 跨架构：自动识别 Linux (x86_64/aarch64) 与 macOS (Apple Silicon/Intel)，
 # 自动选择部署路径：
 #   1) Docker 路径  — 宿主机已有 Docker 时优先（docker compose 构建启动）
-#   2) 原生路径     — Python 3.11+ venv + uvicorn（Linux 自动注册 systemd 服务）
+#   2) 原生路径     — Python 3.11+ venv + uvicorn（Linux 自动注册 systemd 服务；root 安装时
+#                      以专用系统账号 agentcapture 运行，普通用户安装则注册为用户服务）
 #
 # 可选参数（放在 `bash` 后使用，例如：curl -fsSL ... | bash -s -- --docker --port 8080）：
 #   --docker            强制使用 Docker 路径
@@ -76,7 +77,7 @@ log "环境识别：$OS_NAME / $ARCH_NAME"
 need_cmd() { command -v "$1" >/dev/null 2>&1; }
 
 if [ -z "$INSTALL_DIR" ]; then
-  [ "$OS_NAME" = "darwin" ] && INSTALL_DIR="$HOME/AgentCapture" || INSTALL_DIR="/opt/AgentCapture"
+  if [ "$OS_NAME" = "darwin" ] || [ "$(id -u)" != "0" ]; then INSTALL_DIR="$HOME/AgentCapture"; else INSTALL_DIR="/opt/AgentCapture"; fi
 fi
 
 # Docker 可用性
@@ -141,7 +142,7 @@ TMP=$(mktemp -d)
 cleanup() {
   rm -rf "$TMP"
   # non-empty: the hand-over to the new container did not happen
-  [ -z "$CARRY_DIR" ] || warn "从旧容器取出的上传文件保留在 $CARRY_DIR（可手动 docker cp 进容器的 /data/ 下）"
+  [ -z "${CARRY_DIR}" ] || warn "从旧容器取出的上传文件保留在 ${CARRY_DIR}（可手动 docker cp 进容器的 /data/ 下）"
 }
 trap cleanup EXIT
 fetch_file "$SRC_URL" "$TMP/src.tar.gz"
@@ -204,7 +205,7 @@ if [ "$MODE" = "docker" ]; then
     ok "旧容器内的上传文件已迁入数据卷 /data"
   fi
   ok "部署完成。访问 http://<本机>:$PORT/agentcapture/"
-  ok "管理员口令：${ADMIN_PASSWORD}（首次登录将要求修改默认口令）"
+  ok "管理员口令保存在 $INSTALL_DIR/.env 的 BOOTSTRAP_ADMIN_PASSWORD（不在此打印；首次登录将要求修改）"
   [ "$NO_START" = "0" ] || warn "--no-start 与 Docker 路径互斥，容器已启动"
   exit 0
 fi
@@ -216,33 +217,38 @@ log "创建虚拟环境并安装依赖…"
 run sh -c "cd '$INSTALL_DIR' && '$PY' -m venv .venv && .venv/bin/pip install -q --upgrade pip && .venv/bin/pip install -q -e ."
 write_env "$INSTALL_DIR"
 
-if [ "$OS_NAME" = "linux" ] && [ "$NO_START" = "0" ] && [ -d /etc/systemd/system ]; then
-  log "注册 systemd 服务 agentcapture.service…"
-  run sh -c "cat > /etc/systemd/system/agentcapture.service <<UNIT
-[Unit]
-Description=AgentCapture Honeypot Platform
-After=network.target
-
-[Service]
-WorkingDirectory=$INSTALL_DIR
-EnvironmentFile=$INSTALL_DIR/.env
-ExecStart=$INSTALL_DIR/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-systemctl daemon-reload && systemctl enable --now agentcapture"
-  ok "服务已启动：systemctl status agentcapture"
-else
+start_in_foreground() {
   if [ "$NO_START" = "1" ]; then
-    ok "--no-start：跳过前台启动（手动启动：cd $INSTALL_DIR && .venv/bin/uvicorn app.main:app --port ${PORT}）"
+    ok "--no-start：跳过启动（手动启动：cd ${INSTALL_DIR} && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${PORT}）"
   else
     log "前台启动（macOS / 无 systemd）：Ctrl+C 停止"
-    run sh -c "cd '$INSTALL_DIR' && set -a && . ./.env && set +a && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    run sh -c "cd '$INSTALL_DIR' && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT"
   fi
+}
+
+if [ "$OS_NAME" = "linux" ] && [ -d /etc/systemd/system ]; then
+  # shellcheck source=register-service.sh
+  source "$INSTALL_DIR/scripts/register-service.sh"
+  if [ "$(id -u)" = "0" ]; then
+    log "准备服务账号 agentcapture 与数据目录…"
+    ac_service_prepare_user "$INSTALL_DIR"
+    [ -n "$AC_SERVICE_USER" ] && ok "服务将以 $AC_SERVICE_USER 运行（代码与虚拟环境归 root，仅 data/ 可写）"
+  fi
+  if [ "$NO_START" = "0" ]; then
+    log "注册 systemd 服务 agentcapture.service…"
+    if ac_service_register "$INSTALL_DIR"; then
+      :
+    else
+      warn "systemd 注册失败，改为前台运行"
+      start_in_foreground
+    fi
+  else
+    ok "--no-start：服务未启动。手动注册：$INSTALL_DIR/scripts/register-service.sh --dir $INSTALL_DIR"
+  fi
+else
+  start_in_foreground
 fi
 
 ok "部署完成。访问 http://<本机>:$PORT/agentcapture/"
-ok "管理员账号：admin（用户名可在环境变量覆盖）；口令：$ADMIN_PASSWORD"
+ok "管理员口令保存在 $INSTALL_DIR/.env 的 BOOTSTRAP_ADMIN_PASSWORD（不在此打印；首次登录将要求修改）"
 ok "蜜罐面（48777）随服务自动启动；端口服务蜜罐可在控制台逐项开启"
