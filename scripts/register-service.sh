@@ -71,7 +71,8 @@ WorkingDirectory=$dir
 EnvironmentFile=$dir/.env
 Environment=PYTHONUNBUFFERED=1
 Environment=HOME=$dir/data/home
-ExecStart="$dir/.venv/bin/uvicorn" app.main:app --host \${HOST:-0.0.0.0} --port \${PORT:-4877}
+# host and port come from .env: the shell applies the defaults, systemd cannot
+ExecStart=/bin/sh -c 'exec "$dir/.venv/bin/uvicorn" app.main:app --host "\${HOST:-0.0.0.0}" --port "\${PORT:-4877}"'
 Restart=always
 RestartSec=3
 TimeoutStopSec=20
