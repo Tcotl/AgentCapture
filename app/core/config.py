@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     max_template_upload_mb: int = 25
     max_docker_image_mb: int = 4096
     chromium_no_sandbox: bool = False
+    msf_rpc_cafile: str = ""
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

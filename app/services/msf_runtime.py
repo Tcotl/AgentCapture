@@ -16,12 +16,20 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import re
 import secrets
 import shutil
+import socket
+import ssl
 import subprocess
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+
+from app.core import paths
+from app.core.config import get_settings
 
 MSF_PAYLOAD_PRESETS = [
     "linux/x64/meterpreter/reverse_tcp",
@@ -35,6 +43,11 @@ MSF_PAYLOAD_PRESETS = [
 ]
 
 MSF_FORMATS = ["exe", "elf", "psh", "py"]
+MSF_MAX_RESPONSE_BYTES = 32 * 1024 * 1024
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+# msfvenom takes these as single argv entries: a payload path, never an option
+_MSF_PAYLOAD_NAME = re.compile(r"^[a-z0-9]+(?:/[a-z0-9_]+)+$")
+_MSF_LHOST = re.compile(r"^[A-Za-z0-9.:\-]+$")
 
 
 class MsfRpcError(Exception):
@@ -61,45 +74,122 @@ class MsfStatus:
     available: bool = True  # False when msgpack dependency is missing
     version: str = ""
     reason: str = ""
+    persisted: bool = True  # False when the config could only be kept in memory
 
 
-_CONFIG_DIR = Path(__file__).resolve().parents[1] / "msf_runtime" / "config"
-_CONFIG_PATH = _CONFIG_DIR / "msf_rpc.json"
+# The RPC password lives in one file under the data directory, mode 0600.
+# Before that directory existed it was written next to the code, which a
+# container rebuild or an upgrade silently dropped.
+_LEGACY_CONFIG_PATH = Path(__file__).resolve().parents[1] / "msf_runtime" / "config" / "msf_rpc.json"
+_memory_cfg: MsfConfig | None = None  # only while the file cannot be written
 
 _daemon_proc: subprocess.Popen | None = None
+_daemon_log: Any = None  # temp file with msfrpcd's stderr
+_daemon_exit_reported = False
+_daemon_auth_pending = False  # a daemon we started has not been checked for enforcing its password
 
 
-def _load_config() -> MsfConfig:
+def _config_path() -> Path:
+    return paths.msf_config_path()
+
+
+def _cfg_from_dict(data: dict[str, Any]) -> MsfConfig:
     cfg = MsfConfig()
-    if _CONFIG_PATH.exists():
-        try:
-            data = json.loads(_CONFIG_PATH.read_text())
-            cfg.host = data.get("host", cfg.host)
-            cfg.port = int(data.get("port", cfg.port))
-            cfg.username = data.get("username", cfg.username)
-            cfg.password = data.get("password", "") or secrets.token_urlsafe(16)
-            cfg.ssl = bool(data.get("ssl", True))
-            return cfg
-        except Exception:
-            pass
-    cfg.password = cfg.password or secrets.token_urlsafe(16)
+    try:
+        port = int(data.get("port", cfg.port))
+    except (TypeError, ValueError):
+        port = cfg.port
+    cfg.host = str(data.get("host") or cfg.host).strip()[:255]
+    cfg.port = max(1, min(65535, port))
+    cfg.username = str(data.get("username") or cfg.username).strip()[:64]
+    cfg.password = str(data.get("password") or "")
+    cfg.ssl = bool(data.get("ssl", True))
     return cfg
 
 
-def _save_config(cfg: MsfConfig) -> None:
-    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    _CONFIG_PATH.write_text(
-        json.dumps(
-            {
-                "host": cfg.host,
-                "port": cfg.port,
-                "username": cfg.username,
-                "password": cfg.password,
-                "ssl": cfg.ssl,
-            },
-            indent=2,
-        )
+def _read_config_file() -> MsfConfig | None:
+    for path in (_config_path(), _LEGACY_CONFIG_PATH):
+        try:
+            if not path.is_file():
+                continue
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            cfg = _cfg_from_dict(data)
+            if path == _config_path():
+                _restrict_mode(path)
+            return cfg
+    return None
+
+
+def _restrict_mode(path: Path) -> None:
+    """The file holds the RPC password: owner read/write, nothing else."""
+    try:
+        if path.stat().st_mode & 0o077:
+            path.chmod(0o600)
+    except OSError:
+        pass
+
+
+def _write_config(cfg: MsfConfig) -> None:
+    """Atomic write, created with mode 0600 (never briefly world-readable)."""
+    path = _config_path()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    payload = json.dumps(
+        {
+            "host": cfg.host,
+            "port": cfg.port,
+            "username": cfg.username,
+            "password": cfg.password,
+            "ssl": cfg.ssl,
+        },
+        indent=2,
     )
+    fd, tmp_name = tempfile.mkstemp(prefix=".msf_rpc-", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        os.replace(tmp_name, path)
+    except OSError:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    _restrict_mode(path)
+
+
+def _persist(cfg: MsfConfig) -> bool:
+    global _memory_cfg
+    try:
+        _write_config(cfg)
+    except OSError:
+        _memory_cfg = cfg
+        return False
+    _memory_cfg = None
+    return True
+
+
+def _load_config() -> MsfConfig:
+    """The stored settings; a missing or unreadable file yields a fresh
+    password, which stays stable in memory until it can be written."""
+    global _memory_cfg
+    stored = _read_config_file()
+    if stored is not None:
+        if stored.password:
+            return stored
+        stored.password = secrets.token_urlsafe(24)
+        return stored
+    if _memory_cfg is not None:
+        return replace(_memory_cfg)
+    cfg = MsfConfig(password=secrets.token_urlsafe(24))
+    _memory_cfg = cfg
+    return replace(cfg)
+
+
+def _save_config(cfg: MsfConfig) -> None:
+    _persist(cfg)
 
 
 def get_config(masked: bool = True) -> dict[str, Any]:
@@ -108,23 +198,34 @@ def get_config(masked: bool = True) -> dict[str, Any]:
         "host": cfg.host,
         "port": cfg.port,
         "username": cfg.username,
-        "password": "********" if masked and cfg.password else "",
+        "password": "********" if masked else cfg.password,
         "ssl": cfg.ssl,
+        "persisted": _read_config_file() is not None,
     }
 
 
 def update_config(
     *, host: str, port: int, username: str, password: str, ssl: bool
 ) -> dict[str, Any]:
+    host = (host or "").strip()
+    username = (username or "").strip()
+    if not host or len(host) > 255 or any(ch.isspace() for ch in host):
+        raise MsfRpcError("bad-config", "msfrpcd 主机名不能为空或含空白字符")
+    if not 1 <= int(port) <= 65535:
+        raise MsfRpcError("bad-config", "端口须在 1–65535 之间")
+    if not username or len(username) > 64:
+        raise MsfRpcError("bad-config", "用户名长度须为 1–64 个字符")
     cfg = _load_config()
-    cfg.host = host or cfg.host
-    cfg.port = int(port or cfg.port)
-    cfg.username = username or cfg.username
+    cfg.host = host
+    cfg.port = int(port)
+    cfg.username = username
     if password:
         cfg.password = password
     cfg.ssl = bool(ssl)
-    _save_config(cfg)
-    return get_config(masked=True)
+    persisted = _persist(cfg)
+    result = get_config(masked=True)
+    result["persisted"] = persisted
+    return result
 
 
 def _msgpack_available() -> bool:
@@ -144,8 +245,51 @@ def _msfvenom_path() -> str | None:
     return shutil.which("msfvenom")
 
 
+def _daemon_log_tail() -> str:
+    if _daemon_log is None:
+        return ""
+    try:
+        _daemon_log.seek(0)
+        text = _daemon_log.read(65536)
+    except (OSError, ValueError):
+        return ""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="replace")
+    return text.strip()[-300:]
+
+
+def _daemon_exit_reason() -> str:
+    tail = _daemon_log_tail()
+    if "password must be specified" in tail:
+        # an msfrpcd too old to read the password from the environment
+        return (
+            "当前 msfrpcd 不支持从环境变量读取口令，已拒绝启动（口令不会出现在进程列表中）；"
+            "请升级 metasploit-framework 后重试"
+        )
+    return f"msfrpcd 已退出：{tail}" if tail else "msfrpcd 已退出"
+
+
+def _check_daemon_auth(cfg: MsfConfig) -> None:
+    """A daemon we started must reject a wrong password. One that accepts
+    any password is stopped: it would hand the framework to the network."""
+    global _daemon_auth_pending
+    _daemon_auth_pending = False
+    try:
+        wrong = MsfRpcClient(
+            cfg.host, cfg.port, cfg.username, "wrong-" + secrets.token_hex(8), cfg.ssl
+        )
+    except MsfRpcError:
+        return
+    wrong.close()
+    stop_daemon()
+    raise MsfRpcError(
+        "rpc-unauthenticated", "msfrpcd 接受了错误的口令（未启用认证），已将其停止"
+    )
+
+
 def daemon_status() -> MsfStatus:
-    status = MsfStatus(configured=_CONFIG_PATH.exists())
+    global _daemon_exit_reported
+    status = MsfStatus(configured=_config_path().is_file(), persisted=_read_config_file() is not None)
     if not _msgpack_available():
         status.available = False
         status.reason = "msgpack 未安装（pip install -e '.[msf]'）；MSF 集成处于降级模式"
@@ -153,38 +297,49 @@ def daemon_status() -> MsfStatus:
     if not _msfrpcd_path():
         status.reason = "未找到 msfrpcd（请安装 metasploit-framework）"
         return status
-    status.daemon_running = _daemon_proc is not None and _daemon_proc.poll() is None
+    if _daemon_proc is not None and _daemon_proc.poll() is None:
+        status.daemon_running = True
+    elif _daemon_proc is not None and not _daemon_exit_reported:
+        _daemon_exit_reported = True
+        status.reason = _daemon_exit_reason()
+        return status
+    cfg = _load_config()
     try:
-        rpc = MsfRpcClient.from_config()
-        version = rpc.core_version()
+        with MsfRpcClient.from_config(cfg) as rpc:
+            version = rpc.core_version()
+        if _daemon_auth_pending:
+            _check_daemon_auth(cfg)
         status.connected = True
         status.version = version
-    except MsfRpcError:
-        status.reason = "RPC 未连接（守护进程未运行或凭据不匹配）"
-    except OSError:
-        # Belt-and-suspenders: MsfRpcClient normalizes socket errors already,
-        # but core_version() runs over the live socket.
-        status.reason = "RPC 未连接（连接中断）"
+    except MsfRpcError as exc:
+        if exc.code == "rpc-unauthenticated":
+            status.daemon_running = False  # it has just been stopped
+            status.reason = exc.message
+        else:
+            status.reason = "RPC 未连接（守护进程未运行或凭据不匹配）"
     return status
 
 
 def start_daemon() -> MsfStatus:
-    global _daemon_proc
+    """Start msfrpcd with this instance's credentials.
+
+    The password reaches the daemon through its environment, never through
+    argv where every local user can read it."""
+    global _daemon_proc, _daemon_log, _daemon_exit_reported, _daemon_auth_pending
     path = _msfrpcd_path()
     if not path:
         raise MsfRpcError("msfrpcd-missing", "未找到 msfrpcd 可执行文件")
     if not _msgpack_available():
         raise MsfRpcError("dependency-missing", "msgpack 未安装；先执行 pip install -e '.[msf]'")
     cfg = _load_config()
+    if not _config_path().is_file():
+        _persist(cfg)  # the password must outlive this process
     if _daemon_proc and _daemon_proc.poll() is None:
         return daemon_status()
+    _daemon_log = tempfile.TemporaryFile(prefix="agentcapture-msfrpcd-")
     _daemon_proc = subprocess.Popen(
         [
             path,
-            "-P",
-            cfg.password,
-            "-U",
-            cfg.username,
             "-a",
             cfg.host,
             "-p",
@@ -192,13 +347,16 @@ def start_daemon() -> MsfStatus:
             *(["-S"] if not cfg.ssl else []),  # -S DISABLES SSL in msfrpcd
         ],
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=_daemon_log,
+        env={**os.environ, "MSF_RPC_USER": cfg.username, "MSF_RPC_PASS": cfg.password},
     )
+    _daemon_exit_reported = False
+    _daemon_auth_pending = True
     return daemon_status()
 
 
 def stop_daemon() -> MsfStatus:
-    global _daemon_proc
+    global _daemon_proc, _daemon_log, _daemon_auth_pending
     if _daemon_proc and _daemon_proc.poll() is None:
         _daemon_proc.terminate()
         try:
@@ -206,53 +364,126 @@ def stop_daemon() -> MsfStatus:
         except subprocess.TimeoutExpired:
             _daemon_proc.kill()
     _daemon_proc = None
+    _daemon_auth_pending = False
+    if _daemon_log is not None:
+        try:
+            _daemon_log.close()
+        except OSError:
+            pass
+        _daemon_log = None
     return daemon_status()
 
 
-class MsfRpcClient:
-    """Minimal MessagePack-RPC client for msfrpcd (lazy msgpack import)."""
+def _tls_context(host: str, *, cafile: str | None = None) -> ssl.SSLContext:
+    """Verified against the system trust store (or ``cafile``) for a remote
+    daemon. A daemon on this host presents a self-signed certificate it
+    generates itself, so there is nothing to verify it against; there the
+    RPC password is what establishes identity."""
+    context = ssl.create_default_context(cafile=cafile or None)
+    if host.strip("[]").lower() in _LOOPBACK_HOSTS:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    return context
 
-    def __init__(self, host: str, port: int, username: str, password: str, ssl: bool):
+
+class MsfRpcClient:
+    """Minimal MessagePack-RPC client for msfrpcd (lazy msgpack import).
+
+    Usable as a context manager; :meth:`close` releases the socket.
+    A remote daemon's certificate is verified (``MSF_RPC_CAFILE`` for a
+    private CA), a loopback daemon's is not."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        username: str,
+        password: str,
+        ssl: bool,
+        *,
+        cafile: str | None = None,
+    ):
         if not _msgpack_available():
             raise MsfRpcError("dependency-missing", "msgpack 未安装")
-        import socket
-        import ssl as ssl_lib
-
         self._msgpack = __import__("msgpack")
         self._token: str | None = None
+        sock = None
         try:
             sock = socket.create_connection((host, port), timeout=8)
             if ssl:
-                # msfrpcd ships a self-signed cert by default; identity is
-                # established by the RPC password, not TLS.
-                context = ssl_lib._create_unverified_context()
-                sock = context.wrap_socket(sock)
+                verify = host.strip("[]").lower() not in _LOOPBACK_HOSTS
+                context = _tls_context(host, cafile=cafile)
+                sock = context.wrap_socket(sock, server_hostname=host if verify else None)
             self._sock = sock
             self._counter = 0
             self._login(username, password)
         except OSError as exc:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
             raise MsfRpcError("connection-failed", f"msfrpcd 连接失败: {exc}") from exc
+        except MsfRpcError:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            raise
 
     @classmethod
-    def from_config(cls) -> "MsfRpcClient":
-        cfg = _load_config()
-        return cls(cfg.host, cfg.port, cfg.username, cfg.password, cfg.ssl)
+    def from_config(cls, cfg: MsfConfig | None = None) -> MsfRpcClient:
+        cfg = cfg or _load_config()
+        return cls(
+            cfg.host,
+            cfg.port,
+            cfg.username,
+            cfg.password,
+            cfg.ssl,
+            cafile=(get_settings().msf_rpc_cafile or "").strip() or None,
+        )
+
+    def __enter__(self) -> MsfRpcClient:
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+    def close(self) -> None:
+        sock = getattr(self, "_sock", None)
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            self._sock = None
 
     def _call(self, method: str, *args: Any) -> Any:
         self._counter += 1
-        payload = self._msgpack.packb([method, list(args)])
-        self._sock.sendall(payload)
-        chunks = []
-        while True:
-            chunk = self._sock.recv(65536)
-            if not chunk:
-                raise MsfRpcError("connection-closed", "msfrpcd 连接中断")
-            chunks.append(chunk)
-            try:
-                result = self._msgpack.unpackb(b"".join(chunks), raw=False)
-                break
-            except Exception:
-                continue
+        if getattr(self, "_sock", None) is None:
+            raise MsfRpcError("connection-closed", "msfrpcd 连接已关闭")
+        # job and session ids come back as integer map keys
+        unpacker = self._msgpack.Unpacker(raw=False, strict_map_key=False)
+        try:
+            self._sock.sendall(self._msgpack.packb([method, list(args)]))
+            received = 0
+            while True:
+                chunk = self._sock.recv(65536)
+                if not chunk:
+                    raise MsfRpcError("connection-closed", "msfrpcd 连接中断")
+                received += len(chunk)
+                if received > MSF_MAX_RESPONSE_BYTES:
+                    raise MsfRpcError("response-too-large", "msfrpcd 响应超过大小上限")
+                unpacker.feed(chunk)
+                for result in unpacker:
+                    return self._check(result)
+        except OSError as exc:
+            self.close()
+            raise MsfRpcError("connection-failed", f"msfrpcd 连接失败: {exc}") from exc
+
+    @staticmethod
+    def _check(result: Any) -> Any:
         if isinstance(result, dict) and result.get("error"):
             raise MsfRpcError("rpc-error", str(result.get("error_message") or result.get("error")))
         if isinstance(result, dict) and result.get("result") == "failure":
@@ -260,9 +491,7 @@ class MsfRpcClient:
                 "rpc-failure",
                 str(result.get("error_message") or result.get("error_code") or "failure"),
             )
-        return (
-            result.get("response") if isinstance(result, dict) and "response" in result else result
-        )
+        return result.get("response") if isinstance(result, dict) and "response" in result else result
 
     def _login(self, username: str, password: str) -> None:
         result = self._call("auth.login", username, password)
@@ -344,6 +573,10 @@ def generate_payload(*, payload: str, lhost: str, lport: int, fmt: str) -> dict[
         raise MsfRpcError("msfvenom-missing", "未找到 msfvenom 可执行文件")
     if fmt not in MSF_FORMATS:
         raise MsfRpcError("bad-format", f"不支持的格式 {fmt}；可选：{', '.join(MSF_FORMATS)}")
+    if not _MSF_PAYLOAD_NAME.match(payload or ""):
+        raise MsfRpcError("bad-payload", "payload 须形如 windows/x64/meterpreter/reverse_tcp")
+    if not _MSF_LHOST.match(lhost or ""):
+        raise MsfRpcError("bad-lhost", "LHOST 只能包含字母、数字、点、冒号与连字符")
     fmt_args = {
         "exe": ["-f", "exe", "-e", "x86/shikata_ga_nai"],
         "elf": ["-f", "elf"],

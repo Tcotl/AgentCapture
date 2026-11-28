@@ -11810,14 +11810,22 @@ async def api_msf_config_update(request: Request, db: Session = Depends(get_db))
     user = _require_admin(request, db)
     from app.services import msf_runtime
 
-    body = await request.json()
-    cfg = msf_runtime.update_config(
-        host=str(body.get("host") or "127.0.0.1"),
-        port=_int_or(body.get("port"), 55553, lo=1, hi=65535),
-        username=str(body.get("username") or "msf"),
-        password=str(body.get("password") or ""),
-        ssl=bool(body.get("ssl", True)),
-    )
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"detail": "请求体不是合法的 JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"detail": "请求体须为 JSON 对象"}, status_code=400)
+    try:
+        cfg = msf_runtime.update_config(
+            host=str(body.get("host") or "127.0.0.1"),
+            port=_int_or(body.get("port"), 55553, lo=1, hi=65535),
+            username=str(body.get("username") or "msf"),
+            password=str(body.get("password") or ""),
+            ssl=bool(body.get("ssl", True)),
+        )
+    except msf_runtime.MsfRpcError as exc:
+        return JSONResponse({"detail": exc.message}, status_code=400)
     log_execution(
         db,
         actor_username=user.username,
@@ -11875,10 +11883,10 @@ def api_msf_listeners(request: Request, db: Session = Depends(get_db)):
     from app.services import msf_runtime
 
     try:
-        rpc = msf_runtime.MsfRpcClient.from_config()
+        with msf_runtime.MsfRpcClient.from_config() as rpc:
+            return {"listeners": rpc.list_listeners()}
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
-    return {"listeners": rpc.list_listeners()}
 
 
 @router.post("/api/admin/msf/listeners")
@@ -11886,14 +11894,17 @@ async def api_msf_listener_create(request: Request, db: Session = Depends(get_db
     user = _require_admin(request, db)
     from app.services import msf_runtime
 
-    body = await request.json()
     try:
-        rpc = msf_runtime.MsfRpcClient.from_config()
-        job_id = rpc.create_listener(
-            payload=str(body.get("payload") or "linux/x64/meterpreter/reverse_tcp"),
-            lhost=str(body.get("lhost") or "0.0.0.0"),
-            lport=_int_or(body.get("lport"), 4444, lo=1, hi=65535),
-        )
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"detail": "请求体不是合法的 JSON"}, status_code=400)
+    try:
+        with msf_runtime.MsfRpcClient.from_config() as rpc:
+            job_id = rpc.create_listener(
+                payload=str(body.get("payload") or "linux/x64/meterpreter/reverse_tcp"),
+                lhost=str(body.get("lhost") or "0.0.0.0"),
+                lport=_int_or(body.get("lport"), 4444, lo=1, hi=65535),
+            )
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
     log_execution(
@@ -11913,7 +11924,8 @@ def api_msf_listener_delete(job_id: int, request: Request, db: Session = Depends
     from app.services import msf_runtime
 
     try:
-        msf_runtime.MsfRpcClient.from_config().stop_listener(job_id)
+        with msf_runtime.MsfRpcClient.from_config() as rpc:
+            rpc.stop_listener(job_id)
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
     log_execution(
@@ -11933,10 +11945,10 @@ def api_msf_sessions(request: Request, db: Session = Depends(get_db)):
     from app.services import msf_runtime
 
     try:
-        rpc = msf_runtime.MsfRpcClient.from_config()
+        with msf_runtime.MsfRpcClient.from_config() as rpc:
+            return {"sessions": rpc.list_sessions()}
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
-    return {"sessions": rpc.list_sessions()}
 
 
 @router.post("/api/admin/msf/sessions/{session_id}/command")
@@ -11944,11 +11956,13 @@ async def api_msf_session_command(session_id: str, request: Request, db: Session
     user = _require_admin(request, db)
     from app.services import msf_runtime
 
-    body = await request.json()
     try:
-        output = msf_runtime.MsfRpcClient.from_config().run_session_command(
-            session_id, str(body.get("command") or "")
-        )
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"detail": "请求体不是合法的 JSON"}, status_code=400)
+    try:
+        with msf_runtime.MsfRpcClient.from_config() as rpc:
+            output = rpc.run_session_command(session_id, str(body.get("command") or ""))
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
     log_execution(
@@ -11968,7 +11982,8 @@ def api_msf_session_close(session_id: str, request: Request, db: Session = Depen
     from app.services import msf_runtime
 
     try:
-        msf_runtime.MsfRpcClient.from_config().close_session(session_id)
+        with msf_runtime.MsfRpcClient.from_config() as rpc:
+            rpc.close_session(session_id)
     except msf_runtime.MsfRpcError as exc:
         return JSONResponse({"detail": exc.message}, status_code=503)
     log_execution(
