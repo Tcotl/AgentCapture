@@ -571,6 +571,16 @@ def client_package(request: Request, node: str = ""):
         agent = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
     if not agent:
         return JSONResponse({"detail": "unknown node"}, status_code=404)
+    # the package belongs to that identity: its client token, or a request from
+    # the address it enrolled from. Anyone else gets the unknown-id answer, so
+    # the endpoint cannot be used to tell which identities exist.
+    import hmac as _hmac
+
+    presented = (request.headers.get("x-client-token") or request.query_params.get("client_token") or "").strip()
+    stored = str((agent.metadata_json or {}).get("client_token") or "")
+    enrolled_from = (agent.source_ip or "") and agent.source_ip == extract_client_ip(request)
+    if not ((stored and presented and _hmac.compare_digest(stored, presented)) or (not presented and enrolled_from)):
+        return JSONResponse({"detail": "unknown node"}, status_code=404)
     origin = str(request.base_url).rstrip("/")
     spec = build_agent(
         c2_server=origin,

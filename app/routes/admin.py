@@ -3498,9 +3498,9 @@ def admin_login(
     )
     request.session.clear()
     request.session["user_id"] = user.id
-    from app.services.auth import default_password_flag
+    from app.services.auth import default_password_flag, uses_default_password
 
-    if default_password_flag(db):
+    if default_password_flag(db) and uses_default_password(user):
         request.session["must_change_password"] = True
         return _redirect("/admin/force-change-password")
     return _redirect("/admin")

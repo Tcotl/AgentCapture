@@ -141,7 +141,19 @@ app.add_middleware(AdminAccessPathMiddleware)
 if settings.guard_mode_enabled:
     # Enforcement-mode proxy for ledger-registered business hosts.
     app.add_middleware(GuardProxyMiddleware)
-app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent / "static")), name="static")
+class _StaticFiles(StaticFiles):
+    """Console static assets, minus anything that is not an asset: the payload
+    sources kept next to them are delivered through their own endpoints."""
+
+    _not_served = frozenset({".py", ".pyc", ".pem", ".key", ".db", ".env", ".sqlite"})
+
+    async def get_response(self, path: str, scope) -> Response:
+        if Path(path).suffix.lower() in self._not_served:
+            raise HTTPException(status_code=404)
+        return await super().get_response(path, scope)
+
+
+app.mount("/static", _StaticFiles(directory=str(Path(__file__).resolve().parent / "static")), name="static")
 
 # Serve cloned/uploaded web template assets so preview can resolve relative paths.
 # On read-only filesystems (serverless) the directory cannot be created and the

@@ -593,6 +593,11 @@ def _deployment_context_from_request(request: Request) -> dict:
     ``Event`` row can be cross-referenced back to the originating template
     and the node that served it.
     """
+    empty = {"template_id": None, "node_id": None, "deploy_port": None, "deploy_route": None, "template_name": None}
+    peer = request.client.host if request.client else ""
+    if peer not in ("127.0.0.1", "::1"):
+        return empty       # a visitor can send these headers too; only our loopback proxies may stamp them
+
     def _int(name: str):
         raw = request.headers.get(name)
         if not raw:
@@ -602,13 +607,28 @@ def _deployment_context_from_request(request: Request) -> dict:
         except (TypeError, ValueError):
             return None
 
-    return {
+    ctx = {
         "template_id": _int("X-Template-Id"),
         "node_id": _int("X-Node-Id"),
         "deploy_port": _int("X-Deploy-Port"),
         "deploy_route": request.headers.get("X-Deploy-Route") or None,
         "template_name": request.headers.get("X-Template-Name") or None,
     }
+    # the event row carries these as foreign keys: an id whose row is gone
+    # (a template deleted while its page was still open) must not fail the capture
+    if ctx["template_id"] is not None or ctx["node_id"] is not None:
+        from app.models.node import Node
+        from app.models.service import ServiceTemplate
+
+        try:
+            with SessionLocal() as db:
+                if ctx["template_id"] is not None and db.get(ServiceTemplate, ctx["template_id"]) is None:
+                    ctx["template_id"] = None
+                if ctx["node_id"] is not None and db.get(Node, ctx["node_id"]) is None:
+                    ctx["node_id"] = None
+        except Exception:  # noqa: BLE001 - attribution is optional, the capture is not
+            ctx["template_id"] = ctx["node_id"] = None
+    return ctx
 
 
 @router.post("/_clone/beacon")

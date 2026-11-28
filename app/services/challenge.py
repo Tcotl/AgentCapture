@@ -15,6 +15,7 @@ for real browsers and recruited agents.
 
 import hashlib
 import hmac
+import html
 
 from app.core.config import get_settings
 
@@ -43,6 +44,7 @@ def render_challenge_page(token: str, *, portal_ticket: str = "", origin: str = 
     # Escaping is unnecessary: token is a hex digest we generated ourselves.
     api_note = ""
     if portal_ticket:
+        origin = html.escape(str(origin or ""), quote=True)
         api_note = (
             f'<p style="margin-top:14px;font-size:12px;color:#8fa3c2">'
             f'Automated / API clients: this check does not apply to the '

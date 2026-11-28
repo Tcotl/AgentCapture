@@ -278,8 +278,17 @@ def node_join_script(
         raise HTTPException(status_code=400, detail="name required")
     zone_clean = _re.sub(r"[^\w\u4e00-\u9fff-]", "", zone).strip()[:64]
     ports_clean = ",".join(p for p in (_re.sub(r"[^0-9]", "", x) for x in ports.split(",")) if p) or "22,3306,6379,21,9200"
-    host = (request.url.hostname or "").lower()
-    ac_host = host if host not in {"127.0.0.1", "localhost", "0.0.0.0"} else "<AC_IP>"
+    raw_host = (request.url.hostname or "").lower()
+    # this value is embedded in a root script run on every joining node: only a
+    # plain host name or address goes in, never whatever a Host header carried
+    if ":" in raw_host and _re.fullmatch(r"[0-9a-f:]+", raw_host):
+        ac_host = f"[{raw_host}]"            # an IPv6 literal needs brackets inside a URL
+    elif _re.fullmatch(r"[a-z0-9](?:[a-z0-9.\-]*[a-z0-9])?", raw_host):
+        ac_host = raw_host
+    else:
+        ac_host = "<AC_IP>"
+    if raw_host in {"127.0.0.1", "localhost", "0.0.0.0", "::1"}:
+        ac_host = "<AC_IP>"
     ac_port = settings_.port
     token_header = f'-H "X-Node-Token: {token}" ' if token else ""
     script = f"""#!/usr/bin/env bash

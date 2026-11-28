@@ -92,7 +92,11 @@ def _build_app(port: int):
     async def _proxy_clone(request: Request, tail: str):
         target = f"http://127.0.0.1:{MAIN_PORT}/_clone/{tail}"
         body = await request.body()
-        fwd_headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
+        # the visitor's own copies of the context headers are dropped; only the
+        # values stamped below reach the main app
+        fwd_headers = {k: v for k, v in request.headers.items()
+                       if k.lower() not in ("host", "content-length", "x-template-id", "x-node-id", "x-deploy-port",
+                                            "x-deploy-route", "x-template-name")}
         if body:
             fwd_headers["Content-Length"] = str(len(body))
         # The main app resolves the client from these headers because we are
@@ -305,7 +309,17 @@ def _start_bg_server(port: int) -> bool:
         t = threading.Thread(target=_run, daemon=True, name=f"honeypot-port-{port}")
         t.start()
         _bg_servers[port] = (server, t)
-    return _wait_port(port)
+        # another process may hold the port: a TCP connect succeeding proves
+        # nothing, uvicorn's own "started" does
+        import time as _time
+
+        deadline = _time.monotonic() + 5.0
+        while _time.monotonic() < deadline and server.started is False and t.is_alive():
+            _time.sleep(0.05)
+        if not server.started:
+            _bg_servers.pop(port, None)
+            return False
+    return True
 
 
 def _stop_bg_server(port: int) -> None:

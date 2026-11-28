@@ -86,6 +86,16 @@ def ensure_bootstrap_admin(db: Session) -> None:
         db.commit()
 
 
+def uses_default_password(user) -> bool:
+    """Whether this account's own password is one of the shipped defaults.
+
+    The gate is decided per account: another account's password never sends
+    a login to the change page, and only an account that changes a default
+    password can clear the flag."""
+    hash_ = getattr(user, "password_hash", "") or ""
+    return bool(hash_) and any(verify_password(pw, hash_) for pw in KNOWN_DEFAULT_PASSWORDS)
+
+
 def default_password_flag(db: Session) -> bool:
     from app.core.db import SessionLocal
 
