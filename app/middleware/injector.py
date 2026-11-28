@@ -528,20 +528,10 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             except Exception:
                 history_rows = []
             if history_rows:
-                from app.services.counter_intel import classify_behavior
+                from app.services.counter_intel import behaviour_history, classify_behavior
 
-                history = [
-                    {
-                        "path": p,
-                        "ts": c.timestamp() if c else 0,
-                    }
-                    for p, c in reversed(history_rows)
-                ]
-                history.append(
-                    {
-                        "path": request.url.path[:512],
-                        "ts": datetime.now(timezone.utc).timestamp(),
-                    }
+                history = behaviour_history(
+                    history_rows, current_path=request.url.path, now=datetime.now(timezone.utc).timestamp()
                 )
                 behavior = classify_behavior(history, auto_at=auto_at)
                 payload_json["behavior"] = behavior

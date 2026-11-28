@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import statistics
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -133,6 +134,21 @@ def cloud_credentials(canary: str, role: str = "prod-app-role") -> dict[str, Any
 # ---------------------------------------------------------------------------
 
 STATIC_SUFFIXES = (".js", ".css", ".png", ".jpg", ".svg", ".ico", ".woff", ".woff2", ".gif")
+
+
+def behaviour_history(rows, *, current_path: str = "", now: float | None = None) -> list[dict[str, Any]]:
+    """Input for :func:`classify_behavior` from ``(path, created_at)`` rows,
+    newest first, plus the request being classified.
+
+    Stored timestamps are UTC without a zone: ``.timestamp()`` on them would
+    read them as local time (eight hours off on a UTC+8 host) and, mixed with
+    the current request's real clock, hide every regular request cadence."""
+    from app.services.timefmt import as_utc
+
+    history = [{"path": str(p), "ts": as_utc(c).timestamp() if c else 0} for p, c in reversed(rows)]
+    if current_path:
+        history.append({"path": current_path[:512], "ts": now if now is not None else time.time()})
+    return history
 
 
 def classify_behavior(

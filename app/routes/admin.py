@@ -9342,7 +9342,7 @@ def admin_counter_offense(request: Request, db: Session = Depends(get_db)):
 @router.get("/admin/counter-offense/{key}", response_class=HTMLResponse)
 def admin_counter_surface_detail(key: str, request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
-    from app.services.counter_intel import classify_behavior
+    from app.services.counter_intel import behaviour_history, classify_behavior
     from app.services.surface_config import (
         SURFACE_FIELDS,
         get_runtime_map,
@@ -9392,10 +9392,7 @@ def admin_counter_surface_detail(key: str, request: Request, db: Session = Depen
                 .order_by(Event.created_at.desc())
                 .limit(12)
             ).all()
-            c = classify_behavior(
-                [{"path": p, "ts": t.timestamp() if t else 0} for p, t in history],
-                auto_at=auto_at,
-            )
+            c = classify_behavior(behaviour_history(history), auto_at=auto_at)
             behaviors.append({"session_id": sid, "source_ip": sip, "events": cnt,
                               **c})
 
