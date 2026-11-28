@@ -5789,6 +5789,7 @@ async def update_docker_baits(
 @router.get("/admin/templates/docker/{hid}/logs", response_class=PlainTextResponse)
 def docker_honeypot_logs(hid: int, request: Request, db: Session = Depends(get_db)):
     _require_user(request, db)
+    from app.models.docker_honeypot import DockerHoneypot
     from app.services import docker_client, docker_honeypot
 
     record = db.get(DockerHoneypot, hid)
