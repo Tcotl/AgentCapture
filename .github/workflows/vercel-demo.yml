@@ -1,7 +1,9 @@
 name: Deploy demo to Vercel
 
 # 每次代码更新自动部署 vercel.com 演示环境。
-# 需要在仓库 Secrets 中配置：VERCEL_TOKEN（Vercel 账户令牌，Account Settings → Tokens）。
+# 需要在仓库 Secrets 中配置：
+#   VERCEL_TOKEN（Vercel 账户令牌，Account Settings → Tokens）
+#   DEMO_SECRET_KEY（演示实例的 SECRET_KEY，随机 64 个十六进制字符：openssl rand -hex 32）
 on:
   push:
     branches: [main]
@@ -33,13 +35,20 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Ensure runtime env (demo admin password / secret key)
+        # SECRET_KEY 来自仓库 Secret DEMO_SECRET_KEY，不写在仓库里；Vercel 上已有值时不覆盖。
+        # 缺少 DEMO_SECRET_KEY 时直接失败，不回退到任何默认值。
         run: |
+          if [ -z "$DEMO_SECRET_KEY" ]; then
+            echo "::error::DEMO_SECRET_KEY is not set in the repository secrets"
+            exit 1
+          fi
           echo "Admin@123" | vercel env add BOOTSTRAP_ADMIN_PASSWORD production --token "$VERCEL_TOKEN" 2>/dev/null || true
           echo "Admin@123" | vercel env add BOOTSTRAP_ADMIN_PASSWORD preview --token "$VERCEL_TOKEN" 2>/dev/null || true
-          echo "agentcapture-demo-secret-key-050" | vercel env add SECRET_KEY production --token "$VERCEL_TOKEN" 2>/dev/null || true
-          echo "agentcapture-demo-secret-key-050" | vercel env add SECRET_KEY preview --token "$VERCEL_TOKEN" 2>/dev/null || true
+          printf '%s' "$DEMO_SECRET_KEY" | vercel env add SECRET_KEY production --token "$VERCEL_TOKEN" 2>/dev/null || true
+          printf '%s' "$DEMO_SECRET_KEY" | vercel env add SECRET_KEY preview --token "$VERCEL_TOKEN" 2>/dev/null || true
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DEMO_SECRET_KEY: ${{ secrets.DEMO_SECRET_KEY }}
 
       - name: Deploy (production)
         run: vercel deploy --prod --yes --token "$VERCEL_TOKEN"
