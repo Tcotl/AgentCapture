@@ -9,15 +9,13 @@ import re
 import secrets
 import shutil
 import tempfile
-import ssl
 from collections.abc import Callable  # noqa: F401  (string annotations below)
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urljoin, urlsplit, urlunsplit
-from urllib.request import Request as UrlRequest, urlopen
+from urllib.request import Request as UrlRequest
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -44,6 +42,12 @@ from app.models.prompt_injection import PromptInjectionTemplate
 from app.models.service import ServiceCatalog, ServiceTemplate
 from app.models.user import User
 from app.services.api_tokens import create_api_token, list_api_tokens
+from app.services.clone_policy import (
+    REFUSED_MESSAGE as _CLONE_REFUSED_MESSAGE,
+)
+from app.services.clone_policy import build_opener as _clone_opener
+from app.services.clone_policy import chromium_no_sandbox as _chromium_no_sandbox
+from app.services.clone_policy import target_blocked as _clone_target_blocked
 import httpx
 from app.services.docker_client import DockerError
 from app.services.auth import (
@@ -2132,17 +2136,22 @@ def _extract_clone_asset_urls(base_url: str, text: str) -> list[str]:
 
 
 def _fetch_clone_asset(
-    url: str, *, user_agent: str, accept_language: str, referer: str = "", timeout: int = 0
+    url: str,
+    *,
+    user_agent: str,
+    accept_language: str,
+    referer: str = "",
+    timeout: int = 0,
+    insecure_tls: bool = False,
 ) -> tuple[bytes, str] | None:
-    ssl_ctx = ssl.create_default_context()
-    ssl_ctx.check_hostname = False
-    ssl_ctx.verify_mode = ssl.CERT_NONE
     headers = _clone_headers(user_agent, accept_language, html=False)
     if referer:
         headers["Referer"] = referer
     try:
         req = UrlRequest(url, headers=headers)
-        with urlopen(req, timeout=timeout or CLONE_URL_TIMEOUT, context=ssl_ctx) as resp:
+        with _clone_opener(insecure_tls=insecure_tls).open(
+            req, timeout=timeout or CLONE_URL_TIMEOUT
+        ) as resp:
             data = resp.read(CLONE_MAX_ASSET_BYTES + 1)
             if len(data) > CLONE_MAX_ASSET_BYTES:
                 return None
@@ -2156,6 +2165,7 @@ def _complete_clone_asset_graph(
     *,
     user_agent: str,
     accept_language: str,
+    insecure_tls: bool = False,
 ) -> None:
     """Recursively fetch CSS/JS referenced images/fonts not requested during first render.
 
@@ -2196,6 +2206,7 @@ def _complete_clone_asset_graph(
                 accept_language=accept_language,
                 referer=base_url,
                 timeout=FETCH_TIMEOUT,
+                insecure_tls=insecure_tls,
             )
             if not fetched:
                 continue
@@ -2217,14 +2228,17 @@ def _clone_remote_site(
     _progress: "Callable | None" = None,
     inject_kwargs: dict | None = None,
     dismiss_modals: bool = False,
+    insecure_tls: bool = False,
 ) -> tuple[str, list[dict], int]:
     """Fetch *clone_url* and save HTML + assets under CLONED_TEMPLATE_ROOT.
 
     Strategy:
       1. Playwright headless Chromium with zh-CN locale and custom UA headers.
-      2. wget -k -p -l 2 -H with the same headers.
-      3. urllib + enhanced regex fallback.
+      2. urllib + enhanced regex fallback.
 
+    Certificates are verified unless ``insecure_tls`` is set (a self-signed
+    intranet site). Loopback, link-local and other non-routable destinations
+    are refused here and again at every request the clone issues.
     ``_progress(stage, percent)`` is called at key milestones when provided.
     ``inject_kwargs`` is forwarded to ``_inject_clone_runtime``.
     Returns ``(stored_path, assets_summary, total_bytes)``.
@@ -2246,59 +2260,56 @@ def _clone_remote_site(
     domain = parsed.netloc.split("@")[-1].split(":")[0].lower()
     if not domain:
         raise ValueError("无法解析目标域名")
+    if _clone_target_blocked(clone_url):
+        raise ValueError(_CLONE_REFUSED_MESSAGE)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     clone_dir = CLONED_TEMPLATE_ROOT / f"{stamp}-{secrets.token_hex(4)}-{_safe_clone_slug(domain)}"
     clone_dir.mkdir(parents=True, exist_ok=True)
-    index_path = clone_dir / "index.html"
 
     # Pass source_url into inject_kwargs so the runtime knows the original URL.
     inject_kwargs.setdefault("source_url", clone_url)
 
     try:
         _pct("启动浏览器…", 12)
-        result = _clone_with_playwright(
+        try:
+            result = _clone_with_playwright(
+                clone_url,
+                clone_dir,
+                user_agent=ua,
+                accept_language=lang,
+                render_wait_ms=wait_ms,
+                _progress=_pct,
+                inject_kwargs=inject_kwargs,
+                dismiss_modals=dismiss_modals,
+                insecure_tls=insecure_tls,
+            )
+            _pct("注入蜜罐运行时…", 88)
+            return result
+        except Exception as exc:
+            logger.warning("Playwright clone failed: %s", exc)
+            if "sandbox" in str(exc).lower():
+                logger.warning(
+                    "Chromium could not start its sandbox; set CHROMIUM_NO_SANDBOX=true only on a "
+                    "host that is itself isolated"
+                )
+            if any(clone_dir.iterdir()):
+                shutil.rmtree(clone_dir, ignore_errors=True)
+                clone_dir.mkdir(parents=True, exist_ok=True)
+
+        _pct("回退 urllib 抓取…", 70)
+        return _clone_with_urllib(
             clone_url,
             clone_dir,
             user_agent=ua,
             accept_language=lang,
-            render_wait_ms=wait_ms,
-            _progress=_pct,
             inject_kwargs=inject_kwargs,
-            dismiss_modals=dismiss_modals,
+            insecure_tls=insecure_tls,
         )
-        _pct("注入蜜罐运行时…", 88)
-        return result
-    except Exception as exc:
-        import logging
-
-        logging.getLogger("honeypot_services").warning("Playwright clone failed: %s", exc)
-
-    _pct("尝试 wget 下载…", 50)
-    summaries: list[dict] = []
-    total_bytes = 0
-    try:
-        summaries, total_bytes = _clone_with_wget(
-            clone_url, clone_dir, user_agent=ua, accept_language=lang
-        )
-    except Exception:
-        pass
-    if index_path.is_file() and index_path.stat().st_size > 100:
-        _pct("完成", 100)
-        # Inject runtime into the wget-fetched HTML too.
-        try:
-            html = index_path.read_text(encoding="utf-8", errors="replace")
-            html = _inject_clone_runtime(html, **inject_kwargs)
-            index_path.write_text(html, encoding="utf-8")
-        except Exception:
-            pass
-        return _project_relative_path(index_path), summaries, total_bytes
-
-    _pct("回退 urllib 抓取…", 70)
-    result = _clone_with_urllib(
-        clone_url, clone_dir, user_agent=ua, accept_language=lang, inject_kwargs=inject_kwargs
-    )
-    return result
+    except BaseException:
+        # nothing references a directory of a failed clone
+        shutil.rmtree(clone_dir, ignore_errors=True)
+        raise
 
 
 def _dismiss_open_modals(page) -> None:
@@ -2375,6 +2386,7 @@ def _clone_with_playwright(
     _progress: "Callable | None" = None,
     inject_kwargs: dict | None = None,
     dismiss_modals: bool = False,
+    insecure_tls: bool = False,
 ) -> tuple[str, list[dict], int]:
     """Clone using Playwright headless Chromium — renders JS / SPA content."""
     from playwright.sync_api import sync_playwright
@@ -2390,13 +2402,18 @@ def _clone_with_playwright(
 
     _pct("启动浏览器…", 15)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-gpu"])
+        # the renderer runs the target site's scripts: it keeps its sandbox
+        # unless the deployment explicitly gave it up
+        launch_args = ["--disable-gpu"]
+        if _chromium_no_sandbox():
+            launch_args.append("--no-sandbox")
+        browser = p.chromium.launch(headless=True, args=launch_args)
         context = browser.new_context(
             user_agent=user_agent,
             locale=locale,
             timezone_id="Asia/Shanghai",
             viewport={"width": 1440, "height": 900},
-            ignore_https_errors=True,
+            ignore_https_errors=insecure_tls,
             extra_http_headers={"Accept-Language": accept_language},
         )
         languages = [locale]
@@ -2468,7 +2485,16 @@ def _clone_with_playwright(
             except Exception:
                 pass
 
+        def _guard_route(route, request):
+            # every request the page issues — assets, XHR, redirects — gets the
+            # same destination check as the urllib fetchers
+            if _clone_target_blocked(request.url):
+                route.abort("blockedbyclient")
+            else:
+                route.continue_()
+
         page.on("response", _on_response)
+        page.route("**/*", _guard_route)
         _pct("加载页面…", 20)
         page.goto(clone_url, wait_until="domcontentloaded", timeout=30000)
         try:
@@ -2483,7 +2509,7 @@ def _clone_with_playwright(
         try:
             parsed_orig = urlsplit(clone_url)
             favicon_url = f"{parsed_orig.scheme}://{parsed_orig.netloc}/favicon.ico"
-            if favicon_url not in captured_assets:
+            if favicon_url not in captured_assets and not _clone_target_blocked(favicon_url):
                 fav_resp = context.request.get(favicon_url, timeout=5000)
                 if fav_resp.ok:
                     fav_body = fav_resp.body()
@@ -2509,6 +2535,7 @@ def _clone_with_playwright(
                         user_agent=user_agent,
                         accept_language=accept_language,
                         timeout=5,
+                        insecure_tls=insecure_tls,
                     )
                     if fetched:
                         body, ct = fetched
@@ -2575,6 +2602,7 @@ def _clone_with_playwright(
         captured_assets,
         user_agent=user_agent,
         accept_language=accept_language,
+        insecure_tls=insecure_tls,
     )
 
     assets_map: dict[str, str] = {}
@@ -2634,57 +2662,6 @@ def _clone_with_playwright(
     return _project_relative_path(index_path), summaries, total_bytes
 
 
-def _clone_with_wget(
-    clone_url: str, clone_dir: Path, *, user_agent: str, accept_language: str
-) -> tuple[list[dict], int]:
-    """Deep clone using wget. Returns (asset_summaries, total_bytes)."""
-    import subprocess as _sp
-
-    wget_bin = _sp.run(["which", "wget"], capture_output=True, text=True).stdout.strip()
-    if not wget_bin:
-        return [], 0
-
-    cmd = [
-        wget_bin,
-        "--no-check-certificate",
-        "--no-verbose",
-        "-U",
-        user_agent,
-        "--header",
-        f"Accept-Language: {accept_language}",
-        "-k",  # convert links to local
-        "-K",  # backup original before link conversion
-        "-p",  # page requisites (CSS, images, JS)
-        "-l",
-        "2",  # recursion depth 2
-        "-H",  # span hosts (download CDN assets)
-        "-nd",  # no directory structure — flat output
-        "-P",
-        str(clone_dir),
-        clone_url,
-    ]
-    try:
-        _sp.run(cmd, timeout=45, capture_output=True)
-    except Exception:
-        pass
-
-    summaries: list[dict] = []
-    total = 0
-    for f in sorted(clone_dir.iterdir()):
-        if f.is_file() and f.name != "index.html":
-            size = f.stat().st_size
-            summaries.append({"url": f.name, "local_name": f.name, "size": size})
-            total += size
-    index = clone_dir / "index.html"
-    if index.is_file():
-        total += index.stat().st_size
-
-    for f in clone_dir.glob("*.orig"):
-        f.unlink(missing_ok=True)
-
-    return summaries, total
-
-
 def _clone_with_urllib(
     clone_url: str,
     clone_dir: Path,
@@ -2692,15 +2669,14 @@ def _clone_with_urllib(
     user_agent: str,
     accept_language: str,
     inject_kwargs: dict | None = None,
+    insecure_tls: bool = False,
 ) -> tuple[str, list[dict], int]:
     """Fallback: urllib fetch + enhanced regex asset extraction."""
-    ssl_ctx = ssl.create_default_context()
-    ssl_ctx.check_hostname = False
-    ssl_ctx.verify_mode = ssl.CERT_NONE
+    opener = _clone_opener(insecure_tls=insecure_tls)
     headers = _clone_headers(user_agent, accept_language)
 
     req = UrlRequest(clone_url, headers=headers)
-    with urlopen(req, timeout=CLONE_URL_TIMEOUT, context=ssl_ctx) as resp:
+    with opener.open(req, timeout=CLONE_URL_TIMEOUT) as resp:
         html_bytes = resp.read(CLONE_MAX_HTML_BYTES + 1)
     if len(html_bytes) > CLONE_MAX_HTML_BYTES:
         raise ValueError(f"目标页面 HTML 超过 {CLONE_MAX_HTML_BYTES // 1024} KB 限制")
@@ -2734,7 +2710,7 @@ def _clone_with_urllib(
             areq = UrlRequest(
                 abs_url, headers=_clone_headers(user_agent, accept_language, html=False)
             )
-            with urlopen(areq, timeout=CLONE_URL_TIMEOUT, context=ssl_ctx) as aresp:
+            with opener.open(areq, timeout=CLONE_URL_TIMEOUT) as aresp:
                 data = aresp.read(CLONE_MAX_ASSET_BYTES + 1)
                 if len(data) > CLONE_MAX_ASSET_BYTES:
                     continue
@@ -6136,6 +6112,7 @@ def clone_template(
     redirect_action: str = Form("fake_error"),
     redirect_url: str = Form(""),
     dismiss_popups: str = Form(""),
+    clone_tls: str = Form("verify"),
     db: Session = Depends(get_db),
 ):
     """Start clone in a background thread. Returns task_id as JSON for polling."""
@@ -6144,6 +6121,15 @@ def clone_template(
         normalized_url = _normalize_clone_url(clone_url)
     except ValueError as exc:
         return _redirect("/admin/templates" + _qs(clone_err=str(exc)[:160]))
+    if _clone_target_blocked(normalized_url):
+        return _redirect("/admin/templates" + _qs(clone_err=_CLONE_REFUSED_MESSAGE[:160]))
+    insecure_tls = clone_tls == "skip"
+    if insecure_tls:
+        logger.warning(
+            "clone of %s started by %s with certificate verification disabled",
+            normalized_url,
+            user.username,
+        )
 
     # Deduplicate: if same URL is already being cloned, return existing task
     existing_tid = _clone_task_for_url(normalized_url)
@@ -6196,10 +6182,8 @@ def clone_template(
                 _progress=_progress_cb,
                 inject_kwargs=inject_kwargs,
                 dismiss_modals=bool(dismiss_popups),
+                insecure_tls=insecure_tls,
             )
-        except (ValueError, OSError, HTTPError, URLError) as exc:
-            _clone_update(task_id, stage="失败", percent=100, done=True, error=str(exc)[:160])
-            return
         except Exception as exc:
             _clone_update(task_id, stage="失败", percent=100, done=True, error=str(exc)[:160])
             return

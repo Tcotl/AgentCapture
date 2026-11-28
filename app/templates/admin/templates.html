@@ -404,6 +404,13 @@
           <option value="on">{{ _( '关闭（纯净快照）' ) }}</option>
         </select>
       </label>
+      <label class="clone-field-label" title="{{ _('默认校验目标站点的 TLS 证书；仅当目标是使用自签名证书的内网站点时才跳过校验') }}">
+        <span>{{ _( '证书校验' ) }}</span>
+        <select name="clone_tls">
+          <option value="verify" selected>{{ _( '校验（默认）' ) }}</option>
+          <option value="skip">{{ _( '跳过（自签名内网站点）' ) }}</option>
+        </select>
+      </label>
     </div>
     <label class="clone-field-label">
       <span>{{ _( 'User-Agent（用于控制桌面/移动端与部分站点语言版本）' ) }}</span>
@@ -428,7 +435,7 @@
       <strong>{{ _( '触发后跳转：' ) }}</strong>{{ _( '攻击者提交登录凭证后，页面可执行四种动作之一 ——' ) }} <strong>{{ _( '模拟登录失败' ) }}</strong>{{ _( '（提示密码错误并清空密码框，诱导攻击者反复尝试以收割更多凭据）、' ) }}<strong>{{ _( '警告页面' ) }}</strong>{{ _( '（显示拦截提示，凭证已记录）、' ) }}<strong>{{ _( '原站点跳转' ) }}</strong>{{ _( '（跳转到克隆源 URL）、' ) }}<strong>{{ _( '自定义 URL 跳转' ) }}</strong>（跳转到指定地址）。
     </div>
     <div class="clone-help">
-      <strong>{{ _( '克隆范围：' ) }}</strong>默认以 zh-CN 语言环境、桌面 Chrome UA 渲染页面，并额外重写 JS / CSS 内的资源路径；仅克隆前端静态资源，不执行业务逻辑、不递归抓取整站。若目标站点根据 UA 输出移动端或英文版，可在这里切换 UA 与语言请求头后重新克隆。
+      <strong>{{ _( '克隆范围：' ) }}</strong>默认以 zh-CN 语言环境、桌面 Chrome UA 渲染页面，并额外重写 JS / CSS 内的资源路径；仅克隆前端静态资源，不执行业务逻辑、不递归抓取整站。若目标站点根据 UA 输出移动端或英文版，可在这里切换 UA 与语言请求头后重新克隆。{{ _( '目标证书默认校验；本机回环、链路本地与云元数据地址不能作为克隆目标。' ) }}
     </div>
     <button type="submit" id="clone-btn">{{ _( '克隆并创建模板' ) }}</button>
   </form>

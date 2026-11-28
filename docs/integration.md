@@ -634,6 +634,7 @@ X-Agent-Capture-Score: <0-100>
 | `UPLOAD_ROOT` | 空 | 运行期文件根目录（上传/克隆的模板、诱饵文件、采集证据、MSF RPC 配置）；留空 = SQLite 数据库所在目录，Docker 部署即数据卷 `/data`，备份数据卷即备份全部状态 |
 | `MAX_TEMPLATE_UPLOAD_MB` | `25` | 单个模板 / 诱饵文件上传上限（MB） |
 | `MAX_DOCKER_IMAGE_MB` | `4096` | Docker 镜像 tar 导入上限（MB），镜像包流式送给 Docker、不占内存 |
+| `CHROMIUM_NO_SANDBOX` | `false` | 站点克隆用的无头浏览器默认带沙箱运行；仅在运行环境本身已隔离（如受限容器）且沙箱无法启动时置 `true` |
 | `SECRET_KEY` | 无（必填） | 会话签名 / 蜜标令牌密钥；非 dev 环境沿用出厂示例值拒绝启动 |
 | `ALLOW_INSECURE_DEFAULTS` | `false` | 允许非 dev 环境使用出厂默认 `SECRET_KEY`（仅限隔离实验环境） |
 | `DEMO_LANDING` | `false` | `/`、`/help` 跳转控制台登录；dev 默认开启，非 dev 默认 404 |

@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     # Upload size caps in MB (0 disables the respective cap).
     max_template_upload_mb: int = 25
     max_docker_image_mb: int = 4096
+    chromium_no_sandbox: bool = False
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"
