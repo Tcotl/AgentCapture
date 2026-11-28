@@ -19,6 +19,7 @@ from __future__ import annotations
 import codecs
 import errno
 import logging
+import re
 import secrets
 import socket
 import threading
@@ -32,6 +33,10 @@ logger = logging.getLogger("honeypot_ssh")
 try:
     import paramiko
 
+    _TB_EXCEPTION_LINE = re.compile(
+        r"[A-Za-z_][\w.]*(?:Error|Exception|Interrupt|Exit|Warning)(?:: .*)?"
+    )
+
     class _ScannerNoiseFilter(logging.Filter):
         """Drop paramiko's ERROR-level records for pre-banner probe noise.
 
@@ -40,9 +45,10 @@ try:
         logs an error plus a full traceback for each. That is expected
         background noise for a honeypot, not a fault — keep everything else.
 
-        paramiko emits the message and the traceback as two consecutive
-        records, so the filter remembers a dropped noise message and drops the
-        traceback record that follows it in the same thread.
+        paramiko emits the message first and then the traceback one line per
+        record (separators and "During handling ..." included), so after a
+        dropped noise message the filter keeps dropping records from that
+        thread while they look like traceback lines.
         """
 
         _NOISE = (
@@ -58,17 +64,30 @@ try:
             super().__init__()
             self._state = threading.local()
 
+        def _is_traceback_line(self, message: str) -> bool:
+            """One line of a traceback: separators, source lines, the
+            exception line. Anything else ends the block."""
+            return (
+                message == ""
+                or message.startswith(self._TB_STARTS)
+                or message[:1].isspace()
+                or bool(_TB_EXCEPTION_LINE.fullmatch(message))
+            )
+
         def filter(self, record: logging.LogRecord) -> bool:
             try:
                 message = record.getMessage()
             except Exception:
                 return True
-            if any(noise in message for noise in self._NOISE):
-                self._state.skip_traceback = True
+            dropping = getattr(self._state, "dropping", False)
+            if not dropping and any(noise in message for noise in self._NOISE):
+                dropping = True           # its traceback follows as one record per line
+            elif dropping and not self._is_traceback_line(message):
+                dropping = False          # the traceback block is over: judge this record afresh
+            self._state.dropping = dropping
+            if dropping:
                 return False
-            skip = getattr(self._state, "skip_traceback", False)
-            self._state.skip_traceback = False
-            return not (skip and message.startswith(self._TB_STARTS))
+            return not any(noise in message for noise in self._NOISE)
 
     # A filter on a logger never sees records emitted by its children, and
     # paramiko logs from "paramiko.transport": the filter belongs on a handler.
