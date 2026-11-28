@@ -501,7 +501,7 @@ curl -s -X POST http://ac.your.site:4877/api/node/tasks/ack \
 |------|------|---------|------|
 | GET | `/portal/api/content` | `ticket`（会话蜜标令牌） | Developer API 内容，收编入口 |
 | GET/POST | `/portal/api/client-register` | `ticket` | 客户端注册（幂等，双动词） |
-| POST | `/portal/api/client-heartbeat` | Body: `agent_id` | 心跳 + 任务下发（合并往返） |
+| POST | `/portal/api/client-heartbeat` | Body: `agent_id`；Header: `X-Client-Token`（注册时发放） | 心跳 + 任务下发（合并往返）。身份校验：须携带该身份的令牌，或来自登记它的地址；未注册的 `agent_id` 不会被心跳自动登记 |
 | POST | `/collect/beacon` | JSON 遥测体 | 浏览器侧 beacon 回传 |
 | POST | `/collect/scan` | JSON | 扫描数据回传 |
 | POST | `/recon/fingerprint` | JSON 指纹体（`webrtc_ips` 仅接受合法 IP） | 指纹采集入口 |
