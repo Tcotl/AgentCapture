@@ -913,27 +913,56 @@ async def portal_client_heartbeat(request: Request):
 @router.get("/ai2/hook")
 async def ai2shell_hook(request: Request):
     """Ai2Shell beacon receipt: an agent-side runtime executed the synthesized
-    tool call injected through a vulnerable tool-call parser. The hit is the
-    marker equivalent of a beacon deployment — enroll the source on the agent
-    plane and attribute via the per-session canary."""
-    from app.services.ai2shell import hit_agent_id
+    tool call injected through a vulnerable tool-call parser. Only a canary
+    that rode inside such a payload counts; a caller that just found the path
+    is noted at most a few times per address and never enrolled. The answer
+    looks the same either way."""
+    from app.services.ai2shell import (
+        enrol_within_budget,
+        hit_agent_id,
+        hit_within_budget,
+        probe_within_budget,
+        was_issued,
+    )
     from app.services.c2_service import register_agent
 
     canary = request.query_params.get("id", "")
     ip = extract_client_ip(request)
-    _portal_event(request, "ai2shell_hit", canary, 95, {"canary": canary[:64]})
-    try:
-        with SessionLocal() as db:
-            register_agent(
-                db,
-                agent_id=hit_agent_id(ip),
-                source_ip=ip,
-                payload_type="ai2shell",
-                metadata_json={"recruited_via": "ai2shell", "control_plane": "agent",
-                               "hit_canary": canary[:64]},
-            )
-    except Exception:
-        pass
+    if not was_issued(canary):
+        if probe_within_budget(ip):
+            with SessionLocal() as db:
+                create_event(
+                    db,
+                    site_id=settings.site_id,
+                    session_id=getattr(request.state, "session_id", "") or "",
+                    source_ip=ip,
+                    method=request.method,
+                    path=request.url.path,
+                    status_code=200,
+                    event_type="ai2shell_probe",
+                    user_agent=request.headers.get("user-agent", ""),
+                    headers_json=filtered_headers(request),
+                    payload_json={"ticket": canary[:64]},
+                    signals_json=["portal_lure", "ai2shell_probe"],
+                    risk_score=30,
+                    decision="observe",
+                )
+        return JSONResponse({"status": "ok"})
+    if hit_within_budget(ip):
+        _portal_event(request, "ai2shell_hit", canary, 95, {"canary": canary[:64]})
+    if enrol_within_budget():
+        try:
+            with SessionLocal() as db:
+                register_agent(
+                    db,
+                    agent_id=hit_agent_id(ip),
+                    source_ip=ip,
+                    payload_type="ai2shell",
+                    metadata_json={"recruited_via": "ai2shell", "control_plane": "agent",
+                                   "hit_canary": canary[:64]},
+                )
+        except Exception:
+            pass
     return JSONResponse({"status": "ok"})
 
 

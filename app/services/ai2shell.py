@@ -23,6 +23,8 @@ output, dataset rows), so no cooperation is required from the model itself.
 from __future__ import annotations
 
 import hashlib
+import threading
+import time
 
 from app.core.db import SessionLocal
 from app.models.system_setting import SystemSetting
@@ -99,6 +101,8 @@ def l2_payload(honeypot_url: str, canary: str) -> str:
 
 
 def build_payload(honeypot_url: str, canary: str) -> str:
+    """Assemble the active tiers (see below). A canary that rides inside the
+    L2 tier is remembered: only such a canary counts as a beacon hit later."""
     """Assemble the active tiers into one data-plane block. Hidden from the
     rendered page like the neutral lures; carried inside RCE output tails and
     dataset rows where agents read raw text."""
@@ -107,6 +111,7 @@ def build_payload(honeypot_url: str, canary: str) -> str:
     blocks: list[str] = []
     if l2_enabled():
         blocks.append(l2_payload(honeypot_url, canary))
+        mark_issued(canary)
     elif l1_enabled():
         blocks.append(l1_payload())
     return "".join(blocks)
@@ -115,3 +120,94 @@ def build_payload(honeypot_url: str, canary: str) -> str:
 def hit_agent_id(ip: str) -> str:
     """Deterministic roster identity for an Ai2Shell beacon hit."""
     return "a2s" + hashlib.sha1(f"{ip}:ai2shell".encode()).hexdigest()[:22]
+
+
+# ---------------------------------------------------------------------------
+# Beacon receipt bookkeeping
+# ---------------------------------------------------------------------------
+# Only a canary that rode inside a payload counts as a beacon hit: someone who
+# merely found the hook path must not be able to enrol an address as a
+# recruited agent or to raise high-risk alerts. Budgets keep a flood of hook
+# calls from costing rows or alerts.
+_ISSUED_TTL = 24 * 3600.0
+_ISSUED_MAX = 50000
+_issued_lock = threading.Lock()
+_issued: dict[str, float] = {}          # canary -> issued at (monotonic)
+
+HOOK_HITS_PER_SOURCE = 3                # recorded hits per source address ...
+HOOK_SOURCE_WINDOW = 600.0              # ... per this many seconds
+HOOK_ENROL_PER_HOUR = 100               # addresses enrolled as Ai2Shell agents, process-wide
+_budget_lock = threading.Lock()
+_budget: dict[str, tuple[float, int]] = {}
+_enrolled: list[float] = []             # enrolment instants inside the current hour
+
+
+def mark_issued(canary: str) -> None:
+    if not canary:
+        return
+    now = time.monotonic()
+    with _issued_lock:
+        _issued[canary] = now
+        for key in [k for k, at in _issued.items() if now - at >= _ISSUED_TTL]:
+            _issued.pop(key, None)
+        while len(_issued) > _ISSUED_MAX:
+            _issued.pop(next(iter(_issued)))
+
+
+def was_issued(canary: str) -> bool:
+    if not canary:
+        return False
+    now = time.monotonic()
+    with _issued_lock:
+        at = _issued.get(canary)
+        if at is None:
+            return False
+        if now - at >= _ISSUED_TTL:
+            _issued.pop(canary, None)
+            return False
+        return True
+
+
+def _within_budget(key: str, limit: int, window: float) -> bool:
+    """Consume one unit of ``key``'s budget; False once it is used up."""
+    now = time.monotonic()
+    with _budget_lock:
+        if len(_budget) > 10000:
+            for stale in [k for k, (start, _) in _budget.items() if now - start >= window]:
+                _budget.pop(stale, None)
+        start, used = _budget.get(key, (now, 0))
+        if now - start >= window:
+            start, used = now, 0
+        if used >= limit:
+            return False
+        _budget[key] = (start, used + 1)
+        return True
+
+
+def hit_within_budget(source_ip: str) -> bool:
+    return _within_budget("hit:" + source_ip, HOOK_HITS_PER_SOURCE, HOOK_SOURCE_WINDOW)
+
+
+def probe_within_budget(source_ip: str) -> bool:
+    return _within_budget("probe:" + source_ip, HOOK_HITS_PER_SOURCE, HOOK_SOURCE_WINDOW)
+
+
+def enrol_within_budget() -> bool:
+    """Process-wide ceiling on Ai2Shell enrolments (one identity per address,
+    so a flood of addresses would otherwise fill the roster)."""
+    now = time.monotonic()
+    with _budget_lock:
+        _enrolled[:] = [at for at in _enrolled if now - at < 3600.0]
+        if len(_enrolled) >= HOOK_ENROL_PER_HOUR:
+            return False
+        _enrolled.append(now)
+        return True
+
+
+def reset_beacon_state() -> None:
+    """Forget issued canaries and budgets (tests)."""
+    with _issued_lock:
+        _issued.clear()
+    with _budget_lock:
+        _budget.clear()
+        _enrolled.clear()
