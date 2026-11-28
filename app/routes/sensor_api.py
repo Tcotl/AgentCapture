@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal
+from app.core.request_body import json_object
 from app.models.event import Event
 from app.models.sensor import Sensor, SensorHit
 from app.services.events import create_event, extract_client_ip, filtered_headers
@@ -53,12 +54,7 @@ def _sensor_event(request: Request, event_type: str, sensor_id: str, extra: dict
         )
 
 
-async def _json_body(request: Request) -> dict:
-    try:
-        body = await request.json()
-        return body if isinstance(body, dict) else {}
-    except Exception:
-        return {}
+_json_body = json_object
 
 
 @router.post("/register")

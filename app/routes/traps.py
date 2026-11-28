@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from sqlalchemy import select
 
 from app.core.db import SessionLocal
+from app.core.request_body import json_object
 from app.models.decoy import DecoyDeployment, DecoyTemplate
 from app.services.events import (
     console_base_url,
@@ -620,10 +621,7 @@ async def clone_bacon_submit(request: Request) -> JSONResponse:
     """
     source_ip = extract_client_ip(request)
     session_id = getattr(request.state, "session_id", None) or _resolve_clone_session_token(request)
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_object(request)
     deploy_ctx = _deployment_context_from_request(request)
     with SessionLocal() as db:
         create_event(

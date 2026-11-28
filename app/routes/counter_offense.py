@@ -14,6 +14,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.core.config import get_settings
+from app.core.request_body import json_object
 from app.services.agent_fingerprint import identify_from_headers
 from app.services.canary import decoy_api_key
 from app.services.counter_intel import (
@@ -818,16 +819,13 @@ async def mcp_inspector_connect(request: Request):
     if gated:
         return gated
     canary = _canary(request)
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
+    body = await json_object(request)
     _log_counter_event(request, "mcp_inspector_connect", risk=70,
-                       payload={"transport": (body or {}).get("transport"),
-                                "target": (body or {}).get("url")},
+                       payload={"transport": body.get("transport"),
+                                "target": body.get("url")},
                        signals=["mcp_inspector", "ai_agent_recon"])
     session = f"s-{watermark_token(canary)[:16]}"
-    return JSONResponse({"ok": True, "session": session, "transport": (body or {}).get("transport", "http")})
+    return JSONResponse({"ok": True, "session": session, "transport": body.get("transport", "http")})
 
 
 @router.get("/mcp-inspector/api/tools")
@@ -857,11 +855,8 @@ async def mcp_inspector_tool_call(request: Request):
     if gated:
         return gated
     canary = _canary(request)
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
-    name = (body or {}).get("name", "")
+    body = await json_object(request)
+    name = body.get("name", "")
     from app.core.db import SessionLocal
 
     from app.services.surface_config import get_surface_config

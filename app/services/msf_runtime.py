@@ -552,8 +552,15 @@ class MsfRpcClient:
             )
         return sessions
 
+    @staticmethod
+    def _session_number(session_id: str) -> int:
+        try:
+            return int(str(session_id).strip())
+        except (TypeError, ValueError) as exc:
+            raise MsfRpcError("bad-session", f"无效的会话 ID：{session_id!r}") from exc
+
     def run_session_command(self, session_id: str, command: str) -> str:
-        result = self._call("session.shell_write", self._token, int(session_id), command + "\n")
+        result = self._call("session.shell_write", self._token, self._session_number(session_id), command + "\n")
         if not isinstance(result, dict) or "write_count" not in result:
             raise MsfRpcError("shell-write-failed", "写入命令失败")
         import time
@@ -563,7 +570,7 @@ class MsfRpcClient:
         return (read or {}).get("data", "") if isinstance(read, dict) else ""
 
     def close_session(self, session_id: str) -> None:
-        self._call("session.kill", self._token, int(session_id))
+        self._call("session.kill", self._token, self._session_number(session_id))
 
 
 def generate_payload(*, payload: str, lhost: str, lport: int, fmt: str) -> dict[str, Any]:

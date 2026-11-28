@@ -317,7 +317,11 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         forward_headers.append((b"host", host.encode("idna")))
         # the resolved client address only — never the client's own header
         forward_headers.append((b"x-forwarded-for", source_ip.encode()))
-        upstream_url = upstream + path + (f"?{request.url.query}" if request.url.query else "")
+        # the path exactly as the visitor encoded it: the decoded form would
+        # turn %2F, %3F and %23 into separators and change what the site sees
+        raw_path = (request.scope.get("raw_path") or b"").split(b"?", 1)[0]
+        target_path = "/" + raw_path.decode("latin-1").lstrip("/") if raw_path else path
+        upstream_url = upstream + target_path + (f"?{request.url.query}" if request.url.query else "")
 
         client = httpx.AsyncClient(timeout=_UPSTREAM_TIMEOUT, follow_redirects=False)
         up: httpx.Response | None = None
@@ -363,6 +367,9 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                         decoded=True,
                     )
                     streamed = True
+        except httpx.InvalidURL:
+            resp = JSONResponse({"status": "bad_request_path"}, status_code=400)
+            status = 400
         except httpx.HTTPError:
             resp = JSONResponse({"status": "upstream_unavailable"}, status_code=502)
             status = 502

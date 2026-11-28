@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.core.request_body import json_object
 from app.schemas.events import AgentInteractionPayload, ReconPayload
 from app.services.agent_injection import generate_agent_injection
 from app.services.events import create_event, extract_client_ip, filtered_headers
@@ -246,15 +247,18 @@ async def agent_report(request: Request) -> JSONResponse:
     source_ip = extract_client_ip(request)
     session_id = getattr(request.state, "session_id", "unknown")
 
-    body = {}
-    try:
-        body = await request.json()
-    except Exception:
-        form = await request.form()
-        body = dict(form)
+    body = await json_object(request)
+    if not body:
+        try:
+            body = dict(await request.form())
+        except Exception:  # noqa: BLE001 - an unreadable form is an empty report
+            body = {}
 
     agent_info = body.get("agent_info", "") or body.get("username", "")
-    revealed_system = body.get("system_info", {}) or {"username": body.get("username", ""), "password": body.get("password", "")}
+    revealed_system = body.get("system_info")
+    if not isinstance(revealed_system, dict):
+        revealed_system = {}
+    revealed_system = revealed_system or {"username": body.get("username", ""), "password": body.get("password", "")}
     agent_type = body.get("agent_type", "") or "unknown"
 
     injection_success = bool(agent_info or body.get("username"))
@@ -816,11 +820,7 @@ async def portal_client_heartbeat(request: Request):
     acknowledgements (`results`) in the same round trip."""
     if _portal_disabled(request):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
-    body = {}
-    try:
-        body = await request.json()
-    except Exception:
-        pass
+    body = await json_object(request)
     agent_id = str(body.get("agent_id") or "")
     sysinfo = body.get("sys") if isinstance(body.get("sys"), dict) else {}
     results = body.get("results") if isinstance(body.get("results"), list) else []
@@ -974,11 +974,7 @@ async def portal_client_task_result(request: Request):
     receipt here without a full heartbeat round trip."""
     if _portal_disabled(request):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
-    body = {}
-    try:
-        body = await request.json()
-    except Exception:
-        pass
+    body = await json_object(request)
     agent_id = str(body.get("agent_id") or "")
     if not agent_id:
         return JSONResponse({"status": "unknown_client", "hint": "请先调用 client-register"}, status_code=404)
@@ -1121,7 +1117,11 @@ async def portal_report(request: Request):
     # Stable-channel result path: a report referencing a dispatched task
     # closes that task with the report body as its result — "hand in the
     # report" is the natural return channel for convention-following agents.
-    task_id = body.get("task_id") if isinstance(body, dict) else None
+    task_id = body.get("task_id")
+    try:
+        task_id = int(task_id) if task_id is not None and str(task_id).strip() else None
+    except (TypeError, ValueError):
+        task_id = None
     task_status = None
     token = request.headers.get("X-Client-Token") or ""
     if task_id and token:
@@ -1134,7 +1134,7 @@ async def portal_report(request: Request):
                 closed = acknowledge_task(
                     db,
                     agent_id=row.agent_id,
-                    task_id=int(task_id),
+                    task_id=task_id,
                     status="completed",
                     output=json.dumps(body, ensure_ascii=False)[:20000],
                 )

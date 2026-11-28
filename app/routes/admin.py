@@ -5774,7 +5774,10 @@ def stop_docker_honeypot(hid: int, request: Request, db: Session = Depends(get_d
     user = _require_admin(request, db)
     from app.services import docker_honeypot
 
-    docker_honeypot.stop(db, hid)
+    try:
+        docker_honeypot.stop(db, hid)
+    except DockerError as exc:
+        return _redirect_templates_docker(docker_err=str(exc))
     return _redirect_templates_docker(docker_ok=f"蜜罐 #{hid} 已停止")
 
 
@@ -5783,7 +5786,10 @@ def remove_docker_honeypot(hid: int, request: Request, db: Session = Depends(get
     user = _require_admin(request, db)
     from app.services import docker_honeypot
 
-    docker_honeypot.remove(db, hid)
+    try:
+        docker_honeypot.remove(db, hid)
+    except DockerError as exc:
+        return _redirect_templates_docker(docker_err=str(exc))
     log_execution(db, actor_username=user.username, action="delete",
                   module="docker-honeypot", target_type="container", target_ref=str(hid))
     return _redirect_templates_docker(docker_ok=f"蜜罐 #{hid} 已删除（容器一并移除）")
@@ -5807,7 +5813,10 @@ async def update_docker_baits(
         return _redirect_templates_docker(docker_err="诱饵路由 JSON 解析失败")
     if not isinstance(baits, list):
         return _redirect_templates_docker(docker_err="诱饵路由必须是数组")
-    docker_honeypot.update_baits(db, hid, baits=baits, js_inject=js_inject == "on")
+    try:
+        docker_honeypot.update_baits(db, hid, baits=baits, js_inject=js_inject == "on")
+    except DockerError as exc:
+        return _redirect_templates_docker(docker_err=str(exc))
     return _redirect_templates_docker(docker_ok=f"蜜罐 #{hid} 诱饵路由已更新并热生效")
 
 
