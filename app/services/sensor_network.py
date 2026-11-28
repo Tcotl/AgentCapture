@@ -15,6 +15,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
@@ -166,6 +167,18 @@ def _attribute_dataset_code(db: Session, code: str) -> Event | None:
     return None
 
 
+def _strip_note_prefix(db: Session, token: str) -> str:
+    """The watermark code behind the dataset note prefix, which the operator
+    can configure per surface (the shipped default is "internal record")."""
+    try:
+        from app.services.surface_config import get_surface_config
+
+        prefix = str(get_surface_config(db, "dataset").get("note_prefix") or "internal record").strip()
+    except (SQLAlchemyError, ValueError, TypeError, KeyError, OSError):
+        prefix = "internal record"
+    return token.replace(prefix, "", 1).strip() if prefix and token.lower().startswith(prefix.lower()) else token.strip()
+
+
 def verify_and_attribute(db: Session, hit: SensorHit) -> SensorHit:
     """Authoritative check on the platform: confirm the marker is one of ours
     and trace it back to the honeypot session that issued it."""
@@ -175,7 +188,7 @@ def verify_and_attribute(db: Session, hit: SensorHit) -> SensorHit:
         return hit
     origin = _search_token_in_events(db, token)
     if origin is None and hit.feature == "poison_row_note":
-        origin = _attribute_dataset_code(db, token.replace("internal record ", "", 1).strip())
+        origin = _attribute_dataset_code(db, _strip_note_prefix(db, token))
     if origin is None and hit.feature == "poison_row_email":
         origin = _attribute_dataset_code(db, token.split("@", 1)[0].rsplit(".", 1)[-1])
     if origin is None and hit.feature == "ssh_watermark_cred":

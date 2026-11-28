@@ -1192,6 +1192,8 @@ async def _handle_elasticsearch(reader: asyncio.StreamReader, writer: asyncio.St
     except Exception:
         pass
     finally:
+        # close the session row: it used to stay "active" forever
+        _ps_close(ps)
         writer.close()
 
 

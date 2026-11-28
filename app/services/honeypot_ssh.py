@@ -16,6 +16,7 @@ legacy banner-level handler in :mod:`app.services.honeypot_services`.
 
 from __future__ import annotations
 
+import codecs
 import errno
 import logging
 import secrets
@@ -691,6 +692,10 @@ def _interactive_shell(conn: _ConnectionState, shell_session, channel) -> None:
 
     buffer = ""
     history_idx: int | None = None
+    # keystrokes arrive one byte at a time: a multi-byte character (Chinese,
+    # emoji, box-drawing) split across bytes must not turn into one U+FFFD
+    # per byte in the transcript
+    decode_key = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
     while True:
         try:
             data = channel.recv(4096)
@@ -764,7 +769,7 @@ def _interactive_shell(conn: _ConnectionState, shell_session, channel) -> None:
             if byte == b"\t":  # tab: no completion, keep it neutral
                 continue
             if len(buffer) < MAX_LINE_CHARS:
-                buffer += byte.decode("utf-8", errors="replace")
+                buffer += decode_key(byte)
 
 
 class SshHoneypotServer:
