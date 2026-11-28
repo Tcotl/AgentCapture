@@ -473,7 +473,7 @@ EN = {
     "校验（默认）": "Verify (default)",
     "跳过（自签名内网站点）": "Skip (self-signed intranet site)",
     "默认校验目标站点的 TLS 证书；仅当目标是使用自签名证书的内网站点时才跳过校验": "The target's TLS certificate is verified; skip it only for an intranet site with a self-signed certificate",
-    "目标证书默认校验；本机回环、链路本地与云元数据地址不能作为克隆目标。": "Target certificates are verified by default; loopback, link-local and cloud metadata addresses cannot be cloned.",
+    "默认以 zh-CN 语言环境、桌面 Chrome UA 渲染页面，并额外重写 JS / CSS 内的资源路径；仅克隆前端静态资源，不执行业务逻辑、不递归抓取整站。若目标站点根据 UA 输出移动端或英文版，可在这里切换 UA 与语言请求头后重新克隆。目标证书默认校验；本机回环、链路本地与云元数据地址不能作为克隆目标。": "Pages are rendered with the zh-CN locale and a desktop Chrome UA by default, and resource paths inside JS / CSS are rewritten as well; only front-end static assets are cloned — no business logic, no recursive crawl of the site. If the site serves a mobile or English edition based on the UA, switch the UA and Accept-Language here and clone again. Target certificates are verified by default; loopback, link-local and cloud metadata addresses cannot be cloned.",
     "导出": "Export",
     " 当日": " today",
     " 当周": " this week",
