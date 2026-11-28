@@ -145,7 +145,9 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent /
 # Serve cloned/uploaded web template assets so preview can resolve relative paths.
 # On read-only filesystems (serverless) the directory cannot be created and the
 # preview mount is skipped instead of failing boot.
-_cloned_root = Path(__file__).resolve().parents[1] / "data" / "web_app_templates" / "cloned"
+from app.core import paths as _paths
+
+_cloned_root = _paths.cloned_template_root()
 
 
 class PreviewStaticFiles(StaticFiles):

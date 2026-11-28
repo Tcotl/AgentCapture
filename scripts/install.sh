@@ -30,6 +30,7 @@ MODE=""          # docker | native | 空=自动
 NO_START=0
 DRY_RUN=0
 TAG=""
+CARRY_DIR=""    # uploads taken out of a container of an earlier release (Docker path)
 
 log()  { printf '\033[1;34m[agentcapture]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m[ok]\033[0m %s\n' "$*"; }
@@ -137,7 +138,12 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+cleanup() {
+  rm -rf "$TMP"
+  # non-empty: the hand-over to the new container did not happen
+  [ -z "$CARRY_DIR" ] || warn "从旧容器取出的上传文件保留在 $CARRY_DIR（可手动 docker cp 进容器的 /data/ 下）"
+}
+trap cleanup EXIT
 fetch_file "$SRC_URL" "$TMP/src.tar.gz"
 mkdir -p "$INSTALL_DIR"
 tar -xzf "$TMP/src.tar.gz" -C "$TMP"
@@ -182,7 +188,21 @@ if [ "$MODE" = "docker" ]; then
   write_env "$INSTALL_DIR"
   printf 'HOST_PORT=%s\n' "$PORT" >> "$INSTALL_DIR/.env"
   log "Docker Compose 构建并启动…"
+  # A container of an earlier release keeps uploaded templates inside itself;
+  # move them onto the data volume before the container is replaced.
+  # shellcheck source=carry_uploads.sh
+  source "$INSTALL_DIR/scripts/carry_uploads.sh"
+  CONTAINER="agent-capture-honeypot"
+  CARRY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agentcapture-carry.XXXXXX")"
+  uploads_carry_out "$CARRY_DIR" "$CONTAINER" docker
+  if [ -z "$(ls -A "$CARRY_DIR" 2>/dev/null)" ]; then
+    rm -rf "$CARRY_DIR"; CARRY_DIR=""
+  fi
   run sh -c "cd '$INSTALL_DIR' && $COMPOSE --env-file .env up -d --build"
+  if [ -n "$CARRY_DIR" ] && uploads_carry_in "$CARRY_DIR" "$CONTAINER" docker; then
+    CARRY_DIR=""
+    ok "旧容器内的上传文件已迁入数据卷 /data"
+  fi
   ok "部署完成。访问 http://<本机>:$PORT/agentcapture/"
   ok "管理员口令：${ADMIN_PASSWORD}（首次登录将要求修改默认口令）"
   [ "$NO_START" = "0" ] || warn "--no-start 与 Docker 路径互斥，容器已启动"

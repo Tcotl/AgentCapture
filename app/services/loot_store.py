@@ -14,27 +14,20 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.core.config import get_settings
+from app.core import paths
 
 LOOT_MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 LOOT_MAX_TOTAL_BYTES = 64 * 1024 * 1024
 LOOT_RETENTION_SECONDS = 7 * 24 * 3600
-_LOOT_DIR_NAME = "loot"
 
 
 def data_dir() -> Path:
-    """Directory holding the SQLite database (``./data`` when not derivable)."""
-    url = (get_settings().database_url or "").split("?", 1)[0]
-    if url.startswith("sqlite:///"):
-        # sqlite:///./data/x.db -> ./data ; sqlite:////data/x.db -> /data
-        raw = url[len("sqlite:///"):]
-        if raw and raw != ":memory:":
-            return Path(raw).parent
-    return Path("./data")
+    """Directory holding the runtime files (kept as an alias of the shared helper)."""
+    return paths.data_dir()
 
 
 def loot_dir() -> Path:
-    path = data_dir() / _LOOT_DIR_NAME
+    path = paths.loot_root()
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -72,4 +65,4 @@ def save(data: bytes, filename: str | None) -> dict:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     name = f"{stamp}-{secrets.token_hex(4)}-{_safe_name(filename)}"
     (directory / name).write_bytes(data)
-    return {"ref": f"{_LOOT_DIR_NAME}/{name}", "bytes": len(data)}
+    return {"ref": f"loot/{name}", "bytes": len(data)}

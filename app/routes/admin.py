@@ -4,8 +4,11 @@ import json
 import math
 import mimetypes
 import posixpath
+import logging
 import re
 import secrets
+import shutil
+import tempfile
 import ssl
 from collections.abc import Callable  # noqa: F401  (string annotations below)
 from contextvars import ContextVar
@@ -21,6 +24,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import delete, desc, func, select, update as sa_update
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
@@ -39,6 +44,7 @@ from app.models.prompt_injection import PromptInjectionTemplate
 from app.models.service import ServiceCatalog, ServiceTemplate
 from app.models.user import User
 from app.services.api_tokens import create_api_token, list_api_tokens
+import httpx
 from app.services.docker_client import DockerError
 from app.services.auth import (
     authenticate_user,
@@ -215,10 +221,13 @@ def _decision_zh_filter(value):
 
 templates.env.filters.setdefault("status_zh", _status_zh_filter)
 templates.env.filters.setdefault("decision_zh", _decision_zh_filter)
+logger = logging.getLogger("agent_capture.admin")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 USER_ROLES = ("admin", "operator")
-WEB_TEMPLATE_UPLOAD_ROOT = PROJECT_ROOT / "data" / "web_app_templates"
-DECOY_FILE_UPLOAD_ROOT = PROJECT_ROOT / "data" / "decoy_files"
+from app.core import paths as _paths
+
+WEB_TEMPLATE_UPLOAD_ROOT = _paths.web_template_root()
+DECOY_FILE_UPLOAD_ROOT = _paths.decoy_file_root()
 WEB_TEMPLATE_KIND = "web-app-honeypot"
 CLONED_TEMPLATE_ROOT = WEB_TEMPLATE_UPLOAD_ROOT / "cloned"
 
@@ -996,8 +1005,10 @@ def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
         item = db.get(ServiceTemplate, params["template_id"])
         if item:
             _detach_template_references(db, item)
+            artifact = _web_template_artifact(item)
             db.delete(item)
             db.commit()
+            _free_artifact(db, artifact)
             log_execution(
                 db,
                 actor_username=actor.username,
@@ -1015,8 +1026,10 @@ def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
                 select(DecoyDeployment).where(DecoyDeployment.template_id == item.id)
             ).all():
                 db.delete(dep)
+            artifact = _decoy_template_artifact(item)
             db.delete(item)
             db.commit()
+            _delete_artifact_files(artifact)
             log_execution(
                 db,
                 actor_username=actor.username,
@@ -1297,6 +1310,104 @@ def _safe_web_template_filename(filename: str | None) -> str:
     return safe[:140] or f"web-template-{secrets.token_hex(4)}.html"
 
 
+def _upload_cap_bytes(mb_setting: str) -> int | None:
+    """Cap in bytes from a settings value in MB; None disables the cap."""
+    mb = int(getattr(get_settings(), mb_setting, 0) or 0)
+    return mb * 1024 * 1024 if mb > 0 else None
+
+
+async def _write_upload_capped(upload: UploadFile, target: Path, cap: int | None) -> int:
+    """Stream an upload to ``target``; raises HTTPException 413 past ``cap``.
+    The partial file is removed first so nothing half-written is left behind."""
+    size = 0
+    try:
+        with target.open("wb") as handle:
+            while chunk := await upload.read(1024 * 1024):
+                size += len(chunk)
+                if cap is not None and size > cap:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"文件超过大小上限（{cap // (1024 * 1024)} MB）",
+                    )
+                handle.write(chunk)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    return size
+
+
+def _artifact_fs_path(stored_path: str) -> Path:
+    """Absolute path of a stored artifact reference.
+
+    References are project-relative when the file sits under the project
+    root and absolute otherwise (e.g. a Docker volume mounted at /data)."""
+    return _paths.stored_path(stored_path, PROJECT_ROOT)
+
+
+def _delete_artifact_files(stored_path: str) -> None:
+    """Remove a template's file (or its whole clone directory) from disk.
+
+    Only acts inside the upload roots: a stored reference must never be able
+    to make a delete remove anything else. Errors are logged and ignored —
+    the database row is already gone at this point."""
+    if not stored_path:
+        return
+    try:
+        target = _artifact_fs_path(stored_path).resolve()
+        roots = (WEB_TEMPLATE_UPLOAD_ROOT.resolve(), DECOY_FILE_UPLOAD_ROOT.resolve())
+        if not any(root == target or root in target.parents for root in roots):
+            logger.warning("not deleting artifact outside the upload roots: %s", stored_path)
+            return
+        cloned_root = CLONED_TEMPLATE_ROOT.resolve()
+        if cloned_root in target.parents:
+            target = target.parent  # a cloned site is a directory of page + assets
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        else:
+            target.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("could not delete artifact %s: %s", stored_path, exc)
+
+
+def _artifact_still_referenced(db: Session, artifact: str) -> bool:
+    """Whether another template, or a node deployment, still uses ``artifact``.
+
+    A re-upload or re-clone replaces the template's reference while nodes
+    may keep serving the previous file; such a file is left in place."""
+    if not artifact:
+        return False
+    wanted = artifact.replace("\\", "/").rstrip("/").lower()
+    for other in db.scalars(select(ServiceTemplate)).all():
+        if _web_template_artifact(other).replace("\\", "/").rstrip("/").lower() == wanted:
+            return True
+    for node_row in db.scalars(select(Node)).all():
+        for entry in node_row.deployed_services_json or []:
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("artifact_path") or "").replace("\\", "/").rstrip("/").lower() == wanted:
+                return True
+    return False
+
+
+def _free_artifact(db: Session, artifact: str) -> None:
+    if artifact and not _artifact_still_referenced(db, artifact):
+        _delete_artifact_files(artifact)
+
+
+def _web_template_artifact(item: ServiceTemplate) -> str:
+    metadata = _web_template_metadata(item) or {}
+    return str(metadata.get("artifact_path") or "")
+
+
+def _decoy_template_artifact(item) -> str:
+    """Uploaded-file reference of a download decoy (kept in its metadata)."""
+    for attr in ("metadata_json", "config_json"):
+        data = getattr(item, attr, None)
+        if isinstance(data, dict) and data.get("artifact_path"):
+            return str(data["artifact_path"])
+    return ""
+
+
 def _normalize_web_entry_path(value: str) -> str:
     path = (value or "/").strip() or "/"
     if not path.startswith("/"):
@@ -1311,9 +1422,7 @@ async def _save_web_template_upload(upload: UploadFile | None) -> tuple[str, str
     original_name = _safe_web_template_filename(upload.filename)
     unique_name = f"{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(4)}-{original_name}"
     target = WEB_TEMPLATE_UPLOAD_ROOT / unique_name
-    with target.open("wb") as handle:
-        while chunk := await upload.read(1024 * 1024):
-            handle.write(chunk)
+    await _write_upload_capped(upload, target, _upload_cap_bytes("max_template_upload_mb"))
     try:
         stored_path = str(target.relative_to(PROJECT_ROOT))
     except ValueError:
@@ -1344,8 +1453,8 @@ async def _save_decoy_file_upload(upload: UploadFile | None) -> tuple[dict, byte
     original_name = _safe_decoy_file_name(upload.filename)
     unique_name = f"{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(4)}-{original_name}"
     target = DECOY_FILE_UPLOAD_ROOT / unique_name
-    raw = await upload.read()
-    target.write_bytes(raw)
+    await _write_upload_capped(upload, target, _upload_cap_bytes("max_template_upload_mb"))
+    raw = target.read_bytes()
     try:
         stored_path = str(target.relative_to(PROJECT_ROOT))
     except ValueError:
@@ -5559,15 +5668,30 @@ async def upload_docker_image(
 
     if not docker_client.available():
         return _redirect_templates_docker(docker_err="Docker 不可用：未检测到 Docker 服务")
-    payload = await image_tar.read()
-    if not payload:
-        return _redirect_templates_docker(docker_err="镜像包为空")
-    try:
-        tags = docker_client.load_image(payload)
-    except DockerError as exc:
-        return _redirect_templates_docker(docker_err=f"镜像导入失败：{exc}")
-    except Exception as exc:  # noqa: BLE001
-        return _redirect_templates_docker(docker_err=f"镜像导入失败：{type(exc).__name__}")
+    # a saved image is easily gigabytes: spool it to a temp file on disk and
+    # stream it to the daemon instead of holding all of it in memory
+    cap = _upload_cap_bytes("max_docker_image_mb")
+    with tempfile.TemporaryFile(prefix="agentcapture-image-") as spool:
+        size = 0
+        try:
+            while chunk := await image_tar.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if cap is not None and size > cap:
+                    return _redirect_templates_docker(
+                        docker_err=f"镜像包超过大小上限（{cap // (1024 * 1024)} MB）"
+                    )
+                spool.write(chunk)
+        except (OSError, ValueError, ClientDisconnect):
+            return _redirect_templates_docker(docker_err="镜像包读取失败")
+        if not size:
+            return _redirect_templates_docker(docker_err="镜像包为空")
+        spool.seek(0)
+        try:
+            tags = await run_in_threadpool(docker_client.load_image, spool)
+        except DockerError as exc:
+            return _redirect_templates_docker(docker_err=f"镜像导入失败：{exc}")
+        except (httpx.HTTPError, OSError) as exc:
+            return _redirect_templates_docker(docker_err=f"镜像导入失败：{type(exc).__name__}")
     label = "、".join(tags[:3]) if tags else "未命名镜像"
     return _redirect_templates_docker(docker_ok=f"镜像已导入：{label}")
 
@@ -5973,6 +6097,7 @@ async def create_template(
     )
     existing = db.scalar(select(ServiceTemplate).where(ServiceTemplate.name == name))
     if existing:
+        previous_artifact = _web_template_artifact(existing)
         existing.description = description
         existing.services_json = payload
         db.add(existing)
@@ -5982,6 +6107,9 @@ async def create_template(
         db.add(template)
         action = "create"
     db.commit()
+    if existing:
+        # the previous file is orphaned unless a node deployment still serves it
+        _free_artifact(db, previous_artifact)
     log_execution(
         db,
         actor_username=user.username,
@@ -6100,6 +6228,7 @@ def clone_template(
                     select(ServiceTemplate).where(ServiceTemplate.name == template_name)
                 )
                 if existing:
+                    previous_artifact = _web_template_artifact(existing)
                     existing.description = description or f"从 {normalized_url} 克隆"
                     existing.services_json = payload
                     db.add(existing)
@@ -6117,6 +6246,9 @@ def clone_template(
                     template_id = template.id
                     action = "create"
                 db.commit()
+                if existing:
+                    with SessionLocal() as free_db:
+                        _free_artifact(free_db, previous_artifact)
                 log_execution(
                     db,
                     actor_username=user.username,
@@ -6192,7 +6324,7 @@ def _resolve_preview_artifact(
     artifact_path = metadata.get("artifact_path", "")
     if not artifact_path:
         raise HTTPException(status_code=404, detail="该模板无已上传文件")
-    abs_path = (PROJECT_ROOT / artifact_path).resolve()
+    abs_path = _artifact_fs_path(artifact_path).resolve()
     if not abs_path.exists():
         raise HTTPException(status_code=404, detail="文件不存在")
     if (
@@ -10262,11 +10394,20 @@ def admin_services_bulk_delete(request: Request, ids: str = Form(""), db: Sessio
 def admin_templates_bulk_delete(request: Request, ids: str = Form(""), db: Session = Depends(get_db)):
     user = _require_admin(request, db)
     with SessionLocal() as s:
+        artifacts: list[str] = []
+
+        def _pre_delete(session: Session, item) -> None:
+            _detach_template_references(session, item)
+            artifacts.append(_web_template_artifact(item))
+
         _bulk_delete_entities(
             s, user, ServiceTemplate, _parse_bulk_ids(ids),
             module="templates", target_type="template", ref_attr="name",
-            pre_delete=lambda item: _detach_template_references(s, item),
+            pre_delete=_pre_delete,
         )
+    with SessionLocal() as s:
+        for artifact in artifacts:
+            _free_artifact(s, artifact)
     return _redirect("/admin/templates")
 
 
@@ -10279,11 +10420,14 @@ def admin_decoy_templates_bulk_delete(
 ):
     user = _require_admin(request, db)
 
+    artifacts: list[str] = []
+
     def _drop_deployments(s: Session, item: DecoyTemplate) -> None:
         for dep in s.scalars(
             select(DecoyDeployment).where(DecoyDeployment.template_id == item.id)
         ).all():
             s.delete(dep)
+        artifacts.append(_decoy_template_artifact(item))
 
     with SessionLocal() as s:
         _bulk_delete_entities(
@@ -10296,6 +10440,8 @@ def admin_decoy_templates_bulk_delete(
             ref_attr="name",
             pre_delete=_drop_deployments,
         )
+    for artifact in artifacts:
+        _delete_artifact_files(artifact)
     return _redirect(return_to or "/admin/decoy-management")
 
 

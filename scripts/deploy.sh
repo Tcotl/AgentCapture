@@ -17,6 +17,13 @@ else
 fi
 COMPOSE_FILE="$PROJECT_DIR/docker-compose.yml"
 ENV_FILE="${ENV_FILE:-$PROJECT_DIR/.env.docker}"
+# shellcheck source=carry_uploads.sh
+source "$PROJECT_DIR/scripts/carry_uploads.sh"
+# Staging area for uploads carried out of a container of an earlier release;
+# non-empty on exit means they could not be handed over (the trap says where
+# they are).
+CARRY_DIR=""
+trap '[[ -z "$CARRY_DIR" ]] || warn "从旧容器取出的上传文件保留在 $CARRY_DIR（可手动 docker cp 进容器的 /data/ 下）"' EXIT
 SERVICE_NAME="honeypot"
 CONTAINER_NAME="agent-capture-honeypot"
 
@@ -306,11 +313,26 @@ if [[ "$PULL_BASE" -eq 1 ]]; then
   run_cmd "${DOCKER_CMD[@]}" pull --platform "$PLATFORM" python:3.12-slim
 fi
 
+# A container of an earlier release keeps uploaded templates inside itself;
+# move them onto the data volume before the container is replaced.
+if [[ "$DRY_RUN" -eq 0 && "$RESET_DATA" -eq 0 ]]; then
+  CARRY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agentcapture-carry.XXXXXX")"
+  uploads_carry_out "$CARRY_DIR" "$CONTAINER_NAME" "${DOCKER_CMD[@]}"
+  [[ -n "$(ls -A "$CARRY_DIR" 2>/dev/null)" ]] || { rm -rf "$CARRY_DIR"; CARRY_DIR=""; }
+fi
+
 UP_ARGS=(--env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d)
 if [[ "$BUILD" -eq 1 ]]; then
   UP_ARGS+=(--build)
 fi
 run_cmd "${COMPOSE_CMD[@]}" "${UP_ARGS[@]}"
+
+if [[ -n "$CARRY_DIR" ]]; then
+  if uploads_carry_in "$CARRY_DIR" "$CONTAINER_NAME" "${DOCKER_CMD[@]}"; then
+    CARRY_DIR=""
+    log "旧容器内的上传文件已迁入数据卷 /data。"
+  fi
+fi
 
 if [[ "$DRY_RUN" -eq 0 ]]; then
   wait_health

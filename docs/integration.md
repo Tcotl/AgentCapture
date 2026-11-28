@@ -631,6 +631,9 @@ X-Agent-Capture-Score: <0-100>
 | `HOST` / `PORT` | `0.0.0.0` / `4877` | 监听地址与端口 |
 | `SITE_ID` | `local-demo` | 站点归属标识 |
 | `DATABASE_URL` | `sqlite:///./agent_capture.db` | 数据库（可切 PostgreSQL） |
+| `UPLOAD_ROOT` | 空 | 运行期文件根目录（上传/克隆的模板、诱饵文件、采集证据、MSF RPC 配置）；留空 = SQLite 数据库所在目录，Docker 部署即数据卷 `/data`，备份数据卷即备份全部状态 |
+| `MAX_TEMPLATE_UPLOAD_MB` | `25` | 单个模板 / 诱饵文件上传上限（MB） |
+| `MAX_DOCKER_IMAGE_MB` | `4096` | Docker 镜像 tar 导入上限（MB），镜像包流式送给 Docker、不占内存 |
 | `SECRET_KEY` | 无（必填） | 会话签名 / 蜜标令牌密钥；非 dev 环境沿用出厂示例值拒绝启动 |
 | `ALLOW_INSECURE_DEFAULTS` | `false` | 允许非 dev 环境使用出厂默认 `SECRET_KEY`（仅限隔离实验环境） |
 | `DEMO_LANDING` | `false` | `/`、`/help` 跳转控制台登录；dev 默认开启，非 dev 默认 404 |

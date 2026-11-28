@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     collect_path: str = "/api/collect"
     c2_legacy_routes: bool = False  # mount legacy /c2/* implant protocol (full-variant deployments only)
     knowledge_base_root: str = "./data/knowledge_base"
+    # Root directory for everything the platform writes at runtime (uploads,
+    # cloned sites, decoy files, evidence, MSF config). Empty = the directory
+    # holding the SQLite database, so a Docker volume captures all of it.
+    upload_root: str = ""
+    # Upload size caps in MB (0 disables the respective cap).
+    max_template_upload_mb: int = 25
+    max_docker_image_mb: int = 4096
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

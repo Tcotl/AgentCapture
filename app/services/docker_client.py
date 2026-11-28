@@ -77,12 +77,32 @@ def list_images() -> list[dict[str, Any]]:
         return out
 
 
+def _tar_chunks(tar: Any, chunk_size: int = 8 * 1024 * 1024):
+    """Iterate a saved-image tar from bytes or from a seekable binary file,
+    in bounded chunks, so a multi-gigabyte image is never held in memory."""
+    if isinstance(tar, (bytes, bytearray)):
+        yield bytes(tar)
+        return
+    read = getattr(tar, "read", None)
+    if read is None:
+        yield from tar  # an iterable of chunks
+        return
+    while True:
+        chunk = read(chunk_size)
+        if not chunk:
+            return
+        yield chunk
+
+
 def load_image(tar: bytes | Any, *, timeout: float = 600.0) -> list[str]:
-    """``docker load`` a saved image tar; returns the loaded repo tags."""
+    """``docker load`` a saved image tar; returns the loaded repo tags.
+
+    ``tar`` may be bytes or a file object opened in binary mode (streamed
+    to the daemon in chunks)."""
     with _client(timeout=timeout) as c:
         r = _ok(c.post(
             f"/{API_VERSION}/images/load",
-            content=tar,
+            content=_tar_chunks(tar),
             headers={"Content-Type": "application/x-tar"},
         ))
     tags: list[str] = []

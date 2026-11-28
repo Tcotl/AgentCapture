@@ -17,13 +17,15 @@ from pathlib import Path
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
 
+from app.core import paths as _paths
+
 router = APIRouter()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # The only directory a per-port server may ever expose: uploaded and cloned
 # web-app templates. Deployment records are writable through node heartbeats,
 # so the confinement lives here, at the point of use.
-UPLOAD_ROOT = (PROJECT_ROOT / "data" / "web_app_templates").resolve()
+UPLOAD_ROOT = _paths.web_template_root().resolve()
 
 
 def resolve_artifact(artifact_path: str) -> Path | None:
@@ -33,7 +35,7 @@ def resolve_artifact(artifact_path: str) -> Path | None:
     text = (artifact_path or "").strip()
     if not text:
         return None
-    abs_path = (PROJECT_ROOT / text).resolve()
+    abs_path = _paths.stored_path(text, PROJECT_ROOT).resolve()
     try:
         abs_path.relative_to(UPLOAD_ROOT)
     except ValueError:
