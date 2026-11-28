@@ -339,7 +339,7 @@ HOST_PORT=4877 docker compose --env-file .env.docker up -d --build
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.lock      # 锁定的运行依赖 + 测试/检查工具，逐包校验哈希
+pip install -r requirements-dev.lock -r requirements-full.lock   # 锁定的运行依赖 + 可选功能 + 测试工具，逐包校验哈希
 uvicorn app.main:app --reload --host 0.0.0.0 --port 4877
 ```
 

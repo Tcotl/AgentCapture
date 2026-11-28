@@ -708,7 +708,7 @@ X-Agent-Capture-Score: <0-100>
 |------|------|--------|
 | `requirements.lock` | 运行依赖的精确版本，附每个发行包的 SHA-256，对所有受支持的平台与 Python 版本通用 | Docker 镜像、`install.sh` 原生安装 |
 | `requirements-full.lock` | 运行依赖 + 全部可选功能（站点克隆、Metasploit RPC、PostgreSQL、GeoIP），与前者版本一致 | 需要可选功能的原生部署；与 `requirements.lock` 二选一 |
-| `requirements-dev.lock` | 运行依赖 + 测试与静态检查工具 | 本地开发 |
+| `requirements-dev.lock` | 运行依赖 + 测试与静态检查工具（可与 `requirements-full.lock` 一起安装） | 本地开发 |
 | `api/requirements.txt` | `requirements.lock` 去掉服务器组件（Vercel 无服务器环境） | Vercel 部署 |
 
 安装时 pip 逐包校验哈希（清单中全部条目带哈希即自动启用），任一包被篡改或版本漂移都会安装失败。`pyproject.toml` 中的直接依赖只给出已验证可用的版本区间，部署环境不会自行解析到未经测试的新版本。

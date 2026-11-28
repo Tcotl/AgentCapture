@@ -337,7 +337,7 @@ Set `SECRET_KEY` in `.env.docker` first (`openssl rand -hex 32`): compose refuse
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.lock      # pinned runtime + test/lint tooling, hash-checked
+pip install -r requirements-dev.lock -r requirements-full.lock   # pinned runtime + extras + test tooling, hash-checked
 uvicorn app.main:app --reload --host 0.0.0.0 --port 4877
 ```
 
