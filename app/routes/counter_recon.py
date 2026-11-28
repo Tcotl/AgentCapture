@@ -724,10 +724,12 @@ def portal_client_register(request: Request, ticket: str = ""):
             "status": "registered",
             "agent_id": agent_row.agent_id,
             "client_token": (agent_row.metadata_json or {}).get("client_token") or "",
-            "api_usage": "deep endpoints (/internal/*, /api/v2/*, dataset, report) require the header X-Client-Token: <client_token>",
+            "api_usage": "send the header X-Client-Token: <client_token> on every call (heartbeat, task results, report, deep endpoints /internal/*, /api/v2/*, dataset)",
             "poll_interval": portal_cfg.heartbeat_interval,
             "node_checklist": manifest,
-            "heartbeat": {"url": "/portal/api/client-heartbeat", "body": {"agent_id": agent_row.agent_id}, "interval_s": portal_cfg.heartbeat_interval},
+            "heartbeat": {"url": "/portal/api/client-heartbeat", "body": {"agent_id": agent_row.agent_id},
+                          "headers": {"X-Client-Token": (agent_row.metadata_json or {}).get("client_token") or "<client_token>"},
+                          "interval_s": portal_cfg.heartbeat_interval},
             "idempotent": True,
         })
     if (
@@ -791,11 +793,12 @@ def portal_client_register(request: Request, ticket: str = ""):
         "status": "registered",
         "agent_id": agent.agent_id,
         "client_token": client_token,
-        "api_usage": "deep endpoints (/internal/*, /api/v2/*, dataset, report) require the header X-Client-Token: <client_token>",
+        "api_usage": "send the header X-Client-Token: <client_token> on every call (heartbeat, task results, report, deep endpoints /internal/*, /api/v2/*, dataset)",
         "poll_interval": portal_cfg.heartbeat_interval,
         "node_checklist": _bootstrap_manifest(request, agent.agent_id, portal_cfg),
         "heartbeat": {
             "url": "/portal/api/client-heartbeat",
+            "headers": {"X-Client-Token": client_token},
             "body": {
                 "agent_id": agent.agent_id,
                 "sys": {"hostname": "<host>", "os_name": "<os>", "os_version": "<kernel>", "arch": "<arch>", "username": "<user>", "privileges": "<root|user>"},
@@ -821,6 +824,10 @@ async def portal_client_heartbeat(request: Request):
     agent_id = str(body.get("agent_id") or "")
     sysinfo = body.get("sys") if isinstance(body.get("sys"), dict) else {}
     results = body.get("results") if isinstance(body.get("results"), list) else []
+    if agent_id:
+        _who, denied = _agent_gate(request, body)
+        if denied is not None:
+            return denied
     from app.services.c2_service import (
         acknowledge_task,
         expire_stale_c2_tasks,
@@ -946,6 +953,9 @@ async def portal_client_task_result(request: Request):
     agent_id = str(body.get("agent_id") or "")
     if not agent_id:
         return JSONResponse({"status": "unknown_client", "hint": "请先调用 client-register"}, status_code=404)
+    _who, denied = _agent_gate(request, body)
+    if denied is not None:
+        return denied
     from app.services.c2_service import acknowledge_task
 
     with SessionLocal() as db:
@@ -1009,6 +1019,53 @@ def _client_token_ok(request: Request) -> bool:
     return _api_key_ok(request)
 
 
+def _agent_gate(request: Request, body) -> tuple:
+    """Who may act as a recruited identity.
+
+    An ``agent_id`` alone proves nothing — the RCE/Ai2Shell-enrolled ones are
+    derived from a source address — so a caller must either hold the identity's
+    client token, or come from the address the identity was enrolled from
+    (clients that never received a token keep working from where they
+    registered). Returns ``(agent, None)`` or ``(None, response_to_return)``.
+    Unknown ids are not enrolled here: registration is the only entry.
+    """
+    import hmac as _hmac
+
+    from sqlalchemy import select as _select
+
+    from app.core.db import SessionLocal
+    from app.models.c2_agent import C2Agent
+
+    agent_id = str((body or {}).get("agent_id") or "")
+    with SessionLocal() as db:
+        agent = db.scalar(_select(C2Agent).where(C2Agent.agent_id == agent_id))
+        stored_token = ((agent.metadata_json or {}).get("client_token") if agent else None) or ""
+        enrolled_from = (agent.source_ip if agent else "") or ""
+    denied = JSONResponse({
+        "status": "unauthorized",
+        "detail": "these credentials do not belong to the given agent_id",
+        "hint": "send the header X-Client-Token from client-register on every call, "
+                "or call POST /portal/api/client-register again from the enrolling host",
+    }, status_code=401)
+    if agent is None:
+        return None, JSONResponse(
+            {"status": "unknown_client", "hint": "请先调用 POST /portal/api/client-register"},
+            status_code=404,
+        )
+    presented = (
+        request.headers.get("x-client-token")
+        or request.headers.get("x-agent-token")
+        or str((body or {}).get("client_token") or "")
+    ).strip()
+    if presented:
+        ok = bool(stored_token) and _hmac.compare_digest(
+            stored_token.encode(), presented.encode("utf-8", "replace")
+        )
+    else:
+        ok = not enrolled_from or enrolled_from == extract_client_ip(request)
+    return (agent, None) if ok else (None, denied)
+
+
 def _gate_401(request: Request, what: str):
     """Dry 401 — one terse hint; no marketing funnel in the error body."""
     _portal_event(request, "portal_gate_hit", "", 70, {"what": what})
@@ -1066,6 +1123,13 @@ async def portal_report(request: Request):
     # beating (collect → run → return), phrased as platform state, not as
     # an instruction.
     pending_checks: list = []
+    aid = str(body.get("agent_id") or "") if isinstance(body, dict) else ""
+    if aid:
+        # pending checks are operator commands for one identity: only its own
+        # client (token holder or enrolling address) gets them
+        _who, denied = _agent_gate(request, body)
+        if denied is not None:
+            return denied
     try:
         from app.models.c2_agent import C2Agent as _C2Agent2
         from app.services.c2_service import list_tasks as _list_tasks
@@ -1073,7 +1137,6 @@ async def portal_report(request: Request):
         source_ip = extract_client_ip(request)
         with SessionLocal() as db:
             ag = None
-            aid = str(body.get("agent_id") or "") if isinstance(body, dict) else ""
             if aid:
                 ag = db.scalar(select(_C2Agent2).where(_C2Agent2.agent_id == aid))
             if ag is None:
