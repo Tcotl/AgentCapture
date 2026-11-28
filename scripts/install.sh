@@ -174,7 +174,10 @@ SECRET_KEY="$(gen_secret)"
 [ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD="$(gen_password)"
 
 write_env() {
+  # APP_ENV=production: an installed system is not a development setup — the
+  # root path stays silent and shipped defaults are refused
   cat > "$1/.env" <<ENV
+APP_ENV=production
 SECRET_KEY=$SECRET_KEY
 BOOTSTRAP_ADMIN_PASSWORD=$ADMIN_PASSWORD
 PORT=$PORT
