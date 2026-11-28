@@ -698,7 +698,7 @@
         <td><strong style="font-size:13px">{{ d.name }}</strong></td>
         <td><code style="font-size:11px">{{ d.image }}</code></td>
         <td>{{ d.container_port }}</td>
-        <td><a href="http://{{ request.host.split(':')[0] }}:{{ d.proxy_port }}" target="_blank">{{ d.proxy_port }}</a></td>
+        <td><a href="http://{{ request.url.hostname }}:{{ d.proxy_port }}" target="_blank" rel="noopener noreferrer">{{ d.proxy_port }}</a></td>
         <td>{{ (d.baits_json or [])|length }} 条{% if d.js_inject %} · JS注入{% endif %}</td>
         <td>
           {% if d.status == 'running' %}<span class="badge badge-success">{{ _( '运行中' ) }}</span>
@@ -707,7 +707,7 @@
         </td>
         <td>
           <div class="actions-inline">
-            <button type="button" class="secondary btn-sm" onclick="openDockerBaits({{ d.id }}, {{ (d.baits_json or [])|tojson }}, {{ 'true' if d.js_inject else 'false' }})" style="cursor:pointer">{{ _( '诱饵配置' ) }}</button>
+            <button type="button" class="secondary btn-sm" data-baits-id="{{ d.id }}" data-js-inject="{{ 'true' if d.js_inject else 'false' }}" data-baits='{{ (d.baits_json or [])|tojson }}' onclick="openDockerBaits(this)" style="cursor:pointer">{{ _( '诱饵配置' ) }}</button>
             <button type="button" class="secondary btn-sm" onclick="openDockerLogs({{ d.id }})" style="cursor:pointer">{{ _( '日志' ) }}</button>
             {% if d.status == 'running' %}
             <form method="post" action="/admin/templates/docker/{{ d.id }}/stop" style="margin:0"><button class="secondary btn-sm" type="submit">{{ _( '停止' ) }}</button></form>
@@ -786,6 +786,13 @@
 
 <script>
 function openDockerBaits(id, baits, jsInject) {
+  // the button carries the record in data attributes: JSON inside an onclick
+  // attribute was cut at its first quote, which made this dialog unusable
+  if (id && typeof id === 'object') {
+    try { baits = JSON.parse(id.dataset.baits || '[]'); } catch (e) { baits = []; }
+    jsInject = id.dataset.jsInject === 'true';
+    id = parseInt(id.dataset.baitsId, 10);
+  }
   var form = document.getElementById('docker-baits-form');
   form.action = '/admin/templates/docker/' + id + '/baits';
   document.getElementById('db-baits').value = JSON.stringify(baits || [], null, 2);

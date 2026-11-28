@@ -353,6 +353,9 @@
     drawEdges();
     drawZones();
   }
+  // drag state of the topology canvas; declared here so a plain mouse move
+  // (before any drag) does not trip over an undefined name
+  var nodeDrag = null, panDrag = null, zoneDrag = null;
   function drawZones() {
     zoneLayer.innerHTML = '';
     zoneBoxes().forEach(function (zb) {
