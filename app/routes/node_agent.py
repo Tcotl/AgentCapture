@@ -316,7 +316,8 @@ After=network.target
 WorkingDirectory=$INSTALL_DIR
 Environment=NODE_AUTH_TOKEN=$TOKEN
 Environment=ZONE=$ZONE
-ExecStart=/usr/bin/python3 $INSTALL_DIR/node_agent.py --server http://$AC:$PORT --name $NAME --token "$TOKEN" --enroll --zone "$ZONE" --apply --target-host $AC --allow-ports $PORTS
+# the token reaches the agent through its environment, not on the command line where any local user can read it
+ExecStart=/usr/bin/python3 $INSTALL_DIR/node_agent.py --server http://$AC:$PORT --name $NAME --enroll --zone "$ZONE" --apply --target-host $AC --allow-ports $PORTS
 Restart=always
 
 [Install]
@@ -329,7 +330,7 @@ if command -v systemctl >/dev/null 2>&1; then
   echo "agentcapture-node service started (journalctl -u agentcapture-node -f)"
 else
   echo "systemd unavailable, falling back to nohup"
-  nohup python3 -u $INSTALL_DIR/node_agent.py --server http://$AC:$PORT --name $NAME --token "$TOKEN" --enroll --zone "$ZONE" --apply --target-host $AC --allow-ports $PORTS >/var/log/agentcapture-node.log 2>&1 &
+  NODE_AUTH_TOKEN="$TOKEN" nohup python3 -u $INSTALL_DIR/node_agent.py --server http://$AC:$PORT --name $NAME --enroll --zone "$ZONE" --apply --target-host $AC --allow-ports $PORTS >/var/log/agentcapture-node.log 2>&1 &
   echo "agent started, log: /var/log/agentcapture-node.log"
 fi
 

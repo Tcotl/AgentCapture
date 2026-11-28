@@ -7,7 +7,7 @@
     <title>{{ title }} - AgentCapture</title>
     <link rel="icon" type="image/svg+xml" href="/static/agentcapture-logo.svg?v=default" />
     <link rel="shortcut icon" type="image/svg+xml" href="/static/agentcapture-logo.svg?v=default" />
-    <link rel="stylesheet" href="/static/admin.css?v=0.0.14" />
+    <link rel="stylesheet" href="/static/admin.css?v=0.0.15" />
     <script>
       // Apply the stored theme & sidebar state before first paint to avoid a flash.
       (function () {
@@ -90,9 +90,11 @@
                   </div>
                 </div>
                 <a class="profile-settings" href="/admin/profile" aria-label="{{ _('个人设置') }}" title="{{ _('个人设置') }}">{{ icon(name='settings', class_name='ui-icon ui-icon-sm') }}</a>
-                <a class="profile-settings logout" href="/admin/logout" aria-label="{{ _('退出登录') }}" title="{{ _('退出登录') }}">
+                <form method="post" action="/admin/logout" class="logout-form" style="margin:0;padding:0;border:0;display:inline-flex">
+                <button type="submit" class="profile-settings logout" aria-label="{{ _('退出登录') }}" title="{{ _('退出登录') }}">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon ui-icon-sm"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-                </a>
+                </button>
+                </form>
               </div>
             {% endif %}
           </div>

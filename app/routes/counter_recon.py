@@ -1044,6 +1044,11 @@ def _client_token_ok(request: Request) -> bool:
 
         from app.models.c2_agent import C2Agent
 
+        # client tokens are 32 hex characters: anything much shorter cannot be
+        # one, and need not cost a walk over the roster
+        if len(token) < 16:
+            return _api_key_ok(request)
+
         # exact match on the credential (no substring / LIKE search: "%"
         # would match every agent row once any agent exists)
         with SessionLocal() as db:

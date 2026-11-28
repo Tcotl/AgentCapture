@@ -213,7 +213,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="AgentCapture reference node agent")
     ap.add_argument("--server", required=True, help="platform base URL, e.g. http://10.0.0.5:4877")
     ap.add_argument("--name", required=True, help="node name, must match the console registry")
-    ap.add_argument("--token", required=True, help="NODE_AUTH_TOKEN configured on the platform")
+    ap.add_argument("--token", default=os.environ.get("NODE_AUTH_TOKEN") or "",
+                    help="NODE_AUTH_TOKEN configured on the platform (or export the NODE_AUTH_TOKEN variable)")
     ap.add_argument("--interval", type=int, default=30, help="heartbeat interval seconds (default 30)")
     ap.add_argument("--apply", action="store_true", help="really run iptables (default: dry-run)")
     ap.add_argument("--enroll", action="store_true", help="self-register this node on the console at startup (idempotent)")
@@ -222,6 +223,8 @@ def main() -> None:
     ap.add_argument("--target-host", default="", help="AC intranet IP for DNAT targets (falls back to the task payload)")
     ap.add_argument("--allow-ports", default="", help="comma-separated local ports that may be forwarded, e.g. 22,3306")
     args = ap.parse_args()
+    if not args.token:
+        ap.error("--token is required (or export NODE_AUTH_TOKEN)")
     args.allowed_ports = {int(p) for p in args.allow_ports.split(",") if p.strip().isdigit()}
     run(args)
 

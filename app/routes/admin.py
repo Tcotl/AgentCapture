@@ -3506,10 +3506,22 @@ def admin_login(
     return _redirect("/admin")
 
 
-@router.get("/admin/logout")
-def admin_logout(request: Request):
+def _logout(request: Request):
     request.session.clear()
     return _redirect("/admin/login")
+
+
+@router.post("/admin/logout")
+def admin_logout(request: Request):
+    """Ends the session. POST only: a GET link could be triggered by any
+    page the operator visits (a cross-site request would log them out)."""
+    return _logout(request)
+
+
+@router.get("/admin/logout")
+def admin_logout_get(request: Request):
+    """A GET does not end the session any more; it only leads back to the console."""
+    return _redirect("/admin")
 
 
 @router.get("/admin/force-change-password", response_class=HTMLResponse)

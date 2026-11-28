@@ -289,6 +289,10 @@
         background: rgba(15, 23, 42, 0.62);
         color: var(--muted-foreground);
         transition: all 180ms ease;
+        padding: 0;
+        margin: 0;
+        font: inherit;
+        cursor: pointer;
       }
       .profile-settings:hover { color: #bfdbfe; border-color: rgba(96, 165, 250, 0.36); background: rgba(59, 130, 246, 0.12); }
       .avatar {
