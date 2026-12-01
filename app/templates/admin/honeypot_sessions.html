@@ -1,8 +1,19 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge, pagination with context %}
 {% block content %}
+{% set session_filter_actions -%}
+<form method="get" class="actions-inline" style="gap:8px">
+  <input name="source_ip" value="{{ filter_source_ip }}" placeholder="{{ _('按来源 IP 过滤') }}" style="width:180px">
+  <select name="status" style="width:130px">
+    <option value="">{{ _('全部状态') }}</option>
+    <option value="active" {{ 'selected' if filter_status == 'active' else '' }}>{{ _('在线') }}</option>
+    <option value="closed" {{ 'selected' if filter_status == 'closed' else '' }}>{{ _('已结束') }}</option>
+  </select>
+  <button class="secondary btn-sm" type="submit">{{ _('筛选') }}</button>
+</form>
+{%- endset %}
 {{ page_header('HS', _('蜜罐会话回放'), _('交互式协议蜜罐（SSH）的完整会话记录：认证尝试、逐条命令与输出，支持终端式回放。'), [_('会话'), _('回放')],
-      actions='<form method="get" class="actions-inline" style="gap:8px"><input name="source_ip" value="' ~ (filter_source_ip|e) ~ '" placeholder="按来源 IP 过滤" style="width:180px"><select name="status" style="width:130px"><option value="">全部状态</option><option value="active" ' ~ ('selected' if filter_status == 'active' else '') ~ '>在线</option><option value="closed" ' ~ ('selected' if filter_status == 'closed' else '') ~ '>已结束</option></select><button class="secondary btn-sm" type="submit">筛选</button></form>') }}
+      actions=session_filter_actions) }}
 
 <div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">
   {{ metric_card(_('会话总数'), stats.total, 'info') }}

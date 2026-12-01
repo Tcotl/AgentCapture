@@ -1,8 +1,12 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, badge, section_header with context %}
 {% block content %}
+{% set session_replay_actions -%}
+<a class="chip" href="/admin/honeypot-sessions">{{ _('← 返回列表') }}</a>
+<a class="chip" href="/admin/attack-sources/{{ row.source_ip|urlencode }}">{{ _('来源画像 →') }}</a>
+{%- endset %}
 {{ page_header('HS', _('会话回放 · ') ~ row.source_ip, _('SSH 蜜罐会话的完整转录：认证 → 命令 → 输出，按时间顺序重放。'), [_('回放'), row.username or 'unknown'],
-      actions='<a class="chip" href="/admin/honeypot-sessions">' ~ _('← 返回列表') ~ '</a>' ~ '<a class="chip" href="/admin/attack-sources/' ~ (row.source_ip|urlencode|e) ~ '">' ~ _('来源画像 →') ~ '</a>') }}
+      actions=session_replay_actions) }}
 
 <div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">
   <div class="panel" style="padding:16px"><p class="muted" style="font-size:12px;margin:0 0 6px">{{ _( '登录用户' ) }}</p><code style="font-size:15px">{{ row.username or '—' }}</code></div>
