@@ -167,12 +167,15 @@ def seed_defaults(db: Session) -> None:
 
     # Console security access path: shipped default, inserted once and never
     # overridden — operators customize it from 系统设置 after first login.
+    from app.services.lure_apps import seed_lure_apps
     from app.services.system_settings import seed_admin_access_path, seed_embedded_honeypot
 
     seed_admin_access_path(db)
     # Deployment defaults: only the 48777 web honeypot is on out of the box;
     # the embedded layer stays off until the user enables it.
     seed_embedded_honeypot(db)
+    # Artifact-bait applications are opt-in and off on first boot.
+    seed_lure_apps(db)
 
     # thinkphp web honeypot is the default bait face on the dedicated
     # honeypot port (48777) — upsert so existing deployments get it too.

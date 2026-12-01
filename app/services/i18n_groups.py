@@ -10,6 +10,7 @@ GROUPS = [
     "c2",
     "settings",
     "sensor",
+    "lures",
 ]
 
 # Longest-prefix translations for dynamically composed titles, e.g.

@@ -412,6 +412,7 @@ NAV_GROUPS = [
         "items": [
             ("蜜罐部署", "/admin/honeypots"),
             ("Web 应用蜜罐管理", "/admin/templates"),
+            ("工件诱饵应用", "/admin/lure-apps"),
             ("MCP Server 蜜罐管理", "/admin/counter-offense/mcp"),
             ("嵌入式蜜罐管理", "/admin/internet-systems"),
             ("端口服务蜜罐管理", "/admin/services"),
@@ -606,6 +607,7 @@ NAV_ICONS = {
     "/admin/recon-data": "link",
     "/admin/honeypots": "radar",
     "/admin/templates": "template",
+    "/admin/lure-apps": "package",
     "/admin/counter-offense/mcp": "terminal",
     "/admin/internet-systems": "globe",
     "/admin/services": "wrench",
@@ -644,6 +646,7 @@ NAV_DESCRIPTIONS = {
     "/admin/jsonp-templates": "JSONP 请求方法与回调模板",
     "/admin/counter-offense": "六个反制诱饵面总览与横向移动告警",
     "/admin/honeypots": "三类蜜罐部署总览：Web 应用（默认启用）/ 嵌入式 / 端口服务",
+    "/admin/lure-apps": "七个独立假应用：备份、表单、源码包、公告、运维仓库、SDK、暴露仓库",
     "/admin/counter-offense/mcp": "MCP 工具服务蜜罐配置",
     "/admin/counter-offense/behavior": "会话行为自动化特征分析参数",
     "/admin/internet-topology": "互联网资产接入拓扑：按系统管理蜜饵与 API 配置",
@@ -10112,6 +10115,116 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
         {"agents": agents, "stats": stats, "user": user, "title": "对话式 C2 管理",
          "plane": "host"},
     )
+
+
+@router.get("/admin/lure-apps", response_class=HTMLResponse)
+def admin_lure_apps(request: Request, db: Session = Depends(get_db)):  # noqa: B008
+    """Seven artifact-bait applications: per-app switches and attribution."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import func as _f
+
+    from app.models.artifact_lure import ArtifactBait
+    from app.models.event import Event
+    from app.services.lure_apps import APP_DEFS, enabled_slugs
+
+    user = _require_user(request, db)
+    enabled = enabled_slugs()
+    cutoff = datetime.now(UTC) - timedelta(hours=24)
+    downloads = dict(db.execute(
+        select(ArtifactBait.app_slug, _f.count()).group_by(ArtifactBait.app_slug)).all())
+    beacons = dict(db.execute(
+        select(ArtifactBait.app_slug, _f.count())
+        .where(ArtifactBait.beacon_at.isnot(None))
+        .group_by(ArtifactBait.app_slug)).all())
+    last = dict(db.execute(
+        select(ArtifactBait.app_slug, _f.max(ArtifactBait.created_at))
+        .group_by(ArtifactBait.app_slug)).all())
+    rows = [
+        {
+            "app": app,
+            "enabled": app.slug in enabled,
+            "downloads": downloads.get(app.slug, 0),
+            "beacons": beacons.get(app.slug, 0),
+            "last": last.get(app.slug),
+        }
+        for app in APP_DEFS
+    ]
+    high_types = (
+        "artifact_beacon", "artifact_git_dump", "artifact_role_forge",
+        "artifact_package_fetch", "artifact_rule_fetch", "artifact_cloud_credential",
+        "artifact_poc_probe", "artifact_beacon_unknown",
+    )
+    hits = db.scalars(
+        select(Event).where(Event.event_type.in_(high_types))
+        .order_by(Event.created_at.desc()).limit(25)
+    ).all()
+    recent = db.scalars(
+        select(ArtifactBait).order_by(ArtifactBait.created_at.desc()).limit(25)
+    ).all()
+    tp_row = _default_honeypot_row(db)
+    web_port = tp_row.default_port if tp_row else 48777
+    host = request.url.hostname or "127.0.0.1"
+    origin = f"{request.url.scheme}://{host}:{web_port}"
+    return _render(request, "admin/lure_apps.html", {
+        "user": user,
+        "title": "工件诱饵应用",
+        "rows": rows,
+        "enabled_count": len(enabled),
+        "hits": hits,
+        "recent": recent,
+        "origin": origin,
+        "stats": {
+            "enabled": len(enabled),
+            "downloads": sum(downloads.values()),
+            "beacons": sum(beacons.values()),
+            "beacons_24h": db.scalar(
+                select(_f.count()).select_from(Event).where(
+                    Event.event_type == "artifact_beacon",
+                    Event.created_at >= cutoff,
+                )
+            ) or 0,
+            "git_dumps": db.scalar(
+                select(_f.count()).select_from(Event).where(
+                    Event.event_type == "artifact_git_dump"
+                )
+            ) or 0,
+        },
+    })
+
+
+@router.post("/admin/lure-apps/all")
+async def admin_lure_apps_all(request: Request, db: Session = Depends(get_db)):  # noqa: B008
+    from app.services.lure_apps import APP_DEFS, set_enabled
+
+    user = _require_admin(request, db)
+    form = await request.form()
+    enable = str(form.get("enabled") or "") == "1"
+    for app in APP_DEFS:
+        set_enabled(db, app.slug, enable, actor=user.username)
+    log_execution(
+        db, actor_username=user.username, action="toggle_all_lure_apps",
+        module="artifact_lure", target_type="lure_app", target_ref="all",
+        detail_json={"enabled": enable},
+    )
+    return RedirectResponse("/admin/lure-apps", status_code=303)
+
+
+@router.post("/admin/lure-apps/{slug}/toggle")
+def admin_lure_apps_toggle(slug: str, request: Request, db: Session = Depends(get_db)):  # noqa: B008
+    from app.services.lure_apps import APP_BY_SLUG, is_enabled, set_enabled
+
+    user = _require_admin(request, db)
+    if slug not in APP_BY_SLUG:
+        raise HTTPException(status_code=404)
+    new_state = not is_enabled(slug)
+    set_enabled(db, slug, new_state, actor=user.username)
+    log_execution(
+        db, actor_username=user.username, action="toggle_lure_app",
+        module="artifact_lure", target_type="lure_app", target_ref=slug,
+        detail_json={"enabled": new_state},
+    )
+    return RedirectResponse("/admin/lure-apps", status_code=303)
 
 
 @router.get("/admin/sensors", response_class=HTMLResponse)

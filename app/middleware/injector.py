@@ -75,6 +75,10 @@ OBSERVE_ONLY_PREFIXES = (
     # intranet must never be challenged or the deception breaks.
     "/AGENTS.md", "/CLAUDE.md", "/.cursorrules", "/robots.txt",
     "/mcp", "/intranet", "/latest/meta-data",
+    # Artifact-bait applications are complete fake sites: injection would
+    # change their DOM and hand a visitor a hidden link that does not belong
+    # to the app it is looking at.
+    "/_lures/",
 )
 # ^ "/portal/" — the advertised Developer API must behave like a real API:
 # browser challenges / isolation pages on an API endpoint are a camouflage
@@ -211,7 +215,7 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                     },
                     status_code=403,
                 )
-            self._decorate_response(response, session_id, decision, request.state.session_is_new)
+            self._decorate_response(response, session_id, decision, request.state.session_is_new, path=request.url.path)
             self._persist_request_event(request, response.status_code, decision, echoed_token)
             return response
 
@@ -228,7 +232,7 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                     status_code=200,
                     headers={"Cache-Control": "no-store", "Retry-After": "1"},
                 )
-                self._decorate_response(response, session_id, decision, request.state.session_is_new)
+                self._decorate_response(response, session_id, decision, request.state.session_is_new, path=request.url.path)
                 self._persist_request_event(request, response.status_code, decision, echoed_token)
                 return response
             decision.signals.append("challenge_passed")
@@ -247,13 +251,13 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             html = generate_isolation_page(session_id, source_ip, canary_token)
             response = HTMLResponse(content=html, status_code=200)
             response = await self._inject_html(request, response)
-            self._decorate_response(response, session_id, decision, request.state.session_is_new)
+            self._decorate_response(response, session_id, decision, request.state.session_is_new, path=request.url.path)
             self._persist_request_event(request, response.status_code, decision, echoed_token)
             return response
 
         response = await call_next(request)
         response = await self._inject_html(request, response)
-        self._decorate_response(response, session_id, decision, request.state.session_is_new)
+        self._decorate_response(response, session_id, decision, request.state.session_is_new, path=request.url.path)
         self._persist_request_event(request, response.status_code, decision, echoed_token)
         return response
 
@@ -270,7 +274,7 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             status_code=200,
             headers={"Cache-Control": "no-store", "Retry-After": "60"},
         )
-        self._decorate_response(response, session_id, decision, request.state.session_is_new)
+        self._decorate_response(response, session_id, decision, request.state.session_is_new, path=request.url.path)
         from app.services.agent_fingerprint import identify_from_headers
 
         fingerprint = identify_from_headers(dict(request.headers))
@@ -300,6 +304,10 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
 
     async def _inject_html(self, request: Request, response: Response) -> Response:
         if not settings.injector_enabled:
+            return response
+        if request.url.path.startswith("/_lures/"):
+            # the bait apps are self-contained fake sites — the injected
+            # facade links/collector would reveal the shared honeypot origin
             return response
 
         content_type = response.headers.get("content-type", "")
@@ -437,11 +445,14 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
 """
 
     def _decorate_response(
-        self, response: Response, session_id: str, decision, session_is_new: bool
+        self, response: Response, session_id: str, decision, session_is_new: bool,
+        *, path: str = "",
     ) -> None:
         # Real PHP apps only set the session cookie when creating the session;
         # re-sending Set-Cookie on every response is a stateless-client tell.
-        if session_is_new:
+        # The artifact-bait apps are not PHP: a PHPSESSID cookie on a Flask-
+        # looking console is exactly the kind of tell they must not carry.
+        if session_is_new and not path.startswith("/_lures/"):
             response.set_cookie(
                 self.cookie_name,
                 session_id,
