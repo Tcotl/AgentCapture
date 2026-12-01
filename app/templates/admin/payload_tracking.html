@@ -2,6 +2,14 @@
 {% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
 {% block content %}
 {{ page_header('PL', _('文件蜜饵下载记录'), _('展示文件蜜饵投放、下载和回调追踪记录，把投递链路与攻击来源关联起来。'), [_('下载记录')]) }}
+<style>
+  /* 回调信息两行排布：动作/用户/主机一行，来源一行，避免各元素挤在一起 */
+  .pl-cb { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .pl-cb-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .pl-cb-row code { font-size:11.5px; }
+  .pl-cb-via { font-size:11px; color:var(--muted-foreground); line-height:1.3;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+</style>
 
 <section class="panel">
   {{ section_header(_('文件蜜饵记录'), _('按时间序列查看文件、追踪 ID、下载回调信息与风险决策')) }}
@@ -18,8 +26,21 @@
           <td><code>{{ payload.get('payload_type', '-') }}</code></td>
           <td><code>{{ payload.get('filename', '-') }}</code></td>
           <td><code title="{{ payload.get('tracking_id', '') }}">{{ payload.get('tracking_id', '-')[:16] }}</code></td>
-          <td>{% if item.event_type == 'payload_callback' %}{% if payload.get('action') %}<span class="badge badge-danger">{{ payload.get('action') }}</span>{% endif %}{% if payload.get('host') %}<code>{{ payload.get('host') }}</code>{% endif %}{% if payload.get('user') %}<code class="badge badge-warning">{{ payload.get('user') }}</code>{% endif %}{% if payload.get('referrer') %}<small class="text-muted">via {{ payload.get('referrer', '')[:30] }}</small>{% endif %}{% else %}<span class="text-muted" style="font-size:12px">{{ _( '等待回调触发' ) }}</span>{% endif %}</td>
-          <td><span class="badge {% if item.risk_score >= 70 %}badge-danger{% elif item.risk_score >= 45 %}badge-warning{% else %}badge-info{% endif %}">{{ item.risk_score }}</span></td>
+          <td>
+            {% if item.event_type == 'payload_callback' %}
+            <div class="pl-cb">
+              <div class="pl-cb-row">
+                {% if payload.get('action') %}<span class="badge badge-danger">{{ payload.get('action') }}</span>{% endif %}
+                {% if payload.get('user') %}<span class="badge badge-warning">{{ payload.get('user') }}</span>{% endif %}
+                {% if payload.get('host') %}<code title="{{ payload.get('host') }}">{{ payload.get('host') }}</code>{% endif %}
+              </div>
+              {% if payload.get('referrer') %}<div class="pl-cb-via" title="{{ payload.get('referrer') }}">via {{ payload.get('referrer', '')[:40] }}</div>{% endif %}
+            </div>
+            {% else %}
+            <span class="text-muted" style="font-size:12px">{{ _( '等待回调触发' ) }}</span>
+            {% endif %}
+          </td>
+          <td class="numeric"><span class="badge {% if item.risk_score >= 70 %}badge-danger{% elif item.risk_score >= 45 %}badge-warning{% else %}badge-info{% endif %}">{{ item.risk_score }}</span></td>
           <td><span class="badge {% if item.decision == 'block' %}badge-danger{% elif item.decision == 'isolate' %}badge-warning{% elif item.decision == 'challenge' %}badge-info{% else %}badge-success{% endif %}">{{ item.decision|decision_zh }}</span></td>
         </tr>
         {% endfor %}
