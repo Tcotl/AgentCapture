@@ -119,8 +119,11 @@ def dashboard_stats(db: Session) -> dict:
         or 0
     )
 
+    from app.services.demo_data import demo_enabled, demo_system_status
+
+    system = demo_system_status() if demo_enabled() else _system_status()
     return {
-        "system": _system_status(),
+        "system": system,
         "summary": {
             "total_events": total_events,
             "high_risk_events": high_risk_events,

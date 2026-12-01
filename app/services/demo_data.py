@@ -286,11 +286,25 @@ def demo_enabled() -> bool:
     raw = (os.environ.get("DEMO_DATA") or "").strip().lower()
     if raw in ("0", "false", "off", "no", "disabled"):
         return False
-    if raw in ("1", "true", "on", "yes", "enabled"):
-        return True
     # The Vercel entrypoint sets DEMO_DATA=1 explicitly; a normal Vercel
     # deployment without the flag must never receive fictional rows.
-    return False
+    return raw in ("1", "true", "on", "yes", "enabled")
+
+
+def demo_system_status() -> dict:
+    """Plausible console host metrics for the demo (the serverless runtime's
+    real disk reads 100%, which makes the health panel look broken)."""
+    return {
+        "hostname": "demo-console",
+        "platform": "Linux demo-runtime",
+        "python_version": "3.12.8",
+        "cpu_percent": 18.4,
+        "memory_percent": 42.1,
+        "memory_used_mb": 861.2,
+        "disk_percent": 37.6,
+        "disk_used_gb": 2.4,
+        "uptime_seconds": 3 * 86400 + 4 * 3600 + 27 * 60,
+    }
 
 
 def prime_demo_geo() -> None:
