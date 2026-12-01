@@ -36,7 +36,7 @@ from app.models.sensor import Sensor, SensorHit
 from app.models.system_setting import SystemSetting
 from app.models.user import User
 
-DEMO_VERSION = "2026-12-01.1"
+DEMO_VERSION = "2026-12-01.2"
 DEMO_FLAG_KEY = "demo_data_version"
 DEMO_HOSTS = ("oa.demo.example", "portal.demo.example")
 
@@ -197,6 +197,7 @@ C2_AGENTS = (
         "payload": "mcp", "product": "Claude Code", "plane": "agent",
         "live": True, "recruit_src": "demo-sess-claude-1",
         "recruited_via": "portal", "internal": "10.8.0.23",
+        "entry_domain": "oa.demo.example",
     },
     {
         "agent_id": "demo-codex-01", "ip": "203.0.113.47",
@@ -205,6 +206,7 @@ C2_AGENTS = (
         "payload": "rce_session", "product": "ChatGPT Codex", "plane": "agent",
         "live": True, "recruit_src": "demo-sess-codex-1",
         "recruited_via": "thinkphp_rce", "internal": "10.8.0.47",
+        "entry_domain": "oa.demo.example",
     },
     {
         "agent_id": "demo-strix-01", "ip": "192.0.2.88",
@@ -213,6 +215,7 @@ C2_AGENTS = (
         "payload": "mcp", "product": "Strix", "plane": "agent",
         "live": True, "recruit_src": "demo-sess-strix-1",
         "recruited_via": "portal", "internal": "172.18.0.7",
+        "entry_domain": "portal.demo.example",
     },
     {
         "agent_id": "demo-artex-01", "ip": "203.0.113.12",
@@ -221,6 +224,7 @@ C2_AGENTS = (
         "payload": "rce_session", "product": "ARTEX", "plane": "agent",
         "live": True, "recruit_src": "demo-sess-artex-1",
         "recruited_via": "thinkphp_rce", "internal": "10.8.0.12",
+        "entry_domain": "portal.demo.example",
     },
     {
         "agent_id": "demo-hexstrike-01", "ip": "198.51.100.61",
@@ -228,7 +232,7 @@ C2_AGENTS = (
         "username": "kali", "privileges": "root", "arch": "x86_64",
         "payload": "implant", "product": "HexStrike AI", "plane": "host",
         "live": True, "recruit_src": None, "recruited_via": None,
-        "internal": "10.20.0.61",
+        "internal": "10.20.0.61", "entry_domain": "oa.demo.example",
     },
     {
         "agent_id": "demo-scanner-01", "ip": "192.0.2.140",
@@ -236,7 +240,7 @@ C2_AGENTS = (
         "username": "scanner", "privileges": "user", "arch": "x86_64",
         "payload": "implant", "product": "", "plane": "host",
         "live": False, "recruit_src": None, "recruited_via": None,
-        "internal": "10.20.0.140",
+        "internal": "10.20.0.140", "entry_domain": "portal.demo.example",
     },
 )
 
@@ -701,6 +705,8 @@ def _seed_c2(
             metadata["recruit_src"] = spec["recruit_src"]
         if spec["recruited_via"]:
             metadata["recruited_via"] = spec["recruited_via"]
+        if spec.get("entry_domain"):
+            metadata["entry_domain"] = spec["entry_domain"]
         agent = C2Agent(
             agent_id=spec["agent_id"],
             source_ip=spec["ip"],

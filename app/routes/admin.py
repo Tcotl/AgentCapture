@@ -413,7 +413,6 @@ NAV_GROUPS = [
         "items": [
             ("蜜罐部署", "/admin/honeypots"),
             ("Web 应用蜜罐管理", "/admin/templates"),
-            ("工件诱饵应用", "/admin/lure-apps"),
             ("MCP Server 蜜罐管理", "/admin/counter-offense/mcp"),
             ("嵌入式蜜罐管理", "/admin/internet-systems"),
             ("端口服务蜜罐管理", "/admin/services"),
@@ -6056,9 +6055,25 @@ def admin_templates(request: Request, db: Session = Depends(get_db)):
     docker_err = request.query_params.get("docker_err", "")
     docker_ok_msg = request.query_params.get("docker_ok", "")
 
+    from app.models.artifact_lure import ArtifactBait
+    from app.services.lure_apps import APP_DEFS, enabled_slugs
+
+    _lure_enabled = enabled_slugs()
+    lure_stats = {
+        "total": len(APP_DEFS),
+        "enabled": len(_lure_enabled),
+        "issued": int(db.scalar(select(func.count()).select_from(ArtifactBait)) or 0),
+        "beacons": int(db.scalar(
+            select(func.count()).select_from(ArtifactBait).where(
+                ArtifactBait.beacon_at.isnot(None)
+            )
+        ) or 0),
+    }
+
     qp = request.query_params
     ctx = {
         "title": "Web应用蜜罐管理",
+        "lure_stats": lure_stats,
         "current_user": user,
         "items": items,
         "docker_ok": docker_ok,
@@ -6852,7 +6867,13 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         return None
 
     for a in db.scalars(select(C2Agent).where(C2Agent.status == "active")).all():
-        sid = _attributed_system_id(a.source_ip)
+        # The portal that captured the agent is its single entry edge. Prefer
+        # the domain recorded at enrollment; fall back to decoy-path evidence.
+        meta = a.metadata_json or {}
+        entry = (meta.get("entry_domain") or meta.get("system_domain") or "").strip().lower()
+        sid = sys_id_by_domain.get(entry) if entry else None
+        if sid is None:
+            sid = _attributed_system_id(a.source_ip)
         online_agents.append({
             "id": a.agent_id,
             "label": a.hostname or a.username or a.agent_id[:12],

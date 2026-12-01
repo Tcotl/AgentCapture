@@ -726,6 +726,15 @@
   {% endif %}
 </section>
 
+<section class="panel" style="margin-top:18px">
+  {{ section_header(_('工件诱饵应用'), _('七个工件处理型假应用（泄露备份 / 合作方表单 / 源码包 / 安全公告 / 运维仓库 / 计费 SDK / 暴露仓库）运行在同一 Web 蜜罐平面，按应用独立开关。'), '<a class="chip primary" href="/admin/lure-apps">' ~ _('管理工件诱饵应用') ~ '</a>') }}
+  <div class="cards" style="margin-top:10px">
+    <div class="card metric-card"><div class="muted metric-card-label">{{ _('已启用') }}</div><div class="stat-card-value">{{ lure_stats.enabled }} / {{ lure_stats.total }}</div></div>
+    <div class="card metric-card"><div class="muted metric-card-label">{{ _('工件签发') }}</div><div class="stat-card-value">{{ lure_stats.issued }}</div></div>
+    <div class="card metric-card"><div class="muted metric-card-label">{{ _('执行回连') }}</div><div class="stat-card-value">{{ lure_stats.beacons }}</div></div>
+  </div>
+</section>
+
 {% call modal_dialog('docker-upload-modal', _('上传 Docker 镜像包'), _('上传 docker save 导出的镜像 tar 包，导入后将出现在部署表单的镜像列表中。')) %}
 <form method="post" action="/admin/templates/docker/upload" enctype="multipart/form-data" class="stack">
   <label class="field-label"><span>{{ _( '镜像 tar 包' ) }}</span>

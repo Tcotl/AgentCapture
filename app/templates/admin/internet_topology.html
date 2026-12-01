@@ -481,13 +481,14 @@
           }
         }
         if (sys) {
-          // recruited through this asset: red 上线 link from the system card
+          // recruited through this asset: red 上线 link from the system card.
+          // This is the agent's only edge — the capture path is portal -> agent,
+          // not agent -> platform.
           emit(orthPath(sys.x + sys.w / 2, sys.y, n.x + n.w / 2, n.y + n.h), false, true, true);
         } else {
+          // no portal attribution: the inbound internet line is the entry edge
           emit(orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, n.x, cyL), true, false);
         }
-        // attacker C2 traffic: the whole link reads red
-        emit(orthPath(n.x + n.w, cyL, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy - 14), false, true, true);
       });
       hpNodes.forEach(function (n) {
         // services operated by the platform: short links from the right column
