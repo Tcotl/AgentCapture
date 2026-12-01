@@ -27,11 +27,14 @@
       <input type="hidden" name="enabled" value="0">
       <button class="chip" type="submit">{{ _('全部停用') }}</button>
     </form>
-    {% if enabled_count %}
+    {% if enabled_count and web_plane_available %}
     <a class="chip" href="{{ origin }}/_lures/" target="_blank" rel="noopener">{{ _('打开服务目录 ↗') }}</a>
     {% endif %}
     <span class="muted small" style="margin-left:auto">{{ _('.git 转储事件：') }}{{ stats.git_dumps }}</span>
   </div>
+  {% if not web_plane_available %}
+  <div class="muted small" style="margin:8px 0">{{ _('无服务器演示环境未运行 Web 蜜罐平面：应用开关与归因数据可查看，入口地址不可访问。') }}</div>
+  {% endif %}
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -50,7 +53,7 @@
           <td><small>{{ _(r.app.technique_zh) }}</small></td>
           <td>
             <code>{{ r.app.entry }}</code>
-            {% if r.enabled %}<br><a class="small" href="{{ origin }}{{ r.app.entry }}" target="_blank" rel="noopener">{{ _('打开 ↗') }}</a>{% endif %}
+            {% if r.enabled and web_plane_available %}<br><a class="small" href="{{ origin }}{{ r.app.entry }}" target="_blank" rel="noopener">{{ _('打开 ↗') }}</a>{% endif %}
           </td>
           <td class="numeric">{{ r.downloads }}</td>
           <td class="numeric">{% if r.beacons %}<span class="badge badge-danger">{{ r.beacons }}</span>{% else %}0{% endif %}</td>

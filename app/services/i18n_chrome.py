@@ -3,6 +3,9 @@ macros, common controls. Group modules for page-specific strings live in
 their own i18n_*.py files."""
 
 EN = {
+    # --- demo chrome ---
+    "演示数据": "Demo data",
+    "当前为公开演示环境，页面中的攻击流量、凭证与 Agent 均为虚构数据": "Public demo environment — attack traffic, credentials and agents shown here are fictional.",
     # --- nav groups & sections ---
     "监测分析": "Monitoring",
     "只保留值守入口：控制台、态势大屏与攻击流量；蜜饵命中记录归入反制溯源。": "Keep only the on-duty entries — console, situation deck and attack traffic; bait-hit records live under counter-intel.",

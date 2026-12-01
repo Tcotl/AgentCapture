@@ -23,6 +23,9 @@ os.environ.setdefault(
 os.environ.setdefault("BOOTSTRAP_ADMIN_PASSWORD", "Admin@123")
 # Hosted demo: "/" lands on the login page.
 os.environ.setdefault("DEMO_LANDING", "1")
+# Hosted demo: install the fictional dashboard dataset on a cold start so
+# visitors see populated pages. Set DEMO_DATA=0 in project env to disable.
+os.environ.setdefault("DEMO_DATA", "1")
 os.environ.setdefault("KNOWLEDGE_BASE_ROOT", "/tmp/knowledge_base")
 
 import sys  # noqa: E402

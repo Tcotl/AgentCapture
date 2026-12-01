@@ -276,12 +276,14 @@ AgentCapture/
   <tbody>
     <tr><td align="center">演示地址</td><td align="center">https://agentcapture-demo.vercel.app/</td></tr>
     <tr><td align="center">登录账号</td><td align="center"><code>admin</code></td></tr>
-    <tr><td align="center">登录口令</td><td align="center"><code>Admin@123</code>（首次登录需按提示完成强制改密，演示环境可沿用）</td></tr>
+    <tr><td align="center">登录口令</td><td align="center"><code>Admin@123</code></td></tr>
     <tr><td align="center">更新策略</td><td align="center">每次代码推送自动部署（GitHub Actions → Vercel）</td></tr>
   </tbody>
 </table>
 
 > 演示环境运行于 Vercel Serverless：Web 蜜罐面、控制台与开放 API 全功能可用；SQLite 数据库不持久化（冷启动重置），端口服务蜜罐等长驻组件请自建节点部署。
+
+> 演示环境预置了一套虚构数据集（攻击流量、Agent、凭证、蜜饵等），保证每个页面都有内容可看；控制台顶栏会标注“演示数据”。数据由 `DEMO_DATA=1` 生成，只使用文档保留 IP 段与 `.demo.example` 域名，随 SQLite 文件在冷启动时重置。请勿将其视为真实采集数据。
 
 ## 一键部署
 

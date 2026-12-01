@@ -109,6 +109,7 @@
               </button>
               <span class="utility-path">{{ icon(name='home', class_name='ui-icon ui-icon-sm') }}<span>/admin{% if active_path and active_path != '/admin' %} · {{ active_path }}{% endif %}</span></span>
               <div class="utility-right">
+                {% if demo_mode %}<span class="chip" title="{{ _('当前为公开演示环境，页面中的攻击流量、凭证与 Agent 均为虚构数据') }}">{{ _('演示数据') }}</span>{% endif %}
                 {% if topbar_note %}<span class="chip">{{ topbar_note }}</span>{% endif %}
                 <form method="post" action="/admin/profile/language" class="lang-toggle-form">
                   <input type="hidden" name="lang" value="{{ 'en' if lang == 'zh' else 'zh' }}">

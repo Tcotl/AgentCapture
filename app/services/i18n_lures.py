@@ -24,6 +24,7 @@ EN = {
     "确认启用全部 7 个工件诱饵应用？工件会在访客运行时执行信标，仅限授权环境。": "Enable all seven artifact bait apps? Artifacts will beacon from visitor runtimes — authorized environments only.",
     "全部停用": "Disable all",
     "打开服务目录 ↗": "Open service directory ↗",
+    "无服务器演示环境未运行 Web 蜜罐平面：应用开关与归因数据可查看，入口地址不可访问。": "The web honeypot plane does not run in the serverless demo: switches and attribution data remain available, but the entry URLs are not reachable.",
     ".git 转储事件：": ".git dump events: ",
     "应用": "App",
     "技术": "Technique",

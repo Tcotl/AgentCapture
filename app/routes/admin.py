@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import mimetypes
+import os
 import posixpath
 import logging
 import re
@@ -728,8 +729,11 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
     )
     _ = gettext_for(lang)
     _CURRENT_LANG.set(lang)
+    from app.services.demo_data import demo_enabled
+
     full_context = {
         "request": request,
+        "demo_mode": demo_enabled(),
         "nav_groups": [
             {
                 "title": _(group["title"]),
@@ -10105,15 +10109,18 @@ async def api_admin_create_sensor(request: Request, db: Session = Depends(get_db
 @router.get("/admin/c2/agents", response_class=HTMLResponse)
 def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
+    plane = (request.query_params.get("plane") or "agent").strip().lower()
+    if plane not in ("agent", "host"):
+        plane = "agent"
     expire_stale_c2_tasks(db)
     refresh_c2_presence(db)
-    agents = [a for a in list_agents(db, limit=200) if _agent_plane(a) == "host"]
+    agents = [a for a in list_agents(db, limit=200) if _agent_plane(a) == plane]
     stats = agent_stats(db)
     return _render(
         request,
         "admin/c2_agents.html",
         {"agents": agents, "stats": stats, "user": user, "title": "对话式 C2 管理",
-         "plane": "host"},
+         "plane": plane},
     )
 
 
@@ -10165,7 +10172,10 @@ def admin_lure_apps(request: Request, db: Session = Depends(get_db)):  # noqa: B
     tp_row = _default_honeypot_row(db)
     web_port = tp_row.default_port if tp_row else 48777
     host = request.url.hostname or "127.0.0.1"
-    origin = f"{request.url.scheme}://{host}:{web_port}"
+    serverless = (
+        os.environ.get("VERCEL") == "1" or os.environ.get("SERVERLESS_MODE") == "1"
+    )
+    origin = "" if serverless else f"{request.url.scheme}://{host}:{web_port}"
     return _render(request, "admin/lure_apps.html", {
         "user": user,
         "title": "工件诱饵应用",
@@ -10174,6 +10184,7 @@ def admin_lure_apps(request: Request, db: Session = Depends(get_db)):  # noqa: B
         "hits": hits,
         "recent": recent,
         "origin": origin,
+        "web_plane_available": not serverless,
         "stats": {
             "enabled": len(enabled),
             "downloads": sum(downloads.values()),
@@ -10235,9 +10246,12 @@ def admin_sensors(request: Request, db: Session = Depends(get_db)):
     from sqlalchemy import func as _f
 
     from app.models.sensor import Sensor, SensorHit
+    from app.services.demo_data import demo_enabled, touch_demo_presence
     from app.services.timefmt import as_utc
 
     user = _require_user(request, db)
+    if demo_enabled():
+        touch_demo_presence(db)
     sensors = db.scalars(select(Sensor).order_by(Sensor.created_at.desc()).limit(100)).all()
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=5)
     rows = [

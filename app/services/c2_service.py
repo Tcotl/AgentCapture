@@ -536,7 +536,13 @@ def refresh_c2_presence(
 ) -> dict:
     """Three-state presence for C2 agents (active → stale → offline),
     advanced lazily on console reads — same contract as the managed stack."""
+    # Hosted demo: keep the marked demo agents (and sensors) looking live on
+    # an instance that has been warm for a while. No-op everywhere else.
+    from app.services.demo_data import demo_enabled, touch_demo_presence
     from app.services.timefmt import as_utc
+
+    if demo_enabled():
+        touch_demo_presence(db)
 
     now = datetime.now(timezone.utc)
     stale_cut = now - timedelta(seconds=stale_seconds)

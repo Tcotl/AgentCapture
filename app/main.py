@@ -272,6 +272,11 @@ def on_startup() -> None:
     init_db()
     with SessionLocal() as db:
         seed_defaults(db)
+        # Hosted demo (DEMO_DATA=1): install the fictional dataset once per
+        # version. Off for every normal deployment.
+        from app.services.demo_data import seed_demo_data
+
+        seed_demo_data(db)
     if serverless:
         import logging
 
