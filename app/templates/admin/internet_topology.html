@@ -347,21 +347,63 @@
     });
 
     // ── world objects ──────────────────────────────────────────────
-    var sysNodes = DATA.systems.map(function (sys, i) {
+    // Default layout: portals stack vertically in the centre, and each
+    // portal's agents sit on the side away from the other portal (top
+    // portal's agents above, bottom portal's agents below), so the capture
+    // edge is short and never crosses a card. Saved positions always win.
+    var sysOrder = DATA.systems.slice().sort(function (a, b) {
+      return (b.domain || '').localeCompare(a.domain || '');
+    });
+    var SYS_H = 82, SYS_GAP = 56;
+    var sysTotal = sysOrder.length * SYS_H + Math.max(0, sysOrder.length - 1) * SYS_GAP;
+    var sysBaseY = H / 2 - sysTotal / 2;
+    var sysBaseX = W / 2 - 122;
+    var sysNodes = sysOrder.map(function (sys, i) {
       var saved = DATA.layout[sys.id];
-      var col = Math.floor(i / Math.max(1, Math.ceil(DATA.systems.length / 2)));
-      var row = i % Math.max(1, Math.ceil(DATA.systems.length / 2));
       return {
         sys: sys,
-        x: saved ? saved[0] : 470 + col * 300,
-        y: saved ? saved[1] : 80 + row * 200,
+        x: saved ? saved[0] : sysBaseX,
+        y: saved ? saved[1] : sysBaseY + i * (SYS_H + SYS_GAP),
         w: 244, h: 82,
       };
     });
-    // online C2 / managed agent hosts (top row) and running honeypots (bottom row)
+    var sysById = {};
+    sysNodes.forEach(function (n) { sysById[String(n.sys.id)] = n; });
+    var agentGroups = {};
+    (DATA.agents || []).forEach(function (a) {
+      var key = a.system_id == null ? '__none__' : String(a.system_id);
+      (agentGroups[key] = agentGroups[key] || []).push(a);
+    });
+    // online C2 / managed agent hosts, grouped around their entry portal
     var agentNodes = (DATA.agents || []).map(function (a, i) {
       var saved = DATA.layout['agent:' + a.id];
-      return { a: a, x: saved ? saved[0] : 480 + i * 196, y: saved ? saved[1] : 12, w: 184, h: 58 };
+      if (saved && saved.length >= 2) {
+        return { a: a, x: saved[0], y: saved[1], w: 184, h: 58 };
+      }
+      var sys = a.system_id == null ? null : sysById[String(a.system_id)];
+      if (!sys) {
+        return { a: a, x: 480 + i * 196, y: 12, w: 184, h: 58 };
+      }
+      var group = agentGroups[String(a.system_id)] || [a];
+      var idx = Math.max(0, group.indexOf(a));
+      var count = Math.max(1, group.length);
+      var spacing = 196;
+      var sysCx = sys.x + sys.w / 2;
+      var x = sysCx - ((count - 1) * spacing) / 2 - 92 + idx * spacing;
+      x = Math.max(20, Math.min(W - 204, x));
+      var si = sysNodes.indexOf(sys);
+      var side = si <= 0 ? 'top' : (si >= sysNodes.length - 1 ? 'bottom' : 'middle');
+      var y;
+      if (side === 'top') {
+        y = sys.y - 58 - 22;
+      } else if (side === 'bottom') {
+        y = sys.y + sys.h + 22;
+      } else {
+        // middle portals: fan the agents to the right in a column
+        x = sys.x + sys.w + 34;
+        y = sys.y + 8 + idx * 64;
+      }
+      return { a: a, x: x, y: y, w: 184, h: 58 };
     });
     var hpNodes = (DATA.honeypots || []).map(function (h, i) {
       var saved = DATA.layout['hp:' + h.key];
