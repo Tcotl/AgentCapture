@@ -74,12 +74,14 @@ class ShellSession:
         source_ip: str,
         username: str = "root",
         hostname: str | None = None,
+        service: str = "ssh",
     ) -> None:
         settings = get_settings()
         self.hostname = hostname or settings.ssh_hostname
         self.username = username
         self.home = "/root" if username == "root" else f"/home/{username}"
         self.session_id = session_id
+        self.service = service
         self.ctx = build_context(session_id, source_ip, username)
         self.ctx.hostname = self.hostname
         self.fs: FsNode = build_default_fs(self.ctx)
@@ -126,6 +128,12 @@ class ShellSession:
         line = line.strip()
         if not line:
             return ""
+        try:
+            from app.services.lateral import scan_command
+
+            scan_command(self.session_id, self.ctx.source_ip, self.service, line)
+        except Exception:  # noqa: BLE001, S110 — detection must never break the shell
+            pass
         self.history.append(line[:MAX_HISTORY_CHARS])
         if len(self.history) > MAX_HISTORY:
             self.history.pop(0)

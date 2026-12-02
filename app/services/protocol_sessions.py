@@ -64,6 +64,12 @@ def open_protocol_session(*, service: str, source_ip: str, port: int,
         db.add(row)
         db.commit()
         db.refresh(row)
+        try:
+            from app.services.lateral import check_multi_service
+
+            check_multi_service(source_ip, row.session_id, service)
+        except Exception:  # noqa: BLE001, S110 — correlation must not block a new session
+            pass
         return row.id
 
 

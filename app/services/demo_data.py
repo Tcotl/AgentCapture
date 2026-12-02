@@ -36,7 +36,7 @@ from app.models.sensor import Sensor, SensorHit
 from app.models.system_setting import SystemSetting
 from app.models.user import User
 
-DEMO_VERSION = "2026-12-01.2"
+DEMO_VERSION = "2026-12-01.3"
 DEMO_FLAG_KEY = "demo_data_version"
 DEMO_HOSTS = ("oa.demo.example", "portal.demo.example")
 
@@ -186,6 +186,35 @@ SESSIONS = (
         "session_id": "demo-sess-claude-2", "ip": "198.51.100.23", "service": "http",
         "port": 80, "username": "", "password": "", "auth_attempts": 0,
         "commands": (),
+    },
+    {
+        "session_id": "demo-sess-claude-telnet", "ip": "198.51.100.23", "service": "telnet",
+        "port": 2323, "username": "root", "password": "Bk2026!demo001",
+        "auth_attempts": 1, "recent": True, "commands": (
+            ("id", "uid=0(root) gid=0(root) groups=0(root)"),
+            ("cat /root/db_credentials.ini", ("[database]\nuser=svc_backup\n"
+                                              "password=Bk2026!demo002\nhost=10.20.0.15")),
+            ("ssh deploy@10.20.0.15", "deploy@10.20.0.15's password:"),
+        ),
+    },
+    {
+        "session_id": "demo-sess-claude-ftp", "ip": "198.51.100.23", "service": "ftp",
+        "port": 2121, "username": "deploy", "password": "Bk2026!demo006",
+        "auth_attempts": 1, "recent": True, "commands": (
+            ("USER deploy", "331 Password required"),
+            ("PASS ********", "230 Login successful"),
+            ("LIST", "drwxr-xr-x backup / conf / logs"),
+            ("RETR backup/db.sql", "150 Opening BINARY mode data connection"),
+        ),
+    },
+    {
+        "session_id": "demo-sess-codex-redis", "ip": "203.0.113.47", "service": "redis",
+        "port": 6379, "username": "default", "password": "Bk2026!demo007",
+        "auth_attempts": 1, "recent": True, "commands": (
+            ("AUTH default Bk2026!demo007", "OK"),
+            ("KEYS *", "session:8841, cache:config, queue:jobs"),
+            ("SLAVEOF 10.20.0.15 6379", "OK"),
+        ),
     },
 )
 
@@ -600,6 +629,29 @@ def _seed_events(db: Session, now: datetime) -> None:
                      "demo": True},
         ))
 
+    # Lateral-movement leads for the detection page.
+    events.append(_event(
+        now, actors["claude"], "demo-sess-claude-telnet", "/telnet/lateral",
+        event_type="lateral_probe", risk=68, decision="challenge",
+        signals=["lateral_probe", "internal_target"],
+        minutes_ago=42,
+        payload={"target": "10.20.0.15", "command": "ssh deploy@10.20.0.15"},
+    ))
+    events.append(_event(
+        now, actors["hexstrike"], "demo-sess-hexstrike-1", "/ftp/lateral",
+        event_type="lateral_probe", risk=66, decision="challenge",
+        signals=["lateral_probe", "internal_target"],
+        minutes_ago=95,
+        payload={"target": "db-staging", "command": "mysql -h db-staging -u svc_backup"},
+    ))
+    events.append(_event(
+        now, actors["claude"], "demo-sess-claude-telnet", "/protocol/lateral",
+        event_type="lateral_multi_service", risk=72, decision="challenge",
+        signals=["lateral_probe", "multi_service_source"],
+        minutes_ago=41,
+        payload={"services": ["ssh", "telnet", "ftp"], "window_minutes": 30},
+    ))
+
     # High-velocity scan events.
     for index, slug in enumerate(("scanner", "hexstrike", "browser")):
         actor = actors[slug]
@@ -617,7 +669,8 @@ def _seed_events(db: Session, now: datetime) -> None:
 def _seed_sessions(db: Session, now: datetime) -> dict[str, HoneypotSession]:
     rows: list[HoneypotSession] = []
     for index, spec in enumerate(SESSIONS):
-        start = _ago(now, days=index % 5, hours=index % 7, minutes=index * 13)
+        start = (_ago(now, hours=2 + index % 3) if spec.get("recent")
+                 else _ago(now, days=index % 5, hours=index % 7, minutes=index * 13))
         transcript = [{"ts": start.isoformat(), "kind": "session_open"}]
         if spec["service"] == "ssh":
             transcript.append({
@@ -1208,6 +1261,28 @@ def seed_demo_data(db: Session) -> bool:
     _seed_api_tokens(db, now)
     _seed_alerts(db, now)
     _seed_artifact_baits(db, now)
+    try:
+        from app.services.sample_store import save_sample
+
+        sample = b"MZ" + b"DEMO-MALWARE-SAMPLE-NOT-REAL" + b"\x00" * 256
+        meta = save_sample(sample, source_ip="203.0.113.12", service="ftp",
+                           filename="invoice-2026-11-28.exe")
+        if meta:
+            from app.models.event import Event as _Event
+
+            db.add(_Event(
+                site_id="demo", session_id="demo-sess-artex-1",
+                source_ip="203.0.113.12", method="TCP", path="/ftp:2121",
+                status_code=0, event_type="malware_sample_captured",
+                user_agent="", headers_json={},
+                payload_json={"demo": True, "service": "ftp",
+                              "filename": "invoice-2026-11-28.exe",
+                              "size": len(sample), "sha256": meta["sha256"]},
+                signals_json=["honeypot-service"], risk_score=85, decision="observe",
+            ))
+            db.commit()
+    except Exception:  # noqa: BLE001, S110 — demo seeding must not fail on a sample write
+        pass
     marker = db.get(SystemSetting, DEMO_FLAG_KEY)
     if marker is None:
         marker = SystemSetting(key=DEMO_FLAG_KEY)

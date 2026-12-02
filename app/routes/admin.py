@@ -405,6 +405,8 @@ NAV_GROUPS = [
             ("凭证蜜饵登录记录", "/admin/credentials"),
             ("提示词注入触发记录", "/admin/agent-interactions"),
             ("JSONP 反制成功记录", "/admin/recon-data"),
+            ("横向移动检测", "/admin/lateral"),
+            ("恶意样本", "/admin/samples"),
         ],
     },
     {
@@ -605,9 +607,10 @@ NAV_ICONS = {
     "/admin/credentials": "key",
     "/admin/agent-interactions": "message",
     "/admin/recon-data": "link",
+    "/admin/lateral": "network",
+    "/admin/samples": "clipboard",
     "/admin/honeypots": "radar",
     "/admin/templates": "template",
-    "/admin/lure-apps": "package",
     "/admin/counter-offense/mcp": "terminal",
     "/admin/internet-systems": "globe",
     "/admin/services": "wrench",
@@ -635,6 +638,8 @@ NAV_DESCRIPTIONS = {
     "/admin/attack-sources": "来源 IP 画像与行为聚类",
     "/admin/credentials": "凭证蜜饵登录记录",
     "/admin/recon-data": "JSONP 反制成功记录",
+    "/admin/lateral": "横向移动检测：内部目标探针、多服务来源与凭证复用",
+    "/admin/samples": "协议蜜罐捕获的恶意样本（隔离存储，仅供下载分析）",
     "/admin/payload-tracking": "文件蜜饵下载与回调记录",
     "/admin/agent-interactions": "提示词注入触发记录",
     "/admin/nodes": "探针节点与运行状态",
@@ -646,7 +651,6 @@ NAV_DESCRIPTIONS = {
     "/admin/jsonp-templates": "JSONP 请求方法与回调模板",
     "/admin/counter-offense": "六个反制诱饵面总览与横向移动告警",
     "/admin/honeypots": "三类蜜罐部署总览：Web 应用（默认启用）/ 嵌入式 / 端口服务",
-    "/admin/lure-apps": "七个独立假应用：备份、表单、源码包、公告、运维仓库、SDK、暴露仓库",
     "/admin/counter-offense/mcp": "MCP 工具服务蜜罐配置",
     "/admin/counter-offense/behavior": "会话行为自动化特征分析参数",
     "/admin/internet-topology": "互联网资产接入拓扑：按系统管理蜜饵与 API 配置",
@@ -10257,6 +10261,93 @@ def admin_lure_apps_toggle(slug: str, request: Request, db: Session = Depends(ge
         detail_json={"enabled": new_state},
     )
     return RedirectResponse("/admin/lure-apps", status_code=303)
+
+
+@router.get("/admin/lateral", response_class=HTMLResponse)
+def admin_lateral(request: Request, db: Session = Depends(get_db)):  # noqa: B008
+    """Lateral-movement leads from the protocol honeypots."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.event import Event
+    from app.models.honeypot_session import HoneypotSession
+
+    user = _require_user(request, db)
+    types = ("lateral_probe", "lateral_multi_service", "lateral_credential_reuse")
+    events = db.scalars(
+        select(Event).where(Event.event_type.in_(types))
+        .order_by(Event.created_at.desc()).limit(200)
+    ).all()
+    cutoff = datetime.now(UTC) - timedelta(hours=24)
+    sessions = db.scalars(
+        select(HoneypotSession).where(HoneypotSession.started_at >= cutoff)
+        .order_by(HoneypotSession.started_at.desc()).limit(500)
+    ).all()
+    by_source: dict[str, dict] = {}
+    for row in sessions:
+        key = row.source_ip or "unknown"
+        group = by_source.setdefault(key, {"source_ip": key, "services": set(), "sessions": 0, "last": None})
+        group["services"].add(row.service or "unknown")
+        group["sessions"] += 1
+        if group["last"] is None or row.started_at > group["last"]:
+            group["last"] = row.started_at
+    multi = [
+        {"source_ip": key, "services": sorted(value["services"]),
+         "sessions": value["sessions"], "last": value["last"]}
+        for key, value in by_source.items() if len(value["services"]) >= 2
+    ]
+    multi.sort(key=lambda item: item["sessions"], reverse=True)
+    targets = sorted({
+        str((event.payload_json or {}).get("target", ""))
+        for event in events
+        if (event.payload_json or {}).get("target")
+    })
+    reused = [event for event in events if event.event_type == "lateral_credential_reuse"][:50]
+    return _render(request, "admin/lateral.html", {
+        "user": user,
+        "title": "横向移动检测",
+        "events": events,
+        "multi": multi[:50],
+        "reused": reused,
+        "targets": targets[:50],
+        "stats": {
+            "events": len(events),
+            "sources": len(by_source),
+            "multi": len(multi),
+            "targets": len(targets),
+            "reused": len(reused),
+        },
+    })
+
+
+@router.get("/admin/samples", response_class=HTMLResponse)
+def admin_samples(request: Request, db: Session = Depends(get_db)):  # noqa: B008
+    """Malware samples captured by the protocol honeypots (quarantined)."""
+    user = _require_user(request, db)
+    from app.services.sample_store import list_samples, sample_stats
+
+    return _render(request, "admin/samples.html", {
+        "user": user,
+        "title": "恶意样本",
+        "samples": list_samples(limit=200),
+        "stats": sample_stats(),
+    })
+
+
+@router.get("/admin/samples/{sha256}")
+def admin_sample_download(sha256: str, request: Request, db: Session = Depends(get_db)):  # noqa: B008
+    from fastapi.responses import FileResponse
+
+    from app.services.sample_store import get_sample
+
+    _require_user(request, db)
+    item = get_sample(sha256)
+    if not item:
+        raise HTTPException(status_code=404)
+    path, meta = item
+    return FileResponse(
+        path, media_type="application/octet-stream",
+        filename=f"{meta.get('sha256', sha256)[:16]}.bin",
+    )
 
 
 @router.get("/admin/sensors", response_class=HTMLResponse)

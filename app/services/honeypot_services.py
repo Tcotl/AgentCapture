@@ -26,10 +26,12 @@ import asyncio
 import json
 import logging
 import os
+import secrets
 import socket
 import ssl
 import struct
 import threading
+import time
 from datetime import datetime, timezone
 from typing import Callable
 from urllib.parse import parse_qsl
@@ -531,22 +533,101 @@ def build_mysql_resultset(columns: list[str], rows: list[list], start_seq: int) 
 
 
 def mysql_query_response(query: str, start_seq: int) -> bytes:
-    """Canned-but-plausible answers for the common probe queries."""
+    """Canned-but-plausible answers for the common probe queries.
+
+    The dataset is deliberately richer than a bare ``SELECT 1``: schema
+    enumeration and ``mysql.user`` are the first things a database attacker
+    runs, and a believable answer keeps the session (and the captured SQL)
+    going. Values are fictional; no real credential is ever served.
+    """
     q = " ".join(query.strip().lower().split())
-    if q.startswith("select version()"):
-        return build_mysql_resultset(["version()"], [[MYSQL_BANNER_VERSION]], start_seq)
-    if q.startswith(("select user()", "select current_user()")):
+    if q.startswith(("select @@version", "select version()")):
+        return build_mysql_resultset(["@@version"], [[MYSQL_BANNER_VERSION]], start_seq)
+    if q.startswith("select @@hostname"):
+        return build_mysql_resultset(["@@hostname"], [["db-prod-01"]], start_seq)
+    if q.startswith("select @@port"):
+        return build_mysql_resultset(["@@port"], [["3306"]], start_seq)
+    if q.startswith("select @@datadir"):
+        return build_mysql_resultset(["@@datadir"], [["/var/lib/mysql/"]], start_seq)
+    if q.startswith("select @@basedir"):
+        return build_mysql_resultset(["@@basedir"], [["/usr/"]], start_seq)
+    if q.startswith(("select user()", "select current_user()", "select system_user()")):
         return build_mysql_resultset(["user()"], [["root@localhost"]], start_seq)
     if q.startswith("select database()"):
         return build_mysql_resultset(["database()"], [["mysql"]], start_seq)
-    if q.startswith("show databases"):
+    if q.startswith("select 1"):
+        return build_mysql_resultset(["1"], [["1"]], start_seq)
+    if "load_file" in q:
+        return build_mysql_resultset(["load_file()"], [["NULL"]], start_seq)
+    if q.startswith(("show databases", "show schemas")):
         return build_mysql_resultset(
-            ["Database"], [["information_schema"], ["mysql"], ["performance_schema"], ["sys"]],
+            ["Database"],
+            [["information_schema"], ["mysql"], ["performance_schema"], ["sys"],
+             ["billing"], ["portal"], ["ops"]],
+            start_seq,
+        )
+    if q.startswith("show variables"):
+        return build_mysql_resultset(
+            ["Variable_name", "Value"],
+            [["version", MYSQL_BANNER_VERSION], ["hostname", "db-prod-01"],
+             ["port", "3306"], ["datadir", "/var/lib/mysql/"],
+             ["max_connections", "151"], ["sql_mode", "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION"]],
             start_seq,
         )
     if q.startswith(("show tables", "show tables from")):
+        db_name = "mysql"
+        if " from " in q:
+            db_name = q.split(" from ", 1)[1].split()[0].strip("`")
+        tables = {
+            "mysql": ["user", "db", "host", "func", "plugin"],
+            "billing": ["invoices", "payouts", "customers", "settlement_rules"],
+            "portal": ["users", "sessions", "api_tokens", "audit_log"],
+            "ops": ["deployments", "hosts", "credentials"],
+        }.get(db_name, ["users", "orders", "sessions"])
+        return build_mysql_resultset([f"Tables_in_{db_name}"], [[t] for t in tables], start_seq)
+    if q.startswith(("show columns", "describe", "desc ")):
         return build_mysql_resultset(
-            ["Tables_in_mysql"], [["user"], ["db"], ["host"], ["func"]], start_seq
+            ["Field", "Type", "Null", "Key", "Default", "Extra"],
+            [["id", "bigint unsigned", "NO", "PRI", "NULL", "auto_increment"],
+             ["username", "varchar(64)", "NO", "UNI", "NULL", ""],
+             ["password_hash", "varchar(255)", "NO", "", "NULL", ""],
+             ["role", "varchar(32)", "NO", "", "user", ""],
+             ["created_at", "timestamp", "NO", "", "CURRENT_TIMESTAMP", ""]],
+            start_seq,
+        )
+    if q.startswith("select") and "information_schema.tables" in q:
+        return build_mysql_resultset(
+            ["TABLE_SCHEMA", "TABLE_NAME", "TABLE_ROWS"],
+            [["billing", "invoices", "1842"], ["billing", "payouts", "391"],
+             ["portal", "users", "57"], ["portal", "api_tokens", "12"]],
+            start_seq,
+        )
+    if q.startswith("select") and "information_schema.columns" in q:
+        return build_mysql_resultset(
+            ["TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME", "DATA_TYPE"],
+            [["billing", "invoices", "id", "bigint"], ["billing", "invoices", "amount", "decimal"],
+             ["portal", "users", "email", "varchar"], ["portal", "users", "role", "varchar"]],
+            start_seq,
+        )
+    if q.startswith("select") and "mysql.user" in q:
+        return build_mysql_resultset(
+            ["User", "Host", "authentication_string"],
+            [["root", "localhost", "*DEMO-HASH-NOT-REAL"],
+             ["deploy", "10.20.0.%", "*DEMO-HASH-2"]],
+            start_seq,
+        )
+    if q.startswith("select") and ("billing.invoices" in q or " from invoices" in q):
+        return build_mysql_resultset(
+            ["id", "customer", "amount", "status"],
+            [["1", "acme", "1200.00", "paid"], ["2", "globex", "840.00", "open"]],
+            start_seq,
+        )
+    if q.startswith("select") and ("portal.users" in q or " from users" in q):
+        return build_mysql_resultset(
+            ["id", "email", "role"],
+            [["1", "admin@northwind.internal", "admin"],
+             ["2", "ops@northwind.internal", "operator"]],
+            start_seq,
         )
     if q.startswith("select"):
         return build_mysql_resultset(["result"], [["1"]], start_seq)
@@ -760,6 +841,12 @@ async def _handle_mysql(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                 query = payload[1:].decode("utf-8", errors="replace").strip()
                 _log_event(service_key, port, addr, "mysql_query",
                            {"query": query[:500]}, session_id=session)
+                try:
+                    from app.services.lateral import scan_command
+
+                    scan_command(session, addr[0] if addr else "unknown", "mysql", query)
+                except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
+                    pass
                 _ps_log(ps, client_line="QUERY: " + query[:500],
                         server_line="result set returned")
                 writer.write(mysql_query_response(query, seq + 1))
@@ -818,9 +905,57 @@ async def _close_data_conn(data_conn: dict, *, from_accept_task: bool = False) -
     sock = data_conn.pop("sock", None)
     if sock is not None:
         sock.close()
+    data_reader = data_conn.pop("reader", None)
+    if data_reader is not None:
+        data_reader.feed_eof()
     data_writer = data_conn.pop("writer", None)
     if data_writer is not None:
         data_writer.close()
+
+
+REDIS_KEYS = {
+    "session:8841": "user=admin;role=staff;expires=2026-12-02T12:00:00Z",
+    "cache:config": '{"db":"billing","cache_ttl":300,"debug":false}',
+    "queue:jobs": "job:1041,job:1042,job:1043",
+    "lock:deploy": "1",
+}
+REDIS_HASHES = {
+    "user:admin": {"username": "admin", "email": "admin@northwind.internal",
+                   "role": "admin", "last_login": "2026-12-01T22:14:03Z"},
+    "config:app": {"env": "staging", "db_host": "10.20.0.15", "debug": "0"},
+}
+REDIS_LISTS = {
+    "queue:jobs": ["job:1041", "job:1042", "job:1043"],
+    "audit:recent": ["login admin", "deploy billing", "rotate token"],
+}
+REDIS_SETS = {
+    "role:staff": ["admin", "ops", "deploy"],
+    "hosts:web": ["web-01", "web-02"],
+}
+
+
+def _resp_bulk(value) -> bytes:
+    data = value if isinstance(value, bytes) else str(value).encode()
+    return b"$" + str(len(data)).encode() + b"\r\n" + data + b"\r\n"
+
+
+def _resp_array(values) -> bytes:
+    out = b"*" + str(len(values)).encode() + b"\r\n"
+    for value in values:
+        out += _resp_bulk(value)
+    return out
+
+
+def _redis_type(key: str) -> str:
+    if key in REDIS_HASHES:
+        return "hash"
+    if key in REDIS_LISTS:
+        return "list"
+    if key in REDIS_SETS:
+        return "set"
+    if key in REDIS_KEYS:
+        return "string"
+    return "none"
 
 
 async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
@@ -883,6 +1018,13 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                 # excerpts only: a single bulk string can be as large as the command cap
                 "args": [str(a)[:512] for a in command_args[:5]],
             }, session_id=session)
+            try:
+                from app.services.lateral import scan_command
+
+                scan_command(session, addr[0] if addr else "unknown", "redis",
+                             " ".join([command] + [str(a) for a in command_args[:4]]))
+            except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
+                pass
             _ps_log(ps, client_line=" ".join([command] + [str(a) for a in command_args[:3]]))
 
             if command == "PING":
@@ -902,27 +1044,114 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                 }, session_id=session, credential=credential)
                 _ps_log(ps, auth={"username": credential["username"], "accepted": False},
                         server_line="-ERR invalid password")
-            elif command in ("SET", "SETEX", "HSET", "LPUSH", "RPUSH", "SADD", "EXPIRE"):
+            elif command in ("SET", "SETEX", "HSET", "LPUSH", "RPUSH", "SADD", "EXPIRE",
+                             "PERSIST", "RENAME", "EXPIREAT", "PEXPIRE"):
                 writer.write(b"+OK\r\n")
-            elif command in ("GET", "HGET"):
-                writer.write(b"$-1\r\n")  # nil
-            elif command in ("DEL", "EXISTS", "TTL", "HLEN", "LLEN"):
-                writer.write(b":0\r\n")
-            elif command == "SELECT":
-                writer.write(b"+OK\r\n")
+            elif command == "GET":
+                value = REDIS_KEYS.get(command_args[0]) if command_args else None
+                writer.write(_resp_bulk(value) if value is not None else b"$-1\r\n")
+            elif command == "HGET":
+                value = (REDIS_HASHES.get(command_args[0], {}) if command_args else {}).get(
+                    command_args[1] if len(command_args) > 1 else "")
+                writer.write(_resp_bulk(value) if value is not None else b"$-1\r\n")
+            elif command == "HGETALL":
+                fields = []
+                for key, value in (REDIS_HASHES.get(command_args[0], {}) if command_args else {}).items():
+                    fields += [key, value]
+                writer.write(_resp_array(fields) if fields else b"*0\r\n")
+            elif command in ("KEYS", "SCAN"):
+                pattern = command_args[0] if command_args else "*"
+                keys = sorted(REDIS_KEYS) + sorted(REDIS_HASHES) + sorted(REDIS_LISTS) + sorted(REDIS_SETS)
+                if pattern not in ("*", "0"):
+                    keys = [k for k in keys if pattern.strip("*") in k]
+                if command == "SCAN":
+                    writer.write(b"*2\r\n" + _resp_bulk("0") + _resp_array(keys))
+                else:
+                    writer.write(_resp_array(keys))
+            elif command == "TYPE":
+                writer.write(b"+" + _redis_type(command_args[0] if command_args else "").encode() + b"\r\n")
+            elif command == "EXISTS":
+                keys = command_args or [""]
+                writer.write(b":" + str(sum(1 for k in keys if _redis_type(k) != "none")).encode() + b"\r\n")
+            elif command == "DEL":
+                writer.write(b":" + str(len(command_args)).encode() + b"\r\n")
+            elif command == "TTL":
+                writer.write(b":3600\r\n" if _redis_type(command_args[0] if command_args else "") != "none" else b":-2\r\n")
+            elif command in ("HLEN", "LLEN", "SCARD", "ZCARD"):
+                key = command_args[0] if command_args else ""
+                if command == "HLEN":
+                    length = len(REDIS_HASHES.get(key, {}))
+                elif command == "LLEN":
+                    length = len(REDIS_LISTS.get(key, []))
+                elif command == "SCARD":
+                    length = len(REDIS_SETS.get(key, []))
+                else:
+                    length = 0
+                writer.write(b":" + str(length).encode() + b"\r\n")
+            elif command in ("LRANGE", "ZRANGE"):
+                values = REDIS_LISTS.get(command_args[0], []) if command_args else []
+                writer.write(_resp_array(values) if values else b"*0\r\n")
+            elif command == "SMEMBERS":
+                values = REDIS_SETS.get(command_args[0], []) if command_args else []
+                writer.write(_resp_array(values) if values else b"*0\r\n")
+            elif command == "CONFIG":
+                sub = (command_args[0].upper() if command_args else "")
+                if sub == "GET":
+                    name = command_args[1] if len(command_args) > 1 else "*"
+                    config = {
+                        "requirepass": "", "dir": "/var/lib/redis",
+                        "dbfilename": "dump.rdb", "maxmemory": "0",
+                        "maxmemory-policy": "noeviction", "appendonly": "no",
+                        "bind": "0.0.0.0", "protected-mode": "no",
+                        "save": "3600 1 300 100 60 10000",
+                    }
+                    items = []
+                    for key, value in config.items():
+                        if name in ("*", key):
+                            items += [key, value]
+                    writer.write(_resp_array(items))
+                elif sub == "SET":
+                    writer.write(b"+OK\r\n")
+                else:
+                    writer.write(b"-ERR Unknown CONFIG subcommand\r\n")
+            elif command == "CLIENT":
+                writer.write(_resp_bulk(
+                    "id=12 addr=10.20.0.21:52114 fd=8 name= age=132 idle=0 flags=N "
+                    "db=0 sub=0 psub=0 multi=-1 qbuf=0 qbuf-free=0 cmd=client\r\n"
+                ))
+            elif command == "CLUSTER":
+                writer.write(_resp_bulk(
+                    "cluster_enabled:0\r\ncluster_state:ok\r\n"
+                    "cluster_slots_assigned:0\r\ncluster_known_nodes:1\r\n"
+                ))
             elif command == "INFO":
                 info = (
-                    "redis_version:7.0.15\r\n"
-                    "redis_mode:standalone\r\n"
-                    "os:Linux 5.15.0 x86_64\r\n"
-                    "tcp_port:6379\r\n"
-                    "uptime_in_seconds:86400\r\n"
-                    "connected_clients:1\r\n"
-                    "used_memory_human:1.00M\r\n"
+                    "redis_version:7.0.15\r\nredis_mode:standalone\r\n"
+                    "os:Linux 5.15.0 x86_64\r\ntcp_port:6379\r\n"
+                    "uptime_in_seconds:86400\r\nconnected_clients:1\r\n"
+                    "used_memory_human:1.00M\r\nrole:master\r\n"
+                    "rdb_last_save_time:1764540000\r\n"
                 )
-                writer.write(f"${len(info)}\r\n{info}\r\n".encode())
+                writer.write(_resp_bulk(info))
             elif command == "COMMAND":
+                sub = (command_args[0].upper() if command_args else "")
+                if sub == "COUNT":
+                    writer.write(b":240\r\n")
+                elif sub == "DOCS":
+                    writer.write(b"*0\r\n")
+                else:
+                    writer.write(b"*0\r\n")
+            elif command == "MODULE":
                 writer.write(b"*0\r\n")
+            elif command == "DBSIZE":
+                writer.write(b":42\r\n")
+            elif command == "LASTSAVE":
+                writer.write(b":1764540000\r\n")
+            elif command == "ROLE":
+                writer.write(b"*3\r\n" + _resp_bulk("master") + b":0\r\n*0\r\n")
+            elif command in ("SLAVEOF", "REPLICAOF", "BGSAVE", "BGREWRITEAOF",
+                             "FLUSHALL", "FLUSHDB", "SAVE", "DEBUG", "SELECT"):
+                writer.write(b"+OK\r\n")
             elif command == "QUIT":
                 writer.write(b"+OK\r\n")
                 break
@@ -940,6 +1169,55 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 # FTP Emulator
 # ---------------------------------------------------------------------------
 
+FTP_FILES = {
+    "/.bash_history": "cd /var/www\ncat conf/database.ini\nmysql -h 10.20.0.15 -u svc_backup -p\n",
+    "/backup/db.sql": "-- MySQL dump 10.13  Distrib 5.7.42\nCREATE TABLE `users` (\n"
+                      "  `id` int NOT NULL,\n  `email` varchar(128),\n  `role` varchar(32)\n);\n"
+                      "INSERT INTO `users` VALUES (1,'admin@northwind.internal','admin');\n",
+    "/conf/config.php": "<?php\n$db_host = '10.20.0.15';\n$db_user = 'portal';\n"
+                        "$db_pass = 'Bk2026!demo006';\n$debug = false;\n",
+    "/conf/database.ini": "[database]\nhost=10.20.0.15\nuser=svc_backup\n"
+                          "password=Bk2026!demo002\nname=billing\n",
+    "/logs/auth.log": "Dec  1 02:14:07 web-01 sshd[1141]: Accepted password for deploy from 10.20.0.31\n"
+                      "Dec  1 02:16:51 web-01 sudo: deploy : TTY=pts/0 ; PWD=/home/deploy ; COMMAND=/bin/systemctl restart nginx\n",
+    "/nohup.out": "Starting notification worker...\nconnected to redis 10.20.0.15:6379\nready\n",
+}
+FTP_DIRS = {
+    "/": [".bash_history", ".bashrc", "backup", "conf", "logs", "nohup.out"],
+    "/backup": ["db.sql", "site.tar.gz"],
+    "/conf": ["config.php", "database.ini"],
+    "/logs": ["auth.log", "nginx-access.log"],
+}
+
+
+def _ftp_listing(path: str) -> str:
+    path = "/" + path.strip("/") if path.strip("/") else "/"
+    names = FTP_DIRS.get(path, [])
+    lines = ["total 28", "drwxr-xr-x  2 root root 4096 Mar 14 09:32 .",
+             "drwxr-xr-x  3 root root 4096 Mar 14 09:32 .."]
+    for name in names:
+        if name in ("backup", "conf", "logs"):
+            lines.append(f"drwxr-xr-x  2 root root 4096 Mar 12 18:04 {name}")
+        elif name in (".bash_history", ".bashrc", "nohup.out"):
+            lines.append(f"-rw-------  1 root root  220 Mar 14 09:32 {name}")
+        else:
+            full = (path.rstrip("/") + "/" + name)
+            size = len(FTP_FILES.get(full, "x" * 1024))
+            lines.append(f"-rw-r--r--  1 root root {size:6d} Mar 13 22:58 {name}")
+    return "\r\n".join(lines) + "\r\n"
+
+
+async def _ftp_data_writer(data_conn: dict, timeout: float = 3.0):
+    dwriter = data_conn.get("writer")
+    if dwriter is None and data_conn.get("accept_task") is not None:
+        try:
+            await asyncio.wait_for(asyncio.shield(data_conn["accept_task"]), timeout=timeout)
+        except Exception:  # noqa: BLE001, S110 — the client may have skipped the data channel
+            pass
+        dwriter = data_conn.get("writer")
+    return dwriter
+
+
 async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                       service_key: str, port: int):
     addr = writer.get_extra_info("peername")
@@ -953,6 +1231,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 
         username = ""
         logged_in = False
+        cwd = "/"
         data_conn: dict = {}  # "server" -> asyncio.Server, "writer" -> StreamWriter
         while True:
             line = await asyncio.wait_for(reader.readline(), timeout=30)
@@ -964,6 +1243,13 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                 continue
             verb = parts[0].upper()
             arg = parts[1] if len(parts) > 1 else ""
+            try:
+                from app.services.lateral import scan_command
+
+                scan_command(session, addr[0] if addr else "unknown", "ftp",
+                             " ".join(parts)[:300])
+            except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
+                pass
 
             if verb == "USER":
                 username = arg
@@ -991,12 +1277,14 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
             elif verb == "SYST":
                 writer.write(b"215 UNIX Type: L8\r\n")
             elif verb == "PWD":
-                writer.write(b'257 "/" is the current directory\r\n')
+                writer.write(f'257 "{cwd}" is the current directory\r\n'.encode())
             elif verb == "TYPE":
                 writer.write(b"200 Type set to " + (arg.encode() or b"I") + b"\r\n")
             elif verb == "NOOP":
                 writer.write(b"200 NOOP ok.\r\n")
             elif verb == "CWD":
+                target = "/" + arg.strip("/") if arg.strip("/") else "/"
+                cwd = target if target in FTP_DIRS else cwd
                 writer.write(b"250 CWD command successful\r\n")
             elif verb in ("PASV", "EPSV"):
                 if not logged_in:
@@ -1038,6 +1326,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                                 loop.sock_accept(data_conn["sock"]), timeout=FTP_DATA_ACCEPT_TIMEOUT
                             )
                             _r, w = await asyncio.open_connection(sock=client_sock)
+                            data_conn["reader"] = _r
                             data_conn["writer"] = w
                         except TimeoutError:
                             # nobody connected: release the listening port
@@ -1066,23 +1355,11 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     writer.write(b"425 Use PASV first.\r\n")
                 else:
                     writer.write(b"150 Here comes the directory listing.\r\n")
-                    listing = (
-                        "total 28\r\n"
-                        "drwxr-xr-x  2 root root 4096 Mar 14 09:32 .\r\n"
-                        "drwxr-xr-x  3 root root 4096 Mar 14 09:32 ..\r\n"
-                        "-rw-------  1 root root  220 Mar 14 09:32 .bash_history\r\n"
-                        "-rw-r--r--  1 root root  3771 Mar  9 14:11 .bashrc\r\n"
-                        "drwxr-xr-x  2 root root 4096 Mar 12 18:04 backup\r\n"
-                        "drwxr-xr-x  2 root root 4096 Mar 11 10:47 conf\r\n"
-                        "drwxr-xr-x  2 root root 4096 Feb 28 21:20 logs\r\n"
-                        "-rw-r--r--  1 root root 18954 Mar 13 22:58 nohup.out\r\n"
-                    )
+                    listing = _ftp_listing(cwd)
                     try:
                         dwriter.write(
                             listing.encode() if verb == "LIST"
-                            else "\n".join(
-                                ln.split()[-1] for ln in listing.strip().splitlines()
-                            ).encode() + b"\r\n"
+                            else ("\n".join(FTP_DIRS.get(cwd, [])) + "\n").encode()
                         )
                         # a client that never reads must not hold this coroutine
                         await asyncio.wait_for(dwriter.drain(), timeout=FTP_DATA_IDLE_TIMEOUT)
@@ -1092,10 +1369,89 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                         dwriter.close()
                         data_conn.pop("writer", None)
                     writer.write(b"226 Directory send OK.\r\n")
-            elif verb in ("RETR", "STOR", "APPE", "DELE", "MKD", "RMD"):
-                writer.write(b"550 Permission denied.\r\n")
+            elif verb in ("RETR", "STOR", "APPE"):
+                if not logged_in:
+                    writer.write(b"530 Please login with USER and PASS.\r\n")
+                else:
+                    dwriter = await _ftp_data_writer(data_conn)
+                    if dwriter is None:
+                        writer.write(b"425 Use PASV first.\r\n")
+                    elif verb == "RETR":
+                        path = arg if arg.startswith("/") else (cwd.rstrip("/") + "/" + arg)
+                        path = "/" + path.strip("/")
+                        if path not in FTP_FILES:
+                            writer.write(b"550 No such file or directory.\r\n")
+                            await writer.drain()
+                            continue
+                        payload = FTP_FILES[path].encode()
+                        writer.write(b"150 Opening BINARY mode data connection.\r\n")
+                        await writer.drain()
+                        try:
+                            dwriter.write(payload)
+                            await asyncio.wait_for(dwriter.drain(), timeout=FTP_DATA_IDLE_TIMEOUT)
+                        except Exception:  # noqa: BLE001, S110 — client may abort mid-transfer
+                            pass
+                        finally:
+                            dwriter.close()
+                            data_conn.pop("writer", None)
+                        writer.write(b"226 Transfer complete.\r\n")
+                    else:
+                        writer.write(b"150 Ok to send data.\r\n")
+                        await writer.drain()
+                        chunks: list[bytes] = []
+                        total = 0
+                        truncated = False
+                        from app.services.sample_store import MAX_SAMPLE_BYTES, save_sample
+
+                        dreader = data_conn.get("reader")
+                        try:
+                            if dreader is None:
+                                raise ConnectionError("no data reader")
+                            while total < MAX_SAMPLE_BYTES:
+                                chunk = await asyncio.wait_for(dreader.read(65536), timeout=10)
+                                if not chunk:
+                                    break
+                                chunks.append(chunk)
+                                total += len(chunk)
+                            if total >= MAX_SAMPLE_BYTES:
+                                truncated = True
+                        except Exception as exc:  # noqa: BLE001 — stalled upload is dropped
+                            logger.debug("FTP upload read ended: %r", exc)
+                        finally:
+                            dwriter.close()
+                            data_conn.pop("writer", None)
+                        logger.debug("FTP upload read %d bytes for %s", total, arg)
+                        data = b"".join(chunks)[:MAX_SAMPLE_BYTES]
+                        filename = arg.strip("/").split("/")[-1] or "upload.bin"
+                        meta = save_sample(data, source_ip=addr[0] if addr else "unknown",
+                                           service="ftp", filename=filename, truncated=truncated)
+                        _log_event(service_key, port, addr, "malware_sample_captured", {
+                            "filename": filename, "size": len(data),
+                            "sha256": (meta or {}).get("sha256", ""),
+                            "truncated": truncated,
+                        }, session_id=session)
+                        _ps_log(ps, client_line=f"{verb} {filename} ({len(data)} bytes)",
+                                server_line="226 Transfer complete")
+                        writer.write(b"226 Transfer complete.\r\n")
+            elif verb == "SIZE":
+                path = arg if arg.startswith("/") else (cwd.rstrip("/") + "/" + arg)
+                path = "/" + path.strip("/")
+                writer.write(f"213 {len(FTP_FILES.get(path, ''))}\r\n".encode())
+            elif verb == "MDTM":
+                writer.write(b"213 20261201021403\r\n")
+            elif verb in ("DELE", "MKD", "RMD", "RNFR", "RNTO"):
+                writer.write(b"250 Requested file action okay, completed.\r\n")
+            elif verb == "STAT":
+                writer.write(b"211-FTP server status:\r\n Connected to 127.0.0.1\r\n"
+                             b" Logged in as " + (username or "anonymous").encode() + b"\r\n211 End\r\n")
+            elif verb == "OPTS":
+                writer.write(b"200 Always in UTF8 mode.\r\n")
+            elif verb == "AUTH":
+                writer.write(b"502 AUTH not supported.\r\n")
+            elif verb in ("PORT", "EPRT"):
+                writer.write(b"200 PORT command successful.\r\n")
             elif verb == "HELP":
-                writer.write(b"214-Commands supported:\r\n USER PASS QUIT FEAT SYST PWD CWD LIST PASV\r\n214 End\r\n")
+                writer.write(b"214-Commands supported:\r\n USER PASS QUIT FEAT SYST PWD CWD LIST NLST PASV EPSV SIZE MDTM RETR STOR APPE DELE MKD RMD RNFR RNTO STAT OPTS\r\n214 End\r\n")
             else:
                 writer.write(b"500 Unknown command.\r\n")
             await writer.drain()
@@ -1113,6 +1469,152 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 # ElasticSearch Emulator (HTTP-based)
 # ---------------------------------------------------------------------------
 
+ES_INDICES = {
+    "billing-invoices": ["id", "customer", "amount", "status"],
+    "portal-users": ["id", "email", "role", "last_login"],
+    "app-logs": ["@timestamp", "level", "service", "message"],
+}
+
+
+def _es_search_body(index: str) -> dict:
+    docs = {
+        "billing-invoices": [
+            {"_id": "1", "_source": {"customer": "acme", "amount": 1200.0, "status": "paid"}},
+            {"_id": "2", "_source": {"customer": "globex", "amount": 840.0, "status": "open"}},
+        ],
+        "portal-users": [
+            {"_id": "1", "_source": {"email": "admin@northwind.internal", "role": "admin"}},
+            {"_id": "2", "_source": {"email": "ops@northwind.internal", "role": "operator"}},
+        ],
+    }.get(index, [{"_id": "1", "_source": {"message": "demo document"}}])
+    return {
+        "took": 3, "timed_out": False,
+        "_shards": {"total": 1, "successful": 1, "skipped": 0, "failed": 0},
+        "hits": {"total": {"value": len(docs), "relation": "eq"},
+                 "max_score": 1.0, "hits": docs},
+    }
+
+
+def _es_cat_indices() -> str:
+    return (
+        "green open billing-invoices 3 1 1842 0 12.4mb 6.2mb\n"
+        "green open portal-users     1 0   57 0  1.2mb 0.6mb\n"
+        "green open app-logs         5 1 9821 0 44.1mb 21.8mb\n"
+    )
+
+
+def _es_response(method: str, path: str, body: bytes) -> tuple[int, str, str]:
+    """Return (status, content_type, body) for one Elasticsearch request."""
+    bare = path.split("?", 1)[0]
+    query = path.split("?", 1)[1] if "?" in path else ""
+    if bare in ("/", ""):
+        return 200, "application/json", json.dumps({
+            "name": "honeypot-node-1", "cluster_name": "elasticsearch-cluster",
+            "cluster_uuid": "aBcDeFgHiJkLmNoPqRsT",
+            "version": {"number": "7.17.9", "build_flavor": "default", "build_type": "deb",
+                        "build_hash": "ef48222227ee6b9e70e502f275c0e86e376c",
+                        "build_date": "2023-01-31T08:39:25.234567Z",
+                        "build_snapshot": False, "lucene_version": "8.11.1",
+                        "minimum_wire_compatibility_version": "6.8.0",
+                        "minimum_index_compatibility_version": "6.0.0-beta1"},
+            "tagline": "You Know, for Search",
+        }, indent=2)
+    if bare.startswith("/_cluster/health"):
+        return 200, "application/json", json.dumps({
+            "cluster_name": "elasticsearch-cluster", "status": "green",
+            "timed_out": False, "number_of_nodes": 1, "number_of_data_nodes": 1,
+            "active_primary_shards": 3, "active_shards": 12,
+            "relocating_shards": 0, "initializing_shards": 0,
+            "unassigned_shards": 0, "delayed_unassigned_shards": 0,
+        })
+    if bare.startswith("/_cat/indices"):
+        if "v" in query.split("&"):
+            return 200, "text/plain", "health status index            pri rep docs.count store.size\n" + _es_cat_indices()
+        return 200, "text/plain", _es_cat_indices()
+    if bare.startswith("/_cat/nodes"):
+        return 200, "text/plain", "10.20.0.15 12 95 3 0.02 0.01 0.00 dilm - honeypot-node-1\n"
+    if bare.startswith("/_cat/health"):
+        return 200, "text/plain", "1764540000 02:00:00 elasticsearch-cluster green 1 1 12 6 0 0 0 0 - 100.0%\n"
+    if bare.startswith("/_nodes"):
+        return 200, "application/json", json.dumps({
+            "_nodes": {"total": 1, "successful": 1, "failed": 0},
+            "cluster_name": "elasticsearch-cluster",
+            "nodes": {"node-1": {"name": "honeypot-node-1", "transport_address": "10.20.0.15:9300",
+                                 "host": "10.20.0.15", "ip": "10.20.0.15",
+                                 "version": "7.17.9", "roles": ["data", "master"]}},
+        })
+    if bare.startswith("/_security/_authenticate"):
+        return 200, "application/json", json.dumps({
+            "username": "elastic", "roles": ["superuser"], "full_name": None,
+            "email": None, "enabled": True,
+        })
+    if bare.startswith("/_aliases"):
+        return 200, "application/json", json.dumps({
+            "billing-invoices": {"aliases": {"invoices": {}}},
+            "portal-users": {"aliases": {}},
+        })
+    # index-scoped endpoints
+    parts = [p for p in bare.split("/") if p]
+    index = parts[0] if parts else ""
+    if index and index.startswith("_"):
+        index = ""
+    if index:
+        if "_search" in parts:
+            return 200, "application/json", json.dumps(_es_search_body(index))
+        if "_mapping" in parts or "_mappings" in parts:
+            fields = {name: {"type": "keyword"} for name in ES_INDICES.get(index, ["field"])}
+            return 200, "application/json", json.dumps({
+                index: {"mappings": {"properties": fields}},
+            })
+        if "_bulk" in parts:
+            lines = [line for line in body.decode("utf-8", errors="replace").splitlines() if line.strip()]
+            count = max(1, len(lines) // 2)
+            items = [{"index": {"_index": index, "_id": str(i), "status": 201}} for i in range(count)]
+            return 200, "application/json", json.dumps(
+                {"took": 2, "errors": False, "items": items})
+        if "_doc" in parts:
+            doc_id = parts[parts.index("_doc") + 1] if parts.index("_doc") + 1 < len(parts) else "1"
+            return 200, "application/json", json.dumps({
+                "_index": index, "_id": doc_id, "found": True,
+                "_source": {"message": "demo document", "index": index},
+            })
+        if method in ("PUT", "POST") and len(parts) == 1:
+            return 200, "application/json", json.dumps({
+                "acknowledged": True, "shards_acknowledged": True, "index": index})
+        if method == "DELETE":
+            return 200, "application/json", json.dumps({"acknowledged": True})
+    return 404, "application/json", json.dumps({
+        "error": {"root_cause": [{"type": "index_not_found_exception",
+                                  "reason": f"no such index [{index or '_all'}]"}],
+                  "type": "index_not_found_exception", "reason": "no such index"},
+        "status": 404,
+    })
+
+
+async def _read_http_request(reader: asyncio.StreamReader, timeout: float = 15.0):
+    head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=timeout)
+    header_block, body_prefix = head.split(b"\r\n\r\n", 1)
+    lines = header_block.decode("utf-8", errors="replace").split("\r\n")
+    request_line = lines[0] if lines else ""
+    parts = request_line.split()
+    method = parts[0] if parts else "GET"
+    path = parts[1] if len(parts) > 1 else "/"
+    headers = {}
+    for line in lines[1:]:
+        if ":" in line:
+            key, _, value = line.partition(":")
+            headers[key.strip().lower()] = value.strip()
+    body = body_prefix
+    try:
+        content_length = int(headers.get("content-length", "0") or 0)
+    except ValueError:
+        content_length = 0
+    if content_length > len(body):
+        body += await asyncio.wait_for(
+            reader.readexactly(content_length - len(body)), timeout=timeout)
+    return method, path, headers, body[:65536]
+
+
 async def _handle_elasticsearch(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                                 service_key: str, port: int):
     addr = writer.get_extra_info("peername")
@@ -1121,78 +1623,44 @@ async def _handle_elasticsearch(reader: asyncio.StreamReader, writer: asyncio.St
     try:
         _log_event(service_key, port, addr, "elasticsearch_connect", {"protocol": "http"},
                    session_id=session)
+        while True:
+            try:
+                method, path, headers, body = await _read_http_request(reader)
+            except (asyncio.IncompleteReadError, TimeoutError, asyncio.LimitOverrunError):
+                break
+            status, content_type, response_body = _es_response(method, path, body)
+            _log_event(service_key, port, addr, "elasticsearch_request", {
+                "method": method, "path": path[:300],
+                "auth_present": bool(headers.get("authorization")),
+                "body": body.decode("utf-8", errors="replace")[:2048],
+            }, session_id=session)
+            _ps_log(ps, client_line=f"{method} {path[:200]}",
+                    server_line=f"{status} elasticsearch json response")
+            try:
+                from app.services.lateral import scan_command
 
-        data = await asyncio.wait_for(reader.read(16384), timeout=15)
-        head = data.split(b"\r\n\r\n", 1)
-        header_block = head[0].decode("utf-8", errors="replace") if data else ""
-        body_bytes = head[1][:1024] if len(head) > 1 else b""
-        lines = header_block.split("\r\n")
-        request_line = lines[0] if lines else ""
-        parts = request_line.split()
-        method = parts[0] if parts else "GET"
-        path = parts[1] if len(parts) > 1 else "/"
-        headers = {}
-        for line in lines[1:]:
-            if ":" in line:
-                key, _, value = line.partition(":")
-                headers[key.strip().lower()] = value.strip()
-
-        _ps_log(ps, client_line=f"{method} {path}", server_line="elasticsearch json response")
-        _log_event(service_key, port, addr, "elasticsearch_request", {
-            "method": method,
-            "path": path,
-            "request_line": request_line[:200],
-            "auth_present": bool(headers.get("authorization")),
-            "body": body_bytes.decode("utf-8", errors="replace")[:1024],
-        }, session_id=session)
-
-        # Build realistic Elasticsearch response
-        if path == "/" or path == "":
-            body = json.dumps({
-                "name": "honeypot-node-1",
-                "cluster_name": "elasticsearch-cluster",
-                "cluster_uuid": "aBcDeFgHiJkLmNoPqRsT",
-                "version": {
-                    "number": "7.17.9",
-                    "build_flavor": "default",
-                    "build_type": "deb",
-                    "build_hash": "ef48222227ee6b9e70e502f275c0e86e376c",
-                    "build_date": "2023-01-31T08:39:25.234567Z",
-                    "build_snapshot": False,
-                    "lucene_version": "8.11.1",
-                    "minimum_wire_compatibility_version": "6.8.0",
-                    "minimum_index_compatibility_version": "6.0.0-beta1",
-                },
-                "tagline": "You Know, for Search",
-            }, indent=2)
-        elif "/_cluster" in path:
-            body = json.dumps({"cluster_name": "elasticsearch-cluster", "status": "green"})
-        elif "/_cat" in path:
-            body = "honeypot-node-1 127.0.0.1 7.17.9\n"
-        elif "/_search" in path:
-            body = json.dumps({"hits": {"total": {"value": 0}, "hits": []}})
-        else:
-            body = json.dumps({"error": {"root_cause": [{"type": "index_not_found_exception", "reason": f"no such index [{path.strip('/').split('/')[0]}]"}]}})
-
-        status_line = "HTTP/1.1 200 OK"
-        if "index_not_found" in body:
-            status_line = "HTTP/1.1 404 Not Found"
-
-        response = (
-            f"{status_line}\r\n"
-            "Content-Type: application/json; charset=UTF-8\r\n"
-            "X-elastic-product: Elasticsearch\r\n"
-            f"Content-Length: {len(body)}\r\n"
-            "Connection: close\r\n"
-            "\r\n"
-            f"{body}"
-        )
-        writer.write(response.encode())
-        await writer.drain()
+                scan_command(session, addr[0] if addr else "unknown", "elasticsearch",
+                             f"{method} {path}")
+            except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
+                pass
+            keep_alive = headers.get("connection", "").lower() != "close"
+            reason = "OK" if status == 200 else ("Not Found" if status == 404 else "Error")
+            response = (
+                f"HTTP/1.1 {status} {reason}\r\n"
+                f"Content-Type: {content_type}\r\n"
+                "X-elastic-product: Elasticsearch\r\n"
+                f"Content-Length: {len(response_body.encode())}\r\n"
+                f"Connection: {'keep-alive' if keep_alive else 'close'}\r\n"
+                "\r\n"
+                f"{response_body}"
+            )
+            writer.write(response.encode())
+            await writer.drain()
+            if not keep_alive:
+                break
     except Exception:
         pass
     finally:
-        # close the session row: it used to stay "active" forever
         _ps_close(ps)
         writer.close()
 
@@ -1270,17 +1738,356 @@ async def _handle_nginx_admin(reader: asyncio.StreamReader, writer: asyncio.Stre
         _ps_close(ps)
 
 
+
+# ---------------------------------------------------------------------------
+# Telnet Emulator (interactive fake shell)
+# ---------------------------------------------------------------------------
+
+async def _handle_telnet(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
+                         service_key: str, port: int):
+    addr = writer.get_extra_info("peername")
+    session = _honeypot_session(service_key, addr)
+    ps = _ps_open(service_key, addr, port)
+    try:
+        writer.write(b"\r\nUbuntu 22.04.4 LTS honeypot ttyS0\r\n\r\nhoneypot login: ")
+        await writer.drain()
+        _log_event(service_key, port, addr, "telnet_connect", {"protocol": "telnet"},
+                   session_id=session)
+        _ps_log(ps, server_line="telnet login prompt")
+        raw = await asyncio.wait_for(reader.readline(), timeout=30)
+        username = raw.decode("utf-8", errors="replace").strip()[:64]
+        writer.write(b"Password: ")
+        await writer.drain()
+        raw = await asyncio.wait_for(reader.readline(), timeout=30)
+        password = raw.decode("utf-8", errors="replace").strip()[:256]
+        _log_event(service_key, port, addr, "telnet_login", {
+            "username": username, "password_len": len(password),
+        }, session_id=session, credential={"username": username, "password": password})
+        _ps_log(ps, auth={"username": username, "accepted": True},
+                server_line="Login successful")
+        from app.services.honeypot_shell import ShellSession
+
+        shell = ShellSession(session, addr[0] if addr else "unknown",
+                             username=username or "root", service="telnet")
+        writer.write(("\r\n" + shell.motd() + "\r\n" + shell.prompt).encode())
+        await writer.drain()
+        while True:
+            raw = await asyncio.wait_for(reader.readline(), timeout=120)
+            if not raw:
+                break
+            line = raw.decode("utf-8", errors="replace").strip()
+            if line.lower() in ("exit", "logout", "quit"):
+                writer.write(b"logout\r\n")
+                await writer.drain()
+                break
+            if not line:
+                writer.write(shell.prompt.encode())
+                await writer.drain()
+                continue
+            output = shell.run(line)
+            _log_event(service_key, port, addr, "telnet_command",
+                       {"command": line[:500]}, session_id=session)
+            _ps_log(ps, client_line=line, server_line=output)
+            writer.write(((output + "\r\n") if output else "").encode()
+                         + shell.prompt.encode())
+            await writer.drain()
+    except (asyncio.IncompleteReadError, TimeoutError):
+        pass
+    except Exception as exc:  # noqa: BLE001 — protocol loop ends on any error
+        logger.debug("telnet handler ended: %r", exc)
+    finally:
+        writer.close()
+        _ps_close(ps)
+
+
+# ---------------------------------------------------------------------------
+# Modbus/TCP Emulator (ICS)
+# ---------------------------------------------------------------------------
+
+MODBUS_REGISTERS: dict[int, int] = {
+    0: 0x0001, 1: 0x0002, 2: 0x0064, 3: 0x00C8, 4: 0x0000, 5: 0x0001,
+    10: 0x1234, 11: 0x5678, 20: 0x000A, 21: 0x000B, 30: 0x00FF,
+    100: 0x0001, 101: 0x0000, 102: 0x0000, 103: 0x0002,
+}
+MODBUS_COILS: dict[int, int] = {0: 1, 1: 0, 2: 1, 3: 1, 4: 0, 10: 1, 11: 0}
+
+MODBUS_DEVICE_ID = {
+    0: "Schneider Electric",
+    1: "Modicon M221",
+    2: "1.10.0",
+    3: "modbus-ics-honeypot",
+}
+
+
+def _modbus_register(address: int) -> int:
+    return MODBUS_REGISTERS.get(address, (address * 37) & 0xFFFF)
+
+
+def _modbus_exception(fc: int, code: int = 0x01) -> bytes:
+    return bytes([(fc | 0x80) & 0xFF, code])
+
+
+def _modbus_device_id_response(code: int, object_id: int) -> bytes:
+    objects = sorted(MODBUS_DEVICE_ID.items())
+    if code == 1:
+        objects = [objects[0]]
+    elif code == 2:
+        objects = objects[:2]
+    payload = bytearray()
+    for oid, value in objects:
+        if oid < object_id:
+            continue
+        raw = value.encode()
+        payload += bytes([oid, len(raw)]) + raw
+    return bytes([0x2B, 0x0E, code, 0x01, 0x00, 0x00, 0x00, len(payload)]) + bytes(payload)
+
+
+async def _handle_modbus(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
+                         service_key: str, port: int):
+    addr = writer.get_extra_info("peername")
+    session = _honeypot_session(service_key, addr)
+    ps = _ps_open(service_key, addr, port)
+    try:
+        _log_event(service_key, port, addr, "modbus_connect", {"protocol": "modbus"},
+                   session_id=session)
+        while True:
+            header = await asyncio.wait_for(reader.readexactly(7), timeout=60)
+            tid, pid, length, uid = struct.unpack(">HHHB", header)
+            if length < 2 or length > 260:
+                break
+            pdu = await asyncio.wait_for(reader.readexactly(length - 1), timeout=10)
+            if not pdu:
+                break
+            fc = pdu[0]
+            response = b""
+            detail: dict = {"function": fc, "unit": uid}
+            if fc in (1, 2):
+                start, count = struct.unpack(">HH", pdu[1:5])
+                count = max(1, min(count, 2000))
+                bits = [MODBUS_COILS.get(start + i, 0) for i in range(count)]
+                packed = bytearray((count + 7) // 8)
+                for i, bit in enumerate(bits):
+                    if bit:
+                        packed[i // 8] |= 1 << (i % 8)
+                response = bytes([fc, len(packed)]) + bytes(packed)
+                detail.update(start=start, count=count)
+            elif fc in (3, 4):
+                start, count = struct.unpack(">HH", pdu[1:5])
+                count = max(1, min(count, 125))
+                values = [_modbus_register(start + i) for i in range(count)]
+                body = b"".join(struct.pack(">H", value) for value in values)
+                response = bytes([fc, len(body)]) + body
+                detail.update(start=start, count=count, values=values[:8])
+            elif fc == 5:
+                address, value = struct.unpack(">HH", pdu[1:5])
+                MODBUS_COILS[address] = 1 if value == 0xFF00 else 0
+                response = pdu[:5]
+                detail.update(address=address, value=value)
+            elif fc == 6:
+                address, value = struct.unpack(">HH", pdu[1:5])
+                MODBUS_REGISTERS[address] = value
+                response = pdu[:5]
+                detail.update(address=address, value=value)
+            elif fc == 15:
+                address, count, byte_count = struct.unpack(">HHB", pdu[1:6])
+                count = max(1, min(count, 2000))
+                bits = pdu[6:6 + byte_count]
+                for i in range(count):
+                    MODBUS_COILS[address + i] = (bits[i // 8] >> (i % 8)) & 1 if i // 8 < len(bits) else 0
+                response = pdu[:5]
+                detail.update(address=address, count=count)
+            elif fc == 16:
+                address, count, byte_count = struct.unpack(">HHB", pdu[1:6])
+                count = max(1, min(count, 125))
+                for i in range(min(count, byte_count // 2)):
+                    MODBUS_REGISTERS[address + i] = struct.unpack_from(">H", pdu, 6 + i * 2)[0]
+                response = pdu[:5]
+                detail.update(address=address, count=count)
+            elif fc == 0x2B and len(pdu) >= 4 and pdu[1] == 0x0E:
+                response = _modbus_device_id_response(pdu[2], pdu[3])
+                detail.update(mei="read_device_identification", code=pdu[2])
+            else:
+                response = _modbus_exception(fc, 0x01)
+            _log_event(service_key, port, addr, "modbus_request", detail, session_id=session)
+            _ps_log(ps, client_line=f"MODBUS fc={fc} unit={uid}",
+                    server_line=f"response {len(response)} bytes")
+            writer.write(struct.pack(">HHHB", tid, pid, len(response) + 1, uid) + response)
+            await writer.drain()
+    except (asyncio.IncompleteReadError, TimeoutError):
+        pass
+    except Exception:  # noqa: BLE001, S110 — protocol loop ends on any error
+        pass
+    finally:
+        writer.close()
+        _ps_close(ps)
+
+
+# ---------------------------------------------------------------------------
+# SMB2 Emulator (negotiate + NTLMSSP credential capture)
+# ---------------------------------------------------------------------------
+
+SMB2_MORE_PROCESSING = 0xC0000016
+SMB2_LOGON_FAILURE = 0xC000006D
+SMB2_NOT_SUPPORTED = 0xC00000BB
+
+
+def _smb2_header(command: int, message_id: int, *, status: int = 0,
+                 session_id: int = 0, credit: int = 1, flags: int = 1) -> bytes:
+    return struct.pack(
+        "<4sHHIHHIIQIIQ", b"\xfeSMB", 64, credit, status, command, credit,
+        flags, 0, message_id, 0, 0, session_id,
+    ) + b"\x00" * 16
+
+
+def _smb2_send(writer: asyncio.StreamWriter, status: int, command: int,
+               message_id: int, body: bytes, *, session_id: int = 0) -> None:
+    payload = _smb2_header(command, message_id, status=status,
+                           session_id=session_id) + body
+    writer.write(b"\x00" + len(payload).to_bytes(3, "big") + payload)
+
+
+def _smb2_negotiate_response(message_id: int) -> bytes:
+    filetime = int((time.time() + 11644473600) * 10_000_000)
+    body = struct.pack(
+        "<HHHH16sIIIIQQHHI", 65, 1, 0x0210, 0, secrets.token_bytes(16), 0,
+        1 << 20, 1 << 20, 1 << 20, filetime, filetime, 72, 0, 0,
+    )
+    return _smb2_header(0, message_id) + body
+
+
+def _ntlm_challenge() -> bytes:
+    return (
+        b"NTLMSSP\x00" + struct.pack("<I", 2)
+        + struct.pack("<HHI", 0, 0, 0x30)
+        + struct.pack("<I", 0x00008201)
+        + secrets.token_bytes(8) + b"\x00" * 8
+        + struct.pack("<HHI", 0, 0, 0x30)
+    )
+
+
+def _ntlm_field(blob: bytes, offset: int) -> bytes:
+    try:
+        length, _max, data_off = struct.unpack_from("<HHI", blob, offset)
+        return blob[data_off:data_off + length]
+    except struct.error:
+        return b""
+
+
+def _parse_ntlm_type3(blob: bytes) -> dict:
+    if len(blob) < 52 or blob[:8] != b"NTLMSSP\x00":
+        return {}
+    try:
+        if struct.unpack_from("<I", blob, 8)[0] != 3:
+            return {}
+    except struct.error:
+        return {}
+    return {
+        "domain": _ntlm_field(blob, 28).decode("utf-16le", errors="ignore"),
+        "username": _ntlm_field(blob, 36).decode("utf-16le", errors="ignore"),
+        "workstation": _ntlm_field(blob, 44).decode("utf-16le", errors="ignore"),
+        "nt_response": _ntlm_field(blob, 20).hex(),
+    }
+
+
+async def _handle_smb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
+                      service_key: str, port: int):
+    addr = writer.get_extra_info("peername")
+    session = _honeypot_session(service_key, addr)
+    ps = _ps_open(service_key, addr, port)
+    try:
+        _log_event(service_key, port, addr, "smb_connect", {"protocol": "smb"},
+                   session_id=session)
+        while True:
+            nb = await asyncio.wait_for(reader.readexactly(4), timeout=60)
+            length = int.from_bytes(nb[1:4], "big")
+            if length < 4 or length > 65535:
+                break
+            payload = await asyncio.wait_for(reader.readexactly(length), timeout=15)
+            if payload[:4] == b"\xffSMB":
+                _log_event(service_key, port, addr, "smb1_negotiate", {
+                    "note": "legacy SMB1 client", "length": length,
+                }, session_id=session)
+                break
+            if payload[:4] != b"\xfeSMB" or len(payload) < 64:
+                break
+            command = struct.unpack_from("<H", payload, 12)[0]
+            message_id = struct.unpack_from("<Q", payload, 24)[0]
+            session_id = struct.unpack_from("<Q", payload, 40)[0]
+            if command == 0:  # NEGOTIATE
+                writer.write(b"\x00" + (64 + 64).to_bytes(3, "big")
+                             + _smb2_negotiate_response(message_id))
+                await writer.drain()
+            elif command == 1:  # SESSION_SETUP
+                if len(payload) < 88:
+                    break
+                _size, _flags, _mode, _caps, _chan, sec_off, sec_len, _prev = struct.unpack_from(
+                    "<HBBIIHHQ", payload, 64
+                )
+                blob = payload[sec_off:sec_off + sec_len]
+                if blob[:8] == b"NTLMSSP\x00" and len(blob) >= 12:
+                    ntlm_type = struct.unpack_from("<I", blob, 8)[0]
+                    if ntlm_type == 1:
+                        challenge = _ntlm_challenge()
+                        body = struct.pack("<HHHH", 9, 0, 72, len(challenge)) + challenge
+                        _smb2_send(writer, SMB2_MORE_PROCESSING, 1, message_id,
+                                   body, session_id=session_id or 0x1234)
+                        await writer.drain()
+                        continue
+                    elif ntlm_type == 3:
+                        parsed = _parse_ntlm_type3(blob)
+                        password = f"NTLMv2:{parsed.get('nt_response', '')[:64]}"
+                        _log_event(service_key, port, addr, "smb_login", {
+                            "username": parsed.get("username", ""),
+                            "domain": parsed.get("domain", ""),
+                            "workstation": parsed.get("workstation", ""),
+                            "ntlm_type": 3,
+                            "nt_response_len": len(parsed.get("nt_response", "") or ""),
+                        }, session_id=session,
+                           credential={
+                               "username": parsed.get("username", ""),
+                               "password": password,
+                           } if parsed.get("username") else None)
+                        _ps_log(ps, auth={
+                            "username": parsed.get("username", ""),
+                            "accepted": False,
+                        }, server_line="SMB logon failure")
+                        _smb2_send(writer, SMB2_LOGON_FAILURE, 1, message_id, b"",
+                                   session_id=session_id or 0x1234)
+                        await writer.drain()
+                        break
+                break
+            elif command == 2:  # LOGOFF
+                _smb2_send(writer, 0, 2, message_id, struct.pack("<HH", 4, 0),
+                           session_id=session_id)
+                await writer.drain()
+                break
+            else:
+                _smb2_send(writer, SMB2_NOT_SUPPORTED, command, message_id, b"",
+                           session_id=session_id)
+                await writer.drain()
+    except (asyncio.IncompleteReadError, TimeoutError):
+        pass
+    except Exception as exc:  # noqa: BLE001 — protocol loop ends on any error
+        logger.debug("smb handler ended: %r", exc)
+    finally:
+        writer.close()
+        _ps_close(ps)
+
+
 # ---------------------------------------------------------------------------
 # Handler registry
 # ---------------------------------------------------------------------------
 
 _HANDLERS: dict[str, Callable] = {
     "ssh": _handle_ssh,
+    "telnet": _handle_telnet,
     "mysql": _handle_mysql,
     "redis": _handle_redis,
     "ftp": _handle_ftp,
     "elasticsearch": _handle_elasticsearch,
     "nginx-admin": _handle_nginx_admin,
+    "smb": _handle_smb,
+    "modbus": _handle_modbus,
 }
 
 

@@ -106,6 +106,12 @@ SIGNAL_EN = {
     "artifact_poc_probe": "Advisory PoC endpoint probed",
     "artifact_form_submit": "Bait form submitted",
     "artifact_login_attempt": "Bait console login attempt",
+    "internal_target": "Internal target named",
+    "multi_service_source": "Source active on multiple honeypot services",
+    "credential_reuse": "Credential reused across services",
+    "ics_modbus": "Modbus/ICS interaction",
+    "smb_auth": "SMB authentication",
+    "telnet_interaction": "Telnet interaction",
     "honeypot-service": "Honeypot service connection",
     "c2_heartbeat": "C2 heartbeat",
     "c2_task_result": "C2 task result",
@@ -210,6 +216,12 @@ SIGNAL_ZH = {
     "artifact_poc_probe": "公告 PoC 探针",
     "artifact_form_submit": "诱饵表单提交",
     "artifact_login_attempt": "诱饵控制台登录尝试",
+    "internal_target": "点名内部目标",
+    "multi_service_source": "来源活跃于多个蜜罐服务",
+    "credential_reuse": "凭证跨服务复用",
+    "ics_modbus": "Modbus/ICS 交互",
+    "smb_auth": "SMB 认证",
+    "telnet_interaction": "Telnet 交互",
     # ── C2 / Agent 子系统 ───────────────────────────────────────────────
     "honeypot-service": "蜜罐服务连接",
     "c2_heartbeat": "C2 心跳上报",
@@ -911,6 +923,18 @@ def create_credential_observation(
             risk_score=90,
             decision="challenge",
         )
+    # Generic reuse: the same username/password on a different honeypot
+    # service or from a different source is the credential leg of a pivot.
+    try:
+        from app.services.lateral import check_credential_reuse
+
+        check_credential_reuse(
+            db, source_ip=source_ip, service=service_name,
+            username=username, password=password, session_id=session_id,
+            current_id=item.id,
+        )
+    except Exception:  # noqa: BLE001, S110 — capture must survive the correlation check
+        pass
     return item
 
 
