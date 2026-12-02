@@ -361,7 +361,7 @@
     // online C2 / managed agent hosts (top row) and running honeypots (bottom row)
     var agentNodes = (DATA.agents || []).map(function (a, i) {
       var saved = DATA.layout['agent:' + a.id];
-      return { a: a, x: saved ? saved[0] : 480 + i * 196, y: 12, w: 184, h: 58 };
+      return { a: a, x: saved ? saved[0] : 480 + i * 196, y: saved ? saved[1] : 12, w: 184, h: 58 };
     });
     var hpNodes = (DATA.honeypots || []).map(function (h, i) {
       var saved = DATA.layout['hp:' + h.key];
@@ -448,6 +448,43 @@
         'L' + mx + ' ' + (y2 - s * r) + 'Q' + mx + ' ' + y2 + ' ' + (mx + r) + ' ' + y2 +
         'L' + x2 + ' ' + y2;
     }
+    // Pick the side of each box that faces the other endpoint. Agents can be
+    // dragged above/below/beside a portal; a fixed top/bottom anchor would
+    // draw the line through the cards instead of from the facing side.
+    function boxAnchorToward(box, px, py) {
+      var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      var dx = px - cx, dy = py - cy;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        return {x: dx >= 0 ? box.x + box.w : box.x, y: cy};
+      }
+      return {x: cx, y: dy >= 0 ? box.y + box.h : box.y};
+    }
+    function anchorsBetween(a, b) {
+      var acx = a.x + a.w / 2, acy = a.y + a.h / 2;
+      var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+      var dx = bcx - acx, dy = bcy - acy;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        return dx >= 0
+          ? {x1: a.x + a.w, y1: acy, x2: b.x, y2: bcy}
+          : {x1: a.x, y1: acy, x2: b.x + b.w, y2: bcy};
+      }
+      return dy >= 0
+        ? {x1: acx, y1: a.y + a.h, x2: bcx, y2: b.y}
+        : {x1: acx, y1: a.y, x2: bcx, y2: b.y + b.h};
+    }
+    function pathBetween(a, b) {
+      var p = anchorsBetween(a, b);
+      return orthPath(p.x1, p.y1, p.x2, p.y2);
+    }
+    function pathPointToBox(px, py, box) {
+      var a = boxAnchorToward(box, px, py);
+      return orthPath(px, py, a.x, a.y);
+    }
+    function pathBoxToPoint(box, px, py) {
+      var a = boxAnchorToward(box, px, py);
+      return orthPath(a.x, a.y, px, py);
+    }
+
     function drawEdges() {
       // Edge pool: one slot per rendered link, base + optional flow path.
       // Inbound links (internet -> agent/honeypot) render dim without flow;
@@ -468,9 +505,8 @@
         }
       }
       sysNodes.forEach(function (n) {
-        var cyL = n.y + n.h / 2;
-        emit(orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, n.x, cyL), false, true);
-        emit(orthPath(n.x + n.w, cyL, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), false, true);
+        emit(pathPointToBox(INT.cx + INT.ox + 52, INT.cy + INT.oy, n), false, true);
+        emit(pathBoxToPoint(n, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), false, true);
       });
       agentNodes.forEach(function (n) {
         var cyL = n.y + n.h / 2;
@@ -482,17 +518,17 @@
         }
         if (sys) {
           // recruited through this asset: red 上线 link from the system card.
-          // This is the agent's only edge — the capture path is portal -> agent,
-          // not agent -> platform.
-          emit(orthPath(sys.x + sys.w / 2, sys.y, n.x + n.w / 2, n.y + n.h), false, true, true);
+          // Anchors follow the relative position, so an agent dragged below
+          // the portal connects from the portal's bottom edge.
+          emit(pathBetween(sys, n), false, true, true);
         } else {
           // no portal attribution: the inbound internet line is the entry edge
-          emit(orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, n.x, cyL), true, false);
+          emit(pathPointToBox(INT.cx + INT.ox + 52, INT.cy + INT.oy, n), true, false);
         }
       });
       hpNodes.forEach(function (n) {
-        // services operated by the platform: short links from the right column
-        emit(orthPath(n.x + n.w / 2 - 21, n.y + 22, CORE.cx + CORE.ox + 52, CORE.cy + CORE.oy - 8), false, true);
+        // services operated by the platform: links face the platform anchor
+        emit(pathBoxToPoint(n, CORE.cx + CORE.ox + 52, CORE.cy + CORE.oy - 8), false, true);
       });
       for (; i < edgePool.length; i++) {
         edgePool[i].base.style.display = 'none';
