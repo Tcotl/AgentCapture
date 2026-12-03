@@ -87,8 +87,9 @@ class Settings(BaseSettings):
     # /console/events leaks signals/payloads; require an admin session unless
     # a deployment explicitly opts in (e.g. wall-mounted SOC screens).
     console_public: bool = False
-    # "/" and "/help" redirect to the console login. Off outside dev mode: it
-    # hands the console security path to anyone who requests the root.
+    # "/" and "/help" redirect to the console login. Off unless explicitly
+    # enabled (DEMO_LANDING=1): it hands the console security path to anyone
+    # who requests the root. The hosted demo sets the flag itself.
     demo_landing: bool = False
     # Mark the console session cookie Secure (enable when serving over HTTPS).
     session_cookie_secure: bool = False

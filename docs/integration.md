@@ -640,7 +640,7 @@ X-Agent-Capture-Score: <0-100>
 | `CHROMIUM_NO_SANDBOX` | `false` | 站点克隆用的无头浏览器默认带沙箱运行；仅在运行环境本身已隔离（如受限容器）且沙箱无法启动时置 `true` |
 | `SECRET_KEY` | 无（必填） | 会话签名 / 蜜标令牌密钥；非 dev 环境沿用出厂示例值拒绝启动 |
 | `ALLOW_INSECURE_DEFAULTS` | `false` | 允许非 dev 环境使用出厂默认 `SECRET_KEY`（仅限隔离实验环境） |
-| `DEMO_LANDING` | `false` | `/`、`/help` 跳转控制台登录；dev 默认开启，非 dev 默认 404 |
+| `DEMO_LANDING` | `false` | `/`、`/help` 跳转控制台登录；默认 404，公开演示需显式设为 `1`，否则根路径会泄露安全路径 |
 | `SESSION_COOKIE_SECURE` | `false` | HTTPS 部署置 `true`，会话 Cookie 加 `Secure` |
 | `SESSION_COOKIE_NAME` | `ach_sid` | 公开会话 Cookie 名 |
 | `ADMIN_SESSION_COOKIE_NAME` | `ach_admin` | 管理会话 Cookie 名 |
