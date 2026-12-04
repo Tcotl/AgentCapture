@@ -13,7 +13,15 @@ WORKDIR /app
 # this layer is rebuilt only when the lock file changes. The application is
 # run from the working directory and is not installed as a package.
 COPY requirements.lock ./
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock \
+# Regional deployments can pass a mirror, e.g.
+#   PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple ./scripts/deploy.sh
+# Empty keeps the default PyPI index; hashes are verified either way.
+ARG PIP_INDEX_URL=""
+RUN if [ -n "$PIP_INDEX_URL" ]; then \
+        pip install --no-cache-dir --require-hashes --index-url "$PIP_INDEX_URL" -r requirements.lock; \
+    else \
+        pip install --no-cache-dir --require-hashes -r requirements.lock; \
+    fi \
     && adduser --disabled-password --gecos '' appuser \
     && mkdir -p /data \
     && chown appuser:appuser /app /data

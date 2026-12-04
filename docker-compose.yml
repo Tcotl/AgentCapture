@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     container_name: agent-capture-honeypot
     ports:
       - "${HOST_PORT:-4877}:4877"
