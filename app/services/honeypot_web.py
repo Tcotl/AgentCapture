@@ -35,6 +35,7 @@ def create_web_honeypot_app() -> FastAPI:
     from app.routes.counter_recon import router as counter_recon_router
     from app.routes.lure_apps import router as lure_apps_router
     from app.routes.traps import router as traps_router
+    from app.services.honeypot_hotapps import hotapps_router
     from app.services.honeypot_thinkphp import tp_router
 
     app = FastAPI(
@@ -140,6 +141,7 @@ def create_web_honeypot_app() -> FastAPI:
     app.include_router(traps_router)
     app.include_router(lure_apps_router)
     app.include_router(collect_router)
+    app.include_router(hotapps_router)
     app.include_router(tp_router)
 
     return app
