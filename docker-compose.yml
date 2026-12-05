@@ -24,7 +24,7 @@ services:
       APP_ENV: production
       HOST: 0.0.0.0
       PORT: 4877
-      SITE_ID: docker-local
+      SITE_ID: ${SITE_ID:-docker-local}
       DATABASE_URL: sqlite:////data/agent_capture.db
       # No fallback on purpose: a public default key lets anyone forge an admin session.
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set (openssl rand -hex 32)}
@@ -36,6 +36,7 @@ services:
       AGENT_INJECTION_ENABLED: "true"
       C2_ENABLED: "true"
       COLLECT_PATH: /collect/beacon
+      WEB_PLANE_PUBLIC_PORT: ${HOST_THINKPHP_PORT:-}
       KNOWLEDGE_BASE_ROOT: /data/knowledge_base
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-admin}

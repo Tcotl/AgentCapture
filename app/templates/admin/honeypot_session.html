@@ -33,10 +33,10 @@
       {% if entry.kind == 'auth' %}
         <div style="margin:10px 0">
           {{ badge('AUTH · ' ~ (entry.method or 'password') ~ ' · ' ~ (entry.user or '?') ~ (_(' · 通过') if entry.accepted else _(' · 拒绝')), 'success' if entry.accepted else 'danger') }}
-          <span class="hp-term-meta">{{ entry.ts[:19] }}</span>
+          <span class="hp-term-meta">{{ entry.ts[:19].replace("T", " ") }}</span>
         </div>
       {% elif entry.kind == 'session_open' %}
-        <div style="margin:10px 0"><span class="hp-term-meta">— session opened {{ entry.ts[:19] }} —</span></div>
+        <div style="margin:10px 0"><span class="hp-term-meta">— session opened {{ entry.ts[:19].replace("T", " ") }} —</span></div>
       {% else %}
         <div>
           <span class="hp-term-prompt">{{ entry.user }}@honeypot:~$ </span><span class="hp-term-cmd">{{ entry.cmd }}</span>

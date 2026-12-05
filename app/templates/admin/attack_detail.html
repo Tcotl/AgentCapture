@@ -121,8 +121,8 @@
     <div class="ad-kv-grid">
       <div class="ad-kv"><div class="key">{{ _( '站点' ) }}</div><div class="val"><code>{{ detail.site_id }}</code></div></div>
       <div class="ad-kv"><div class="key">{{ _( '画像标签' ) }}</div><div class="val">{% for label in detail.portrait_labels %}<span class="pill">{{ label }}</span>{% else %}<span class="muted">—</span>{% endfor %}</div></div>
-      <div class="ad-kv"><div class="key">{{ _( '首见' ) }}</div><div class="val ad-mono">{{ detail.first_seen.strftime('%Y-%m-%d %H:%M:%S') }}</div></div>
-      <div class="ad-kv"><div class="key">{{ _( '末见' ) }}</div><div class="val ad-mono">{{ detail.last_seen.strftime('%Y-%m-%d %H:%M:%S') }}</div></div>
+      <div class="ad-kv"><div class="key">{{ _( '首次出现' ) }}</div><div class="val ad-mono">{{ detail.first_seen.strftime('%Y-%m-%d %H:%M:%S') }}</div></div>
+      <div class="ad-kv"><div class="key">{{ _( '最近出现' ) }}</div><div class="val ad-mono">{{ detail.last_seen.strftime('%Y-%m-%d %H:%M:%S') }}</div></div>
       <div class="ad-kv" style="grid-column: 1 / -1;"><div class="key">User-Agent</div><div class="val"><code style="white-space: normal; word-break: break-all">{{ detail.user_agent }}</code></div></div>
     </div>
   </section>

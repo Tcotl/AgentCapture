@@ -21,7 +21,7 @@
 </style>
 
 {{ page_header('IP', _('来源画像 / ') ~ profile.source_ip, _('从单个来源地址观察多会话、多路径、多站点行为，用于识别扫描器、自动化工具和重复攻击链。'), [_('来源画像')]) }}
-<div class="cards">{{ metric_card(_('事件数'), profile.event_count) }}{{ metric_card(_('会话数'), profile.session_count) }}{{ metric_card(_('首见'), ('<span class="sp-mono">' ~ profile.first_seen.strftime('%Y-%m-%d %H:%M:%S') ~ '</span>')|safe) }}{{ metric_card('末见', ('<span class="sp-mono">' ~ profile.last_seen.strftime('%Y-%m-%d %H:%M:%S') ~ '</span>')|safe) }}</div>
+<div class="cards">{{ metric_card(_('事件数'), profile.event_count) }}{{ metric_card(_('会话数'), profile.session_count) }}{{ metric_card(_('首次出现'), ('<span class="sp-mono">' ~ profile.first_seen.strftime('%Y-%m-%d %H:%M:%S') ~ '</span>')|safe) }}{{ metric_card(_('最近出现'), ('<span class="sp-mono">' ~ profile.last_seen.strftime('%Y-%m-%d %H:%M:%S') ~ '</span>')|safe) }}</div>
 
 <section class="panel" style="margin-bottom:16px">
   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">

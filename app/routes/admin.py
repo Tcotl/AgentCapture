@@ -5300,6 +5300,7 @@ def admin_honeypots(request: Request, db: Session = Depends(get_db)):
     tp_row = _default_honeypot_row(db)
     web_port = tp_row.default_port if tp_row else 48777
     web_running = bool(running_services().get("thinkphp")) or port_listening(web_port)
+    web_public_port = (os.environ.get("WEB_PLANE_PUBLIC_PORT") or "").strip()
 
     running = running_services()
     protocol_items = db.scalars(
@@ -5366,6 +5367,7 @@ def admin_honeypots(request: Request, db: Session = Depends(get_db)):
         "current_user": user,
         "active_tab": tab,
         "web_port": web_port,
+        "web_public_port": web_public_port,
         "web_running": web_running,
         "web_faces": web_faces,
         "embedded_enabled": get_embedded_honeypot_enabled(),

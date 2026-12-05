@@ -9,7 +9,8 @@
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-bottom:20px">
   {{ metric_card(_('样本数量'), stats.total, 'danger') }}
-  {{ metric_card(_('占用空间'), (stats.bytes / 1024) | round(1) ~ ' KB', 'warning') }}
+  {% set size_label = stats.bytes ~ ' B' if stats.bytes < 1024 else ((stats.bytes / 1048576) | round(1) ~ ' MB' if stats.bytes >= 1048576 else ((stats.bytes / 1024) | round(1) ~ ' KB')) %}
+  {{ metric_card(_('占用空间'), size_label, 'warning') }}
   {{ metric_card(_('来源服务'), stats.services | length, 'info') }}
 </div>
 

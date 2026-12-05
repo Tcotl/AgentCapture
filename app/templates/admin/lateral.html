@@ -33,7 +33,7 @@
             {% if p.get('username') %}<small class="muted">{{ p.get('from_service') }} → {{ p.get('to_service') }} · <code>{{ p.get('username') }}</code></small>{% endif %}
           </td>
           <td><span class="badge {% if event.risk_score >= 80 %}badge-danger{% elif event.risk_score >= 60 %}badge-warning{% else %}badge-info{% endif %}">{{ event.risk_score }}</span></td>
-          <td><a href="/admin/sessions/{{ event.session_id }}"><code>{{ event.session_id[:16] }}</code></a></td>
+          <td><a href="/admin/sessions/{{ event.session_id }}"><code style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle" title="{{ event.session_id }}">{{ event.session_id }}</code></a></td>
         </tr>
         {% else %}
         {{ empty_state(_('暂无横向移动线索'), _('攻击者在蜜罐会话里访问内网地址、跳转多个服务或复用凭证后，线索会出现在这里。'), 6, 'LM') }}

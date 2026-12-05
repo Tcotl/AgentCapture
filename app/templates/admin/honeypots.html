@@ -30,6 +30,7 @@
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <strong style="font-size:14.5px">{{ _( 'Web 应用蜜罐' ) }}</strong>
       <code style="font-size:12px;color:var(--muted-foreground)">0.0.0.0:{{ web_port }}</code>
+      {% if web_public_port and web_public_port|int != web_port %}<span class="badge badge-info" style="font-size:10px">{{ _( '宿主机 :') }}{{ web_public_port }}</span>{% endif %}
       {% if web_running %}<span class="badge badge-success">{{ _( '运行中' ) }}</span>{% else %}<span class="badge badge-warning">{{ _( '已停止' ) }}</span>{% endif %}
       <span class="muted" style="font-size:12px">{{ _( '主动假阵地：造一个假目标等人来' ) }}</span>
     </div>

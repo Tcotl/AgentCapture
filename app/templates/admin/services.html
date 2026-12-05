@@ -152,7 +152,7 @@
             <tr>
               <td><input type="checkbox" class="bulk-check" value="{{ item.id }}" style="cursor:pointer"></td>
               <td class="sv-key-cell"><code>{{ item.service_key }}</code></td>
-              <td><strong style="color:#f8fbff">{{ item.name }}</strong></td>
+              <td><strong>{{ item.name }}</strong></td>
               <td><span class="pill">{{ item.category }}</span></td>
               <td>{{ item.protocols_json|join(', ') }}</td>
               <td class="sv-port-cell"><code>{{ item.default_port }}</code></td>
