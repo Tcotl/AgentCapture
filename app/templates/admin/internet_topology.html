@@ -39,16 +39,45 @@
   /* ── canvas ─────────────────────────────────────────────────────── */
   #topo-canvas-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 600px;
     border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-    background-image: radial-gradient(var(--topo-dot) 1.2px, transparent 1.2px);
-    background-size: 24px 24px; }
-  :root { --topo-dot: rgba(148, 163, 184, .20); }
-  [data-theme="light"] { --topo-dot: rgba(15, 23, 42, .14); }
+    background-color: #f8fafc;
+    background-image: radial-gradient(var(--topo-dot) 1.1px, transparent 1.3px);
+    background-size: 22px 22px; }
+  :root { --topo-dot: rgba(148, 163, 184, .22); }
+  [data-theme="light"] { --topo-dot: rgba(148, 163, 184, .28); }
+  [data-theme="dark"] { background-color: #0b1220; }
   #topo-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
   #topo-svg.panning { cursor: grabbing; }
-  #topo-svg .edge { fill: none; stroke: var(--muted-foreground); stroke-opacity: .38; stroke-width: 1.5; stroke-dasharray: 7 6; }
-  #topo-svg .edge.dim { stroke-opacity: .20; stroke-width: 1.3; }
-  #topo-svg .edge.edge-agent { stroke: #f43f5e; stroke-opacity: .45; }
-  #topo-svg .edge-flow.edge-flow-agent { stroke: #f43f5e; stroke-opacity: .8; }
+  #topo-svg .edge { fill: none; stroke: #22c55e; stroke-opacity: .62; stroke-width: 1.5; }
+  #topo-svg .edge.dim { stroke-opacity: .28; stroke-width: 1.3; stroke: #94a3b8; }
+  #topo-svg .edge.edge-agent { stroke: #ef4444; stroke-opacity: .7; }
+  #topo-svg .edge-flow.edge-flow-agent { stroke: #ef4444; stroke-opacity: .85; }
+  #topo-svg .topo-zone { fill: rgba(255, 255, 255, .55); stroke-width: 1.1;
+    stroke-dasharray: 7 5; stroke-opacity: .62; }
+  [data-theme="dark"] #topo-svg .topo-zone { fill: rgba(15, 23, 42, .30); }
+  #topo-svg .topo-zone-label { font-size: 11.5px; font-weight: 700; }
+  #topo-svg .topo-zone-count { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", monospace; }
+  .topo-hud { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 6;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; pointer-events: none; }
+  .topo-hud > * { pointer-events: auto; }
+  .topo-tab { padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    color: var(--foreground); background: var(--card); border: 1px solid var(--border-strong); }
+  .topo-tab.on { color: #0f766e; border-color: #99f6e4; background: #ecfdf5; }
+  #topo-search { width: 220px; height: 34px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--border-strong); background: var(--card); color: var(--foreground); font-size: 12.5px; }
+  #topo-counts { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--muted-foreground);
+    font-family: "Fira Code", monospace; background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 12px; }
+  #topo-counts b { color: var(--foreground); margin-right: 3px; }
+  .topo-legend { position: absolute; left: 12px; bottom: 12px; z-index: 6;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 12px; border-radius: 8px;
+    font-size: 11.5px; color: var(--muted-foreground); background: color-mix(in srgb, var(--card) 92%, transparent);
+    border: 1px solid var(--border); }
+  .topo-legend .lgi { display: inline-flex; align-items: center; gap: 6px; }
+  .topo-legend .lgi i { width: 16px; height: 0; border-top: 2px solid #22c55e; display: inline-block; }
+  .topo-legend .lgi.agent i { border-color: #ef4444; }
+  .topo-legend .lgi.inet i { border-color: #94a3b8; }
+  .topo-legend .hint { border-left: 1px solid var(--border); padding-left: 12px; }
+  body.topo-embed .topo-hud, body.topo-embed .topo-legend { display: none !important; }
   #topo-svg .zone-cap { fill: var(--muted-foreground); font-size: 10.5px; letter-spacing: .16em;
     font-family: "Fira Code", monospace; }
   #topo-svg .node .abody { fill: url(#node-body-grad); stroke: var(--border-strong); stroke-width: 1.3; rx: 10;
@@ -60,11 +89,11 @@
   #topo-svg .node.agent-node rect.abody { stroke: rgba(244, 63, 94, .38); }
   #topo-svg .node.agent-node:hover .abody,
   #topo-svg .node.agent-node.sel .abody { stroke: #f43f5e; }
-  #topo-svg .edge-flow { fill: none; stroke: var(--ring, #4493f8); stroke-opacity: .9; stroke-width: 1.9;
+  #topo-svg .edge-flow { fill: none; stroke: #22c55e; stroke-opacity: .9; stroke-width: 1.9;
     stroke-linecap: round; stroke-dasharray: 9 91; animation: topo-flow 2.4s linear infinite; }
   @keyframes topo-flow { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
   @media (prefers-reduced-motion: reduce) { #topo-svg .edge-flow { display: none; } }
-  [data-theme="light"] #topo-svg .edge-flow { stroke: rgba(37, 99, 235, .78); }
+  [data-theme="light"] #topo-svg .edge-flow { stroke: rgba(34, 197, 94, .8); }
   .globe-canvas { position: absolute; transform: translate(-50%, -50%);
     pointer-events: none; z-index: 1; }
   #topo-svg .snap-guide { stroke: #f43f5e; stroke-width: 1; stroke-dasharray: 4 4;
@@ -100,15 +129,14 @@
   #topo-svg .cfg { font-size: 10px; fill: var(--muted-foreground); }
   #topo-svg .badge { font-size: 10px; }
   #topo-svg .chip { rx: 10; }
-  #topo-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
-  #topo-zoom button { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--border);
+  #topo-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: row; align-items: center; gap: 4px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
+  #topo-zoom button { width: 28px; height: 28px; border-radius: 6px; border: 0;
     background: var(--popover); color: var(--foreground); cursor: pointer; display: grid; place-items: center;
     transition: border-color .15s ease; padding: 0; }
   #topo-zoom button:hover { border-color: var(--ring); }
   #topo-zoom svg { width: 15px; height: 15px; }
-  #topo-tip { position: absolute; top: 10px; left: 12px; font-size: 11px; color: var(--muted-foreground);
-    pointer-events: none; background: color-mix(in srgb, var(--card) 78%, transparent);
-    border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; }
+  #topo-tip { display: none; }
   /* ── right inspector ────────────────────────────────────────────── */
   #topo-inspector { flex: 0 0 304px; width: 304px; border: 1px solid var(--border); border-radius: 12px;
     background: var(--card); padding: 14px; overflow: auto; max-height: 628px; position: relative; }
@@ -196,10 +224,21 @@
 
     <div id="topo-canvas-wrap">
       <svg id="topo-svg" preserveAspectRatio="xMidYMid meet"></svg>
-      <div id="topo-tip">{{ _('拖动节点 · 拖动空白平移 · 滚轮缩放') }}</div>
+      <div class="topo-hud">
+        <span class="topo-tab on">{{ _( '拓扑全景' ) }}</span>
+        <input type="search" id="topo-search" placeholder="{{ _( '搜索门户、域名或 Agent' ) }}">
+        <span id="topo-counts"></span>
+      </div>
+      <div class="topo-legend">
+        <span class="lgi"><i></i>{{ _( '接入 / 上报' ) }}</span>
+        <span class="lgi agent"><i></i>{{ _( '反制上线' ) }}</span>
+        <span class="lgi inet"><i></i>{{ _( '互联网入口' ) }}</span>
+        <span class="hint">{{ _( '拖拽编排 · 滚轮缩放 · 点击节点查看详情' ) }}</span>
+      </div>
       <div id="topo-zoom">
-        <button type="button" id="z-in" title="{{ _('放大') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" id="z-out" title="{{ _('缩小') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+        <span id="topo-zoom-pct" style="min-width:40px;text-align:center;font:11px 'Fira Code',monospace;color:var(--muted-foreground)">100%</span>
+        <button type="button" id="z-in" title="{{ _('放大') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" id="z-fit" title="{{ _('重置视图') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
       </div>
     </div>
@@ -313,6 +352,8 @@
     }
     function apply() {
       svg.setAttribute('viewBox', view.x + ' ' + view.y + ' ' + view.w + ' ' + view.h);
+      var pct = document.getElementById('topo-zoom-pct');
+      if (pct) pct.textContent = Math.round((W / view.w) * 100) + '%';
       if (typeof syncGlobeCanvas === 'function') syncGlobeCanvas();
     }
     function clientToWorld(cx, cy) {
@@ -395,9 +436,9 @@
       var side = si <= 0 ? 'top' : (si >= sysNodes.length - 1 ? 'bottom' : 'middle');
       var y;
       if (side === 'top') {
-        y = sys.y - 58 - 22;
+        y = sys.y - 58 - 44;
       } else if (side === 'bottom') {
-        y = sys.y + sys.h + 22;
+        y = sys.y + sys.h + 44;
       } else {
         // middle portals: fan the agents to the right in a column
         x = sys.x + sys.w + 34;
@@ -418,6 +459,7 @@
       };
     });
 
+    var zoneLayer = el('g', { class: 'topo-zones', style: 'pointer-events:none' });
     var edgeLayer = el('g', { style: 'pointer-events:none' });
     // ── smart snap-align: dragged nodes snap to other nodes' centers and
     // edges; red guide lines show the active alignment while dragging ──
@@ -527,7 +569,7 @@
       return orthPath(a.x, a.y, px, py);
     }
 
-    function drawEdges() {
+    function drawEdgesRaw() {
       // Edge pool: one slot per rendered link, base + optional flow path.
       // Inbound links (internet -> agent/honeypot) render dim without flow;
       // capture/report links (-> platform) carry the marching pulse.
@@ -810,6 +852,7 @@
 
     sysNodes.forEach(function (n) {
       var g = el('g', { class: 'node', id: 'node-' + n.sys.id });
+      n.g = g;
       g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       // extruded side slab (bottom-right sliver = card thickness)
       el('rect', { x: 3, y: 5, width: n.w - 3, height: n.h, rx: 12, class: 'side3d' }, g);
@@ -967,6 +1010,7 @@
     }
     agentNodes.forEach(function (n) {
       var g = el('g', { class: 'node agent-node' });
+      n.g = g;
       g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       var title = el('title', {}, g);
       title.textContent = (n.a.kind === 'c2' ? 'C2 Agent' : 'Managed Beacon') + ' · ' + n.a.id;
@@ -1087,6 +1131,85 @@
         openHpInspector(n);
       });
     });
+
+    // ── zone panels: groups read as business segments, not loose cards ──
+    function zoneBoxFor(nodes, padX, padTop, padBottom) {
+      if (!nodes.length) return null;
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      nodes.forEach(function (n) {
+        x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y);
+        x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h);
+      });
+      return {
+        x: x0 - padX, y: y0 - padTop,
+        w: (x1 - x0) + padX * 2, h: (y1 - y0) + padTop + padBottom,
+      };
+    }
+    function zonePanel(box, color, label, count) {
+      if (!box) return;
+      if (box.x + box.w > W - 8) box.w = W - 8 - box.x;
+      if (box.x < 8) { box.w += box.x - 8; box.x = 8; }
+      el('rect', { class: 'topo-zone', x: box.x, y: box.y, width: box.w, height: box.h, rx: 12,
+        style: 'stroke:' + color }, zoneLayer);
+      el('circle', { cx: box.x + 18, cy: box.y + 18, r: 3.5, style: 'fill:' + color }, zoneLayer);
+      var t = el('text', { class: 'topo-zone-label', x: box.x + 28, y: box.y + 22,
+        style: 'fill:' + color }, zoneLayer);
+      t.textContent = label;
+      if (count != null) {
+        var c = el('text', { class: 'topo-zone-count', x: box.x + box.w - 14, y: box.y + 22,
+          'text-anchor': 'end' }, zoneLayer);
+        c.textContent = count;
+      }
+    }
+    function drawZones() {
+      zoneLayer.innerHTML = '';
+      // internet boundary
+      zonePanel({ x: INT.cx + INT.ox - 56, y: INT.cy + INT.oy - 56, w: 112, h: 112 },
+                '#94a3b8', null, null);
+      // platform
+      zonePanel({ x: CORE.cx + CORE.ox - 68, y: CORE.cy + CORE.oy - 92, w: 136, h: 170 },
+                '#4f46e5', {{ _('平台控制区') | tojson }}, null);
+      // agent groups around their entry portal
+      Object.keys(agentGroups).forEach(function (key) {
+        var members = agentNodes.filter(function (n) { return String(n.a.system_id) === key; });
+        if (!members.length) return;
+        var sys = sysById[key];
+        var label = sys ? sys.sys.domain : {{ _('未归因 Agent') | tojson }};
+        zonePanel(zoneBoxFor(members, 14, 34, 8), '#ef4444',
+                  label + ' · ' + members.length + ' Agent', null);
+      });
+      // honeypot row
+      zonePanel(zoneBoxFor(hpNodes, 18, 36, 16), '#22c55e',
+                {{ _('蜜罐服务') | tojson }}, hpNodes.length);
+      // portals last: their label sits in the gap under the upper agent group
+      zonePanel(zoneBoxFor(sysNodes, 18, 30, 18), '#3b82f6',
+                {{ _('接入区 · 门户') | tojson }}, sysNodes.length);
+    }
+    function drawEdges() { drawEdgesRaw(); drawZones(); }
+
+    // HUD counts + search highlight
+    (function () {
+      var counts = document.getElementById('topo-counts');
+      if (counts) {
+        counts.innerHTML = {{ _('门户') | tojson }} + ' <b>' + sysNodes.length + '</b> · ' +
+          'Agent <b>' + agentNodes.length + '</b> · ' +
+          {{ _('蜜罐') | tojson }} + ' <b>' + hpNodes.length + '</b>';
+      }
+      var search = document.getElementById('topo-search');
+      function applyFilter() {
+        var q = (search && search.value || '').trim().toLowerCase();
+        function dim(g, hay) {
+          if (!g) return;
+          g.style.opacity = (!q || hay.toLowerCase().indexOf(q) >= 0) ? '' : '.2';
+        }
+        sysNodes.forEach(function (n) { dim(n.g, n.sys.name + ' ' + n.sys.domain); });
+        agentNodes.forEach(function (n) { dim(n.g, n.a.label + ' ' + n.a.ip + ' ' + (n.a.system_domain || '')); });
+        hpNodes.forEach(function (n) { dim(n.g, n.hp.name + ' ' + (n.hp.key || '')); });
+      }
+      if (search) search.addEventListener('input', applyFilter);
+    })();
+
+    drawZones();
 
     // ── canvas pan + click-empty deselect ───────────────────────────
     var pan = null;
