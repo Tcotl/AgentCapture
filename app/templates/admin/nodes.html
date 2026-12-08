@@ -43,6 +43,7 @@
         <span class="nt-zoom-pct" id="nt-zoom-pct">100%</span>
         <button type="button" id="nt-zoom-in" title="{{ _( '放大' ) }}">+</button>
         <button type="button" id="nt-zoom-fit" title="{{ _( '重置视图' ) }}">⤢</button>
+        <button type="button" id="nt-zoom-reset" title="{{ _( '重排布局' ) }}">↺</button>
       </div>
     </div>
     <aside class="node-topo-insp collapsed" id="nt-insp">
@@ -96,18 +97,120 @@
 
 <script id="node-topo-data" type="application/json">{{ node_topology | tojson }}</script>
 <script id="node-topo-layout" type="application/json">{{ node_topology_layout | tojson }}</script>
-<script src="/static/iso-topo.js?v=1"></script>
+<script src="/static/iso-topo.js?v=2"></script>
 <style>
   .node-topo-wrap { display: flex; align-items: stretch; position: relative; border-radius: 12px; overflow: hidden; }
   .nt-canvas-shell {
-    position: relative; flex: 1 1 auto; min-width: 0; display: flex; min-height: 540px;
-    background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%);
+    position: relative; flex: 1 1 auto; min-width: 0; display: flex; min-height: 580px;
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #0d1628 0%, #070b16 68%, #05070d 100%);
     overflow: hidden;
+    --iso-grid-line: rgba(148, 163, 184, 0.08);
+    --iso-hw-top: #1d2d4a;
+    --iso-hw-top-hi: #24385c;
+    --iso-hw-left: #132038;
+    --iso-hw-right: #0b1324;
+    --iso-hw-stroke: rgba(148, 163, 184, 0.38);
+    --iso-hw-stroke-hi: rgba(96, 165, 250, 0.62);
+    --iso-hw-sub: rgba(148, 163, 184, 0.28);
+    --iso-ped-fill: rgba(59, 130, 246, 0.06);
+    --iso-ped-stroke: rgba(148, 163, 184, 0.22);
+    --iso-ped-hit-stroke: rgba(96, 165, 250, 0.82);
+    --iso-ped-hit-inner: rgba(96, 165, 250, 0.34);
+    --iso-hit-glow: #3b82f6;
+    --iso-shadow: #020617;
+    --iso-zone-pill-bg: rgba(10, 16, 30, 0.88);
+    --iso-zone-blue-a: rgba(59, 130, 246, 0.12);
+    --iso-zone-blue-b: rgba(37, 99, 235, 0.04);
+    --iso-zone-blue-stroke: rgba(96, 165, 250, 0.34);
+    --iso-zone-blue-corner: rgba(96, 165, 250, 0.72);
+    --iso-zone-blue-text: #bfdbfe;
+    --iso-zone-slate-a: rgba(148, 163, 184, 0.08);
+    --iso-zone-slate-b: rgba(100, 116, 139, 0.03);
+    --iso-zone-slate-stroke: rgba(148, 163, 184, 0.24);
+    --iso-zone-slate-corner: rgba(148, 163, 184, 0.56);
+    --iso-zone-slate-text: #cbd5e1;
+    --iso-zone-amber-a: rgba(245, 158, 11, 0.12);
+    --iso-zone-amber-b: rgba(217, 119, 6, 0.04);
+    --iso-zone-amber-stroke: rgba(245, 158, 11, 0.34);
+    --iso-zone-amber-corner: rgba(245, 158, 11, 0.70);
+    --iso-zone-amber-text: #fde68a;
+    --iso-zone-crimson-a: rgba(244, 63, 94, 0.12);
+    --iso-zone-crimson-b: rgba(190, 18, 60, 0.04);
+    --iso-zone-crimson-stroke: rgba(251, 113, 133, 0.36);
+    --iso-zone-crimson-corner: rgba(251, 113, 133, 0.72);
+    --iso-zone-crimson-text: #fecdd3;
+    --iso-zone-emerald-a: rgba(52, 211, 153, 0.11);
+    --iso-zone-emerald-b: rgba(16, 185, 129, 0.035);
+    --iso-zone-emerald-stroke: rgba(52, 211, 153, 0.32);
+    --iso-zone-emerald-corner: rgba(52, 211, 153, 0.68);
+    --iso-zone-emerald-text: #a7f3d0;
+    --iso-card-bg: rgba(13, 20, 36, 0.90);
+    --iso-card-stroke: rgba(148, 163, 184, 0.22);
+    --iso-card-shadow: rgba(2, 6, 23, 0.52);
+    --iso-tether: rgba(148, 163, 184, 0.32);
+    --iso-hud-bg: rgba(13, 20, 36, 0.88);
+    --iso-hud-well: rgba(7, 11, 22, 0.86);
+    --iso-hud-border: rgba(148, 163, 184, 0.18);
+    --iso-pill-bg: rgba(13, 20, 36, 0.92);
+  }
+  [data-theme="light"] .nt-canvas-shell {
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #ffffff 0%, #f4f6fa 68%, #ebeef5 100%);
+    --iso-grid-line: rgba(59, 130, 246, 0.10);
+    --iso-hw-top: #f1f5f9;
+    --iso-hw-top-hi: #ffffff;
+    --iso-hw-left: #dbeafe;
+    --iso-hw-right: #bfdbfe;
+    --iso-hw-stroke: #64748b;
+    --iso-hw-stroke-hi: #2563eb;
+    --iso-hw-sub: rgba(30, 64, 175, 0.35);
+    --iso-ped-fill: rgba(59, 130, 246, 0.08);
+    --iso-ped-stroke: rgba(15, 23, 42, 0.16);
+    --iso-ped-hit-stroke: rgba(37, 99, 235, 0.78);
+    --iso-ped-hit-inner: rgba(37, 99, 235, 0.30);
+    --iso-hit-glow: #3b82f6;
+    --iso-shadow: #0f172a;
+    --iso-zone-pill-bg: rgba(255, 255, 255, 0.92);
+    --iso-zone-blue-a: rgba(59, 130, 246, 0.08);
+    --iso-zone-blue-b: rgba(37, 99, 235, 0.025);
+    --iso-zone-blue-stroke: rgba(37, 99, 235, 0.28);
+    --iso-zone-blue-corner: rgba(37, 99, 235, 0.68);
+    --iso-zone-blue-text: #1d4ed8;
+    --iso-zone-slate-a: rgba(100, 116, 139, 0.07);
+    --iso-zone-slate-b: rgba(100, 116, 139, 0.02);
+    --iso-zone-slate-stroke: rgba(71, 85, 105, 0.26);
+    --iso-zone-slate-corner: rgba(51, 65, 85, 0.56);
+    --iso-zone-slate-text: #334155;
+    --iso-zone-amber-a: rgba(245, 158, 11, 0.09);
+    --iso-zone-amber-b: rgba(217, 119, 6, 0.025);
+    --iso-zone-amber-stroke: rgba(217, 119, 6, 0.30);
+    --iso-zone-amber-corner: rgba(217, 119, 6, 0.68);
+    --iso-zone-amber-text: #b45309;
+    --iso-zone-crimson-a: rgba(244, 63, 94, 0.08);
+    --iso-zone-crimson-b: rgba(225, 29, 72, 0.02);
+    --iso-zone-crimson-stroke: rgba(225, 29, 72, 0.30);
+    --iso-zone-crimson-corner: rgba(225, 29, 72, 0.68);
+    --iso-zone-crimson-text: #be123c;
+    --iso-zone-emerald-a: rgba(16, 185, 129, 0.08);
+    --iso-zone-emerald-b: rgba(5, 150, 105, 0.02);
+    --iso-zone-emerald-stroke: rgba(5, 150, 105, 0.28);
+    --iso-zone-emerald-corner: rgba(5, 150, 105, 0.65);
+    --iso-zone-emerald-text: #047857;
+    --iso-card-bg: rgba(255, 255, 255, 0.94);
+    --iso-card-stroke: rgba(15, 23, 42, 0.13);
+    --iso-card-shadow: rgba(15, 23, 42, 0.12);
+    --iso-tether: rgba(100, 116, 139, 0.42);
+    --iso-hud-bg: rgba(255, 255, 255, 0.90);
+    --iso-hud-well: #f1f5f9;
+    --iso-hud-border: rgba(15, 23, 42, 0.12);
+    --iso-pill-bg: rgba(255, 255, 255, 0.95);
   }
   .nt-canvas-shell #node-topo-svg { width: 100%; height: auto; display: block; touch-action: none; }
   .nt-vignette {
     pointer-events: none; position: absolute; inset: 0; z-index: 4;
-    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8, 8, 8, 0.36) 100%);
+    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 72%, rgba(2, 6, 23, 0.24) 100%);
+  }
+  [data-theme="light"] .nt-vignette {
+    background: radial-gradient(ellipse 90% 85% at 50% 50%, transparent 76%, rgba(15, 23, 42, 0.06) 100%);
   }
   .nt-tools {
     position: absolute; top: 12px; left: 12px; right: 12px; z-index: 7;
@@ -117,85 +220,85 @@
   .nt-tools > * { pointer-events: auto; }
   .nt-dock {
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-    padding: 5px; border-radius: 16px;
-    background: rgba(29, 29, 29, 0.86);
+    padding: 5px; border-radius: 14px;
+    background: var(--iso-hud-bg);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.085);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+    border: 1px solid var(--iso-hud-border);
+    box-shadow: 0 6px 20px var(--iso-card-shadow);
   }
   .nt-tab {
-    padding: 6px 12px; border-radius: 11px; font-size: 12px; font-weight: 500;
-    color: #9ca3af; background: transparent; border: 1px solid transparent;
+    padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    color: var(--muted-foreground); background: transparent; border: 1px solid transparent;
   }
   .nt-tab.on {
-    color: #eaeae8; background: rgba(28, 28, 26, 0.96);
-    border-color: rgba(255, 255, 255, 0.13);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+    color: var(--theme-accent, #3b82f6); background: rgba(59, 130, 246, 0.12);
+    border-color: rgba(59, 130, 246, 0.28);
   }
   .nt-search-well {
     display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
-    border-radius: 11px; background: rgba(23, 23, 23, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.075); color: #8f8f8f;
+    border-radius: 9px; background: var(--iso-hud-well);
+    border: 1px solid var(--iso-hud-border); color: var(--muted-foreground);
     transition: border-color 150ms ease;
   }
-  .nt-search-well:focus-within { border-color: rgba(255, 255, 255, 0.24); color: #d4d4d4; }
+  .nt-search-well:focus-within { border-color: var(--ring); color: var(--foreground); }
   .nt-search {
     width: 196px; height: 100%; padding: 0; border: 0; outline: none;
-    background: transparent !important; color: #e5e5e5 !important; font-size: 12.5px;
+    background: transparent !important; color: var(--foreground) !important; font-size: 12.5px;
     box-shadow: none !important;
   }
-  .nt-search::placeholder { color: #737373; }
+  .nt-search::placeholder { color: var(--muted-foreground); }
   .nt-filter {
-    width: auto; height: 32px; padding: 0 10px; border-radius: 11px;
-    border: 1px solid rgba(255, 255, 255, 0.085);
-    background: rgba(28, 28, 26, 0.90) !important; color: #e0e0de !important;
+    width: auto; height: 32px; padding: 0 10px; border-radius: 9px;
+    border: 1px solid var(--iso-hud-border);
+    background: var(--iso-hud-well) !important; color: var(--foreground) !important;
     font-size: 12px;
   }
   .nt-metrics {
     margin-left: auto; display: flex; gap: 10px; align-items: center;
-    font-size: 11.5px; color: #9a9a9a; font-family: ui-monospace, "SF Mono", "Fira Code", monospace;
-    background: rgba(26, 26, 26, 0.84); backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px;
-    padding: 7px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+    font-size: 11.5px; color: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace;
+    background: var(--iso-hud-bg); backdrop-filter: blur(12px);
+    border: 1px solid var(--iso-hud-border); border-radius: 999px;
+    padding: 7px 14px; box-shadow: 0 6px 20px var(--iso-card-shadow);
   }
-  .nt-metrics b { color: #e8e8e8; font-weight: 600; margin-right: 2px; }
+  .nt-metrics b { color: var(--foreground); font-weight: 600; margin-right: 2px; }
   .nt-legend {
     position: absolute; left: 12px; bottom: 12px; z-index: 7;
     display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-    padding: 7px 13px; border-radius: 13px; font-size: 11.5px;
-    color: #9e9e9e; background: rgba(26, 26, 26, 0.84);
+    padding: 7px 13px; border-radius: 12px; font-size: 11.5px;
+    color: var(--muted-foreground); background: var(--iso-hud-bg);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+    border: 1px solid var(--iso-hud-border);
+    box-shadow: 0 6px 20px var(--iso-card-shadow);
   }
-  .nt-lg { display: inline-flex; align-items: center; gap: 6px; color: #c8c8c8; }
+  .nt-lg { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); }
   .nt-lg i { width: 12px; height: 2px; border-radius: 2px; display: inline-block; }
-  .nt-lg i.fresh { background: #8bc3dc; }
-  .nt-lg i.stale { background: #d6ba78; }
-  .nt-lg i.off { background: #dc7894; }
-  .nt-hint { border-left: 1px solid rgba(255, 255, 255, 0.1); padding-left: 12px; color: #787878; }
+  .nt-lg i.fresh { background: var(--theme-accent, #3b82f6); }
+  .nt-lg i.stale { background: var(--warning, #f59e0b); }
+  .nt-lg i.off { background: var(--danger, #f43f5e); }
+  .nt-hint { border-left: 1px solid var(--iso-hud-border); padding-left: 12px; color: var(--muted-foreground); }
   .nt-zoom {
     position: absolute; right: 12px; bottom: 12px; z-index: 7;
     display: flex; align-items: center; gap: 3px; padding: 4px 6px;
-    border-radius: 13px; background: rgba(26, 26, 26, 0.84);
+    border-radius: 12px; background: var(--iso-hud-bg);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+    border: 1px solid var(--iso-hud-border);
+    box-shadow: 0 6px 20px var(--iso-card-shadow);
   }
   .nt-zoom button {
     width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent;
-    color: #d4d4d4; font-size: 15px; line-height: 1; cursor: pointer;
+    color: var(--foreground); font-size: 15px; line-height: 1; cursor: pointer;
     transition: background-color 150ms ease, color 150ms ease;
   }
-  .nt-zoom button:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
-  .nt-zoom-pct { min-width: 42px; text-align: center; font: 11px ui-monospace, "Fira Code", monospace; color: #d4d4d4; }
+  .nt-zoom button:hover { background: var(--accent); color: var(--theme-accent, #3b82f6); }
+  .nt-zoom-pct { min-width: 42px; text-align: center; font: 11px "Fira Code", ui-monospace, monospace; color: var(--muted-foreground); }
   #node-topo-svg { flex: 1; min-width: 0; background: transparent; }
   #node-topo-svg #nt-edges, #node-topo-svg #nt-zones { pointer-events: none; }
   #node-topo-svg .nt-zone-box { pointer-events: all; cursor: move; }
-  #node-topo-svg .nt-edge { fill: none; stroke: rgba(139, 195, 220, 0.42); stroke-width: 1.2; stroke-dasharray: 4 4; stroke-linecap: round; }
-  #node-topo-svg .nt-edge.stale { stroke: rgba(214, 182, 120, 0.78); stroke-dasharray: none; }
-  #node-topo-svg .nt-edge.off { stroke: rgba(208, 108, 134, 0.82); stroke-dasharray: 5 4.5; animation: nt-dash-flow 2s linear infinite; }
-  #node-topo-svg .nt-flow { fill: none; stroke: rgba(139, 195, 220, 0.86); stroke-width: 1.4;
+  #node-topo-svg .nt-edge { fill: none; stroke: rgba(96, 165, 250, 0.45); stroke-width: 1.3; stroke-dasharray: 4 4; stroke-linecap: round; }
+  [data-theme="light"] #node-topo-svg .nt-edge { stroke: rgba(37, 99, 235, 0.42); }
+  #node-topo-svg .nt-edge.stale { stroke: rgba(245, 158, 11, 0.80); stroke-dasharray: none; }
+  #node-topo-svg .nt-edge.off { stroke: rgba(244, 63, 94, 0.82); stroke-dasharray: 5 4.5; animation: nt-dash-flow 2s linear infinite; }
+  #node-topo-svg .nt-flow { fill: none; stroke: var(--theme-accent, #3b82f6); stroke-opacity: 0.92; stroke-width: 1.6;
     stroke-dasharray: 6 30; stroke-linecap: round; animation: nt-dash-flow 1.8s linear infinite; }
   @keyframes nt-dash-flow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
   @keyframes nt-pulse-ring { 0%, 100% { opacity: 0.84; } 50% { opacity: 1; } }
@@ -203,29 +306,29 @@
     #node-topo-svg .nt-flow, #node-topo-svg .nt-edge.off, #node-topo-svg .hit-ring-pulse { animation: none; }
   }
   #node-topo-svg .hit-ring-pulse { animation: nt-pulse-ring 3.6s ease-in-out infinite; }
-  #node-topo-svg .nt-edge-pill-bg { fill: rgba(26, 26, 26, 0.90); stroke: rgba(255, 255, 255, 0.09); stroke-width: 0.9; }
-  #node-topo-svg .nt-edge-pill-bg.stale { fill: rgba(40, 35, 26, 0.92); stroke: rgba(212, 184, 118, 0.30); }
-  #node-topo-svg .nt-edge-pill-bg.off { fill: rgba(45, 31, 34, 0.92); stroke: rgba(214, 118, 144, 0.36); }
-  #node-topo-svg .nt-edge-label { font-size: 10px; fill: #a8a8a8; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
-  #node-topo-svg .nt-edge-label.stale { fill: #d4bc8c; }
-  #node-topo-svg .nt-edge-label.off { fill: #d896a7; }
+  #node-topo-svg .nt-edge-pill-bg { fill: var(--iso-pill-bg); stroke: var(--iso-card-stroke); stroke-width: 0.9; }
+  #node-topo-svg .nt-edge-pill-bg.stale { stroke: rgba(245, 158, 11, 0.45); }
+  #node-topo-svg .nt-edge-pill-bg.off { stroke: rgba(244, 63, 94, 0.45); }
+  #node-topo-svg .nt-edge-label { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; }
+  #node-topo-svg .nt-edge-label.stale { fill: #d97706; }
+  #node-topo-svg .nt-edge-label.off { fill: #f43f5e; }
   #node-topo-svg g.nt-node, #node-topo-svg g.nt-core { cursor: pointer; transition: opacity 200ms ease; }
   #node-topo-svg .iso-icon-lift { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
   #node-topo-svg g.nt-node:hover .iso-icon-lift,
   #node-topo-svg g.nt-core:hover .iso-icon-lift { transform: translateY(-3px); }
   #node-topo-svg .nt-card {
-    fill: rgba(27, 27, 27, 0.88); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1;
-    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.48));
+    fill: var(--iso-card-bg); stroke: var(--iso-card-stroke); stroke-width: 1;
+    filter: drop-shadow(0 6px 14px var(--iso-card-shadow));
     transition: stroke 160ms ease;
   }
   #node-topo-svg g.nt-node:hover .nt-card,
-  #node-topo-svg g.nt-core:hover .nt-card { stroke: rgba(255, 255, 255, 0.45); }
+  #node-topo-svg g.nt-core:hover .nt-card { stroke: var(--ring); }
   #node-topo-svg g.nt-node.selected .nt-card,
-  #node-topo-svg g.nt-core.selected .nt-card { stroke: rgba(255, 255, 255, 0.78); stroke-width: 1.3; }
-  #node-topo-svg .nt-name { font-size: 11.5px; font-weight: 500; fill: #e8e8e8; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
-  #node-topo-svg .nt-meta { font-size: 10px; fill: #9c9c9c; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #node-topo-svg g.nt-core.selected .nt-card { stroke: var(--theme-accent, #3b82f6); stroke-width: 1.5; }
+  #node-topo-svg .nt-name { font-size: 11.5px; font-weight: 600; fill: var(--foreground); font-family: "Fira Code", ui-monospace, monospace; }
+  #node-topo-svg .nt-meta { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; }
   #node-topo-svg .nt-badge-pill { rx: 4; }
-  #node-topo-svg .nt-badge-txt { font-size: 9.5px; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #node-topo-svg .nt-badge-txt { font-size: 9.5px; font-family: "Fira Code", ui-monospace, monospace; }
   #node-topo-svg .iso-dimmed { opacity: 0.16; }
   .node-topo-insp {
     flex: none; width: 320px;
@@ -344,8 +447,16 @@
   function zoneOrient(z) {
     if (zoneAnchors[z]) return zoneAnchors[z].o;
     var idx = Object.keys(zoneAnchors).length;
-    zoneAnchors[z] = { x: core.x + core.w + 180, y: core.y + idx * 60, o: 'v' };
-    return 'v';
+    var slots = [
+      { x: core.x + core.w + 150, y: core.y - 30, o: 'v' },
+      { x: core.x - CW - 186, y: core.y - 30, o: 'v' },
+      { x: core.x - 120, y: core.y + core.h + 90, o: 'h' },
+      { x: core.x - 120, y: core.y - CH - 130, o: 'h' },
+    ];
+    var pick = slots[idx % slots.length];
+    var ringOff = Math.floor(idx / slots.length) * 64;
+    zoneAnchors[z] = { x: pick.x + ringOff, y: pick.y + ringOff, o: pick.o };
+    return pick.o;
   }
   function arrangeZone(z) {
     var nodes = zoneMembers(z);
@@ -413,7 +524,7 @@
   }
 
   function zoneTheme(z) {
-    if (z === CORE_ZONE_LABEL) return 'cyan';
+    if (z === CORE_ZONE_LABEL) return 'blue';
     if (/DMZ/i.test(z)) return 'amber';
     if (/核心/.test(z)) return 'crimson';
     if (/管理|办公/.test(z)) return 'emerald';
@@ -550,18 +661,19 @@
     applyView();
   }
   function fitViewBox() {
-    // keep every node, label and zone on-canvas no matter how many nodes
-    var x0 = core.x - 70, y0 = core.y - 60, x1 = core.x + core.w + 70, y1 = core.y + core.h + 40;
+    // keep every node, label and zone clear of the top/bottom floating HUD
+    var x0 = core.x - 42, y0 = core.y - 32, x1 = core.x + core.w + 42, y1 = core.y + core.h + 24;
     NODES.forEach(function (n) {
       var b = contentBBox(n);
       if (!b) return;
-      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
-      x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+      x0 = Math.min(x0, b.x - 24); y0 = Math.min(y0, b.y - 40);
+      x1 = Math.max(x1, b.x + b.w + 24); y1 = Math.max(y1, b.y + b.h + 24);
     });
-    var pad = 46;
-    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
-    FIT = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-    view = { x: x0, y: y0, w: FIT.w, h: FIT.h };
+    x0 -= 64; x1 += 64; y0 -= 82; y1 += 68;
+    var w = Math.max(820, x1 - x0), h = Math.max(420, y1 - y0);
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    FIT = { x: cx - w / 2, y: cy - h / 2, w: w, h: h };
+    view = { x: FIT.x, y: FIT.y, w: FIT.w, h: FIT.h };
     applyView();
   }
 
@@ -681,22 +793,22 @@
     // 2.5D Obsidian k8s-worker pedestal (double-ring highlighted base)
     if (window.IsoTopo) {
       IsoTopo.drawPedestalNode(coreGroup, cx, pedY, 'k8s-worker', {
-        prefix: 'ntiso', isHit: true, accent: '#8bc3dc', scale: 1.18,
+        prefix: 'ntiso', isHit: true, accent: 'var(--theme-accent, #3b82f6)', scale: 1.18,
       });
     }
     // vertical tether connecting 3D icon top to floating 2D card
     var cardH = 54, cardY = 14, cardW = core.w - 16, cardX = 8;
     el('line', {
       x1: cx, y1: pedY - 30, x2: cx, y2: cardY + cardH + 2,
-      stroke: 'rgba(255,255,255,0.34)', 'stroke-width': 1,
+      stroke: 'var(--iso-tether)', 'stroke-width': 1,
     }, coreGroup);
-    el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'rgba(255,255,255,0.75)' }, coreGroup);
+    el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'var(--theme-accent, #3b82f6)' }, coreGroup);
     // floating matte carbon card
     el('rect', {
       class: 'nt-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 10,
-      style: 'stroke:rgba(255,255,255,0.48)',
+      style: 'stroke:var(--theme-accent, #3b82f6);stroke-opacity:.55',
     }, coreGroup);
-    el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: '#8bc3dc' }, coreGroup);
+    el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: 'var(--theme-accent, #3b82f6)' }, coreGroup);
     var t1 = el('text', { class: 'nt-name', x: cardX + 22, y: cardY + 21 }, coreGroup);
     t1.textContent = {{ _( '主控制台' ) | tojson }};
     var online = NODES.filter(function (n) { return freshClass(n) === 'fresh'; }).length;
@@ -704,11 +816,11 @@
     var bw = Math.max(32, badgeTxt.length * 7 + 12);
     el('rect', {
       x: cardX + cardW - bw - 8, y: cardY + 8, width: bw, height: 16, rx: 8,
-      fill: '#d4d4d4',
+      fill: 'var(--theme-accent, #3b82f6)',
     }, coreGroup);
     var bt = el('text', {
       x: cardX + cardW - 8 - bw / 2, y: cardY + 19, 'text-anchor': 'middle',
-      style: 'fill:#171717;font-size:9.5px;font-weight:600;font-family:ui-monospace,monospace',
+      style: 'fill:#ffffff;font-size:9.5px;font-weight:600;font-family:ui-monospace,monospace',
     }, coreGroup);
     bt.textContent = badgeTxt;
     // second row: builtin node or site_id
@@ -718,7 +830,7 @@
     if (bn) {
       var bnUp = freshClass(bn) === 'fresh';
       t2.textContent = (bn.listen || {{ site_id | tojson }}) + ' · ' + (bnUp ? {{ _('在线') | tojson }} : {{ _('离线') | tojson }});
-      t2.style.fill = bnUp ? '#8bc3dc' : '#dc7894';
+      t2.style.fill = bnUp ? 'var(--success, #34d399)' : 'var(--danger, #f43f5e)';
     } else {
       t2.textContent = {{ site_id | tojson }};
     }
@@ -732,7 +844,7 @@
     var g = el('g', { class: 'nt-node' }, nodeLayer);
     g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
     var state = freshClass(n);
-    var dotColor = state === 'fresh' ? '#8bc3dc' : state === 'stale' ? '#d6ba78' : '#dc7894';
+    var dotColor = state === 'fresh' ? 'var(--success, #34d399)' : state === 'stale' ? 'var(--warning, #f59e0b)' : 'var(--danger, #f43f5e)';
     var isAlert = state !== 'fresh';
     // hit box
     el('rect', { x: 0, y: 0, width: CW, height: CH, fill: 'transparent' }, g);
@@ -746,18 +858,18 @@
     var cardX = 8, cardY = 8, cardW = CW - 16, cardH = 52;
     el('line', {
       x1: cx, y1: pedY - 22, x2: cx, y2: cardY + cardH + 2,
-      stroke: isAlert ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.16)',
+      stroke: 'var(--iso-tether)',
       'stroke-width': 1,
       'stroke-dasharray': isAlert ? '' : '2 2',
     }, g);
     el('circle', {
       cx: cx, cy: cardY + cardH + 2, r: 1.7,
-      fill: isAlert ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.32)',
+      fill: dotColor,
     }, g);
     // floating matte carbon card
     el('rect', {
       class: 'nt-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
-      style: isAlert ? 'stroke:rgba(255,255,255,0.38)' : '',
+      style: isAlert ? ('stroke:' + dotColor + ';stroke-opacity:.55') : '',
     }, g);
     el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: dotColor }, g);
     var name = el('text', { class: 'nt-name', x: cardX + 21, y: cardY + 21 }, g);
@@ -765,9 +877,9 @@
     // right-side status/pending pill
     var badgeLabel = n.pending > 0 ? ({{ _('待执行') | tojson }} + ' ' + n.pending) : ({{ _('挂载') | tojson }} + ' ' + n.services);
     var bw = Math.max(36, badgeLabel.length * 7.5 + 10);
-    var badgeFill = state === 'off' ? 'rgba(74,42,50,0.75)' : (state === 'stale' || n.pending > 0 ? 'rgba(66,56,36,0.75)' : 'rgba(255,255,255,0.06)');
-    var badgeStroke = state === 'off' ? 'rgba(206,116,140,0.3)' : (state === 'stale' || n.pending > 0 ? 'rgba(204,174,110,0.3)' : 'rgba(255,255,255,0.1)');
-    var badgeColor = state === 'off' ? '#d896a7' : (state === 'stale' || n.pending > 0 ? '#d4bc8c' : '#a3a3a3');
+    var badgeFill = state === 'off' ? 'rgba(244,63,94,0.14)' : (state === 'stale' || n.pending > 0 ? 'rgba(245,158,11,0.14)' : 'rgba(59,130,246,0.12)');
+    var badgeStroke = state === 'off' ? 'rgba(244,63,94,0.35)' : (state === 'stale' || n.pending > 0 ? 'rgba(245,158,11,0.35)' : 'rgba(59,130,246,0.30)');
+    var badgeColor = state === 'off' ? '#f43f5e' : (state === 'stale' || n.pending > 0 ? '#d97706' : 'var(--theme-accent, #3b82f6)');
     el('rect', {
       class: 'nt-badge-pill', x: cardX + cardW - bw - 7, y: cardY + 29, width: bw, height: 16,
       fill: badgeFill, stroke: badgeStroke, 'stroke-width': 0.8,
@@ -1092,6 +1204,30 @@
     zoomAt(1 / 1.3, r.left + r.width / 2, r.top + r.height / 2);
   });
   document.getElementById('nt-zoom-fit').addEventListener('click', fitViewBox);
+  var ntResetBtn = document.getElementById('nt-zoom-reset');
+  if (ntResetBtn) ntResetBtn.addEventListener('click', function () {
+    core.x = CORE0.x; core.y = CORE0.y;
+    if (coreGroup) coreGroup.setAttribute('transform', 'translate(' + core.x + ',' + core.y + ')');
+    zoneAnchors = {};
+    var uRing = 0;
+    var unzoned = NODES.filter(function (x) { return !x.is_builtin && !x.zone; });
+    NODES.forEach(function (n) {
+      if (n.is_builtin || n.zone) return;
+      var angle = -Math.PI / 2 + (uRing * 2 * Math.PI) / Math.max(unzoned.length, 1);
+      uRing += 1;
+      n.x = core.x + core.w / 2 + Math.cos(angle) * 380 - CW / 2;
+      n.y = core.y + core.h / 2 + Math.sin(angle) * 200 - CH / 2;
+      if (cardRefs[n.id]) cardRefs[n.id].g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+    });
+    var zNames = [];
+    NODES.forEach(function (n) {
+      if (!n.is_builtin && n.zone && zNames.indexOf(n.zone) < 0) zNames.push(n.zone);
+    });
+    zNames.forEach(function (z) { arrangeZone(z); });
+    resolveZoneOverlaps();
+    fitViewBox();
+    saveLayout();
+  });
 
   drawCore();
   // zoned nodes take their grid positions before anything draws

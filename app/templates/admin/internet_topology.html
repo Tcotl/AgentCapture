@@ -37,19 +37,124 @@
   .pal-legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted-foreground); padding: 2px; }
   .pal-legend .lg { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
   /* ── canvas ─────────────────────────────────────────────────────── */
-  #topo-canvas-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 600px;
-    border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px; overflow: hidden;
-    background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%); }
+  /* ── 2.5D isometric theme tokens bound to AgentCapture system palette ── */
+  #topo-canvas-wrap {
+    position: relative; flex: 1 1 auto; min-width: 0; height: 640px;
+    border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #0d1628 0%, #070b16 68%, #05070d 100%);
+    --iso-grid-line: rgba(148, 163, 184, 0.08);
+    --iso-hw-top: #1d2d4a;
+    --iso-hw-top-hi: #24385c;
+    --iso-hw-left: #132038;
+    --iso-hw-right: #0b1324;
+    --iso-hw-stroke: rgba(148, 163, 184, 0.38);
+    --iso-hw-stroke-hi: rgba(96, 165, 250, 0.62);
+    --iso-hw-sub: rgba(148, 163, 184, 0.28);
+    --iso-ped-fill: rgba(59, 130, 246, 0.06);
+    --iso-ped-stroke: rgba(148, 163, 184, 0.22);
+    --iso-ped-hit-stroke: rgba(96, 165, 250, 0.82);
+    --iso-ped-hit-inner: rgba(96, 165, 250, 0.34);
+    --iso-hit-glow: #3b82f6;
+    --iso-shadow: #020617;
+    --iso-zone-pill-bg: rgba(10, 16, 30, 0.88);
+    --iso-zone-blue-a: rgba(59, 130, 246, 0.12);
+    --iso-zone-blue-b: rgba(37, 99, 235, 0.04);
+    --iso-zone-blue-stroke: rgba(96, 165, 250, 0.34);
+    --iso-zone-blue-corner: rgba(96, 165, 250, 0.72);
+    --iso-zone-blue-text: #bfdbfe;
+    --iso-zone-slate-a: rgba(148, 163, 184, 0.08);
+    --iso-zone-slate-b: rgba(100, 116, 139, 0.03);
+    --iso-zone-slate-stroke: rgba(148, 163, 184, 0.24);
+    --iso-zone-slate-corner: rgba(148, 163, 184, 0.56);
+    --iso-zone-slate-text: #cbd5e1;
+    --iso-zone-amber-a: rgba(245, 158, 11, 0.12);
+    --iso-zone-amber-b: rgba(217, 119, 6, 0.04);
+    --iso-zone-amber-stroke: rgba(245, 158, 11, 0.34);
+    --iso-zone-amber-corner: rgba(245, 158, 11, 0.70);
+    --iso-zone-amber-text: #fde68a;
+    --iso-zone-crimson-a: rgba(244, 63, 94, 0.12);
+    --iso-zone-crimson-b: rgba(190, 18, 60, 0.04);
+    --iso-zone-crimson-stroke: rgba(251, 113, 133, 0.36);
+    --iso-zone-crimson-corner: rgba(251, 113, 133, 0.72);
+    --iso-zone-crimson-text: #fecdd3;
+    --iso-zone-emerald-a: rgba(52, 211, 153, 0.11);
+    --iso-zone-emerald-b: rgba(16, 185, 129, 0.035);
+    --iso-zone-emerald-stroke: rgba(52, 211, 153, 0.32);
+    --iso-zone-emerald-corner: rgba(52, 211, 153, 0.68);
+    --iso-zone-emerald-text: #a7f3d0;
+    --iso-card-bg: rgba(13, 20, 36, 0.90);
+    --iso-card-stroke: rgba(148, 163, 184, 0.22);
+    --iso-card-shadow: rgba(2, 6, 23, 0.52);
+    --iso-agent-card-bg: rgba(26, 14, 24, 0.92);
+    --iso-tether: rgba(148, 163, 184, 0.32);
+    --iso-hud-bg: rgba(13, 20, 36, 0.88);
+    --iso-hud-well: rgba(7, 11, 22, 0.86);
+    --iso-hud-border: rgba(148, 163, 184, 0.18);
+  }
+  [data-theme="light"] #topo-canvas-wrap {
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #ffffff 0%, #f4f6fa 68%, #ebeef5 100%);
+    --iso-grid-line: rgba(59, 130, 246, 0.10);
+    --iso-hw-top: #f1f5f9;
+    --iso-hw-top-hi: #ffffff;
+    --iso-hw-left: #dbeafe;
+    --iso-hw-right: #bfdbfe;
+    --iso-hw-stroke: #64748b;
+    --iso-hw-stroke-hi: #2563eb;
+    --iso-hw-sub: rgba(30, 64, 175, 0.35);
+    --iso-ped-fill: rgba(59, 130, 246, 0.08);
+    --iso-ped-stroke: rgba(15, 23, 42, 0.16);
+    --iso-ped-hit-stroke: rgba(37, 99, 235, 0.78);
+    --iso-ped-hit-inner: rgba(37, 99, 235, 0.30);
+    --iso-hit-glow: #3b82f6;
+    --iso-shadow: #0f172a;
+    --iso-zone-pill-bg: rgba(255, 255, 255, 0.92);
+    --iso-zone-blue-a: rgba(59, 130, 246, 0.08);
+    --iso-zone-blue-b: rgba(37, 99, 235, 0.025);
+    --iso-zone-blue-stroke: rgba(37, 99, 235, 0.28);
+    --iso-zone-blue-corner: rgba(37, 99, 235, 0.68);
+    --iso-zone-blue-text: #1d4ed8;
+    --iso-zone-slate-a: rgba(100, 116, 139, 0.07);
+    --iso-zone-slate-b: rgba(100, 116, 139, 0.02);
+    --iso-zone-slate-stroke: rgba(71, 85, 105, 0.26);
+    --iso-zone-slate-corner: rgba(51, 65, 85, 0.56);
+    --iso-zone-slate-text: #334155;
+    --iso-zone-amber-a: rgba(245, 158, 11, 0.09);
+    --iso-zone-amber-b: rgba(217, 119, 6, 0.025);
+    --iso-zone-amber-stroke: rgba(217, 119, 6, 0.30);
+    --iso-zone-amber-corner: rgba(217, 119, 6, 0.68);
+    --iso-zone-amber-text: #b45309;
+    --iso-zone-crimson-a: rgba(244, 63, 94, 0.08);
+    --iso-zone-crimson-b: rgba(225, 29, 72, 0.02);
+    --iso-zone-crimson-stroke: rgba(225, 29, 72, 0.30);
+    --iso-zone-crimson-corner: rgba(225, 29, 72, 0.68);
+    --iso-zone-crimson-text: #be123c;
+    --iso-zone-emerald-a: rgba(16, 185, 129, 0.08);
+    --iso-zone-emerald-b: rgba(5, 150, 105, 0.02);
+    --iso-zone-emerald-stroke: rgba(5, 150, 105, 0.28);
+    --iso-zone-emerald-corner: rgba(5, 150, 105, 0.65);
+    --iso-zone-emerald-text: #047857;
+    --iso-card-bg: rgba(255, 255, 255, 0.94);
+    --iso-card-stroke: rgba(15, 23, 42, 0.13);
+    --iso-card-shadow: rgba(15, 23, 42, 0.12);
+    --iso-agent-card-bg: rgba(255, 241, 242, 0.94);
+    --iso-tether: rgba(100, 116, 139, 0.42);
+    --iso-hud-bg: rgba(255, 255, 255, 0.90);
+    --iso-hud-well: #f1f5f9;
+    --iso-hud-border: rgba(15, 23, 42, 0.12);
+  }
   .topo-vignette { pointer-events: none; position: absolute; inset: 0; z-index: 3;
-    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8, 8, 8, .36) 100%); }
+    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 72%, rgba(2, 6, 23, .24) 100%); }
+  [data-theme="light"] .topo-vignette {
+    background: radial-gradient(ellipse 90% 85% at 50% 50%, transparent 76%, rgba(15, 23, 42, .06) 100%); }
   #topo-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; background: transparent; }
   #topo-svg.panning { cursor: grabbing; }
-  #topo-svg .edge { fill: none; stroke: rgba(139, 195, 220, .38); stroke-width: 1.25; stroke-dasharray: 4 4; stroke-linecap: round; }
-  #topo-svg .edge.dim { stroke: rgba(255, 255, 255, .20); stroke-width: 1.1; stroke-dasharray: 3.5 4.5; }
-  #topo-svg .edge.edge-agent { stroke: rgba(208, 108, 134, .82); stroke-width: 1.3; stroke-dasharray: 5 4.5; animation: topo-dash 2s linear infinite; }
-  #topo-svg .edge-flow { fill: none; stroke: rgba(139, 195, 220, .86); stroke-width: 1.5;
+  #topo-svg .edge { fill: none; stroke: rgba(96, 165, 250, .42); stroke-width: 1.3; stroke-dasharray: 4 4; stroke-linecap: round; }
+  [data-theme="light"] #topo-svg .edge { stroke: rgba(37, 99, 235, .40); }
+  #topo-svg .edge.dim { stroke: var(--muted-foreground); stroke-opacity: .32; stroke-width: 1.15; stroke-dasharray: 3.5 4.5; }
+  #topo-svg .edge.edge-agent { stroke: rgba(244, 63, 94, .82); stroke-width: 1.35; stroke-dasharray: 5 4.5; animation: topo-dash 2s linear infinite; }
+  #topo-svg .edge-flow { fill: none; stroke: var(--theme-accent, #3b82f6); stroke-opacity: .92; stroke-width: 1.65;
     stroke-linecap: round; stroke-dasharray: 6 30; animation: topo-dash 1.9s linear infinite; }
-  #topo-svg .edge-flow.edge-flow-agent { stroke: rgba(220, 120, 148, .92); stroke-dasharray: 5 24; }
+  #topo-svg .edge-flow.edge-flow-agent { stroke: #f43f5e; stroke-dasharray: 5 24; }
   @keyframes topo-dash { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
   @keyframes topo-pulse-ring { 0%, 100% { opacity: 0.84; } 50% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
@@ -59,65 +164,65 @@
   .topo-hud { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 6;
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap; pointer-events: none; }
   .topo-hud > * { pointer-events: auto; }
-  .topo-dock { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 16px;
-    background: rgba(29, 29, 29, .86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, .085); box-shadow: 0 6px 20px rgba(0, 0, 0, .36); }
-  .topo-tab { padding: 6px 12px; border-radius: 11px; font-size: 12px; font-weight: 500;
-    color: #9ca3af; background: transparent; border: 1px solid transparent; }
-  .topo-tab.on { color: #eaeae8; background: rgba(28, 28, 26, .96); border-color: rgba(255, 255, 255, .13);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
+  .topo-dock { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 14px;
+    background: var(--iso-hud-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--iso-hud-border); box-shadow: 0 6px 20px var(--iso-card-shadow); }
+  .topo-tab { padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    color: var(--muted-foreground); background: transparent; border: 1px solid transparent; }
+  .topo-tab.on { color: var(--theme-accent, #3b82f6); background: rgba(59, 130, 246, .12); border-color: rgba(59, 130, 246, .28); }
   .topo-search-well { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
-    border-radius: 11px; background: rgba(23, 23, 23, .92); border: 1px solid rgba(255, 255, 255, .075); color: #8f8f8f; }
-  .topo-search-well:focus-within { border-color: rgba(255, 255, 255, .24); color: #d4d4d4; }
+    border-radius: 9px; background: var(--iso-hud-well); border: 1px solid var(--iso-hud-border); color: var(--muted-foreground); }
+  .topo-search-well:focus-within { border-color: var(--ring); color: var(--foreground); }
   #topo-search { width: 204px; height: 100%; padding: 0; border: 0; outline: none;
-    background: transparent !important; color: #e5e5e5 !important; font-size: 12.5px; box-shadow: none !important; }
-  #topo-search::placeholder { color: #737373; }
-  #topo-counts { margin-left: auto; display: flex; gap: 10px; font-size: 11.5px; color: #9a9a9a;
-    font-family: ui-monospace, "SF Mono", "Fira Code", monospace; background: rgba(26, 26, 26, .84);
-    backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, .08);
-    border-radius: 999px; padding: 7px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .34); }
-  #topo-counts b { color: #e8e8e8; margin-right: 2px; font-weight: 600; }
+    background: transparent !important; color: var(--foreground) !important; font-size: 12.5px; box-shadow: none !important; }
+  #topo-search::placeholder { color: var(--muted-foreground); }
+  #topo-counts { margin-left: auto; display: flex; gap: 10px; font-size: 11.5px; color: var(--muted-foreground);
+    font-family: ui-monospace, "SF Mono", "Fira Code", monospace; background: var(--iso-hud-bg);
+    backdrop-filter: blur(12px); border: 1px solid var(--iso-hud-border);
+    border-radius: 999px; padding: 7px 14px; box-shadow: 0 6px 20px var(--iso-card-shadow); }
+  #topo-counts b { color: var(--foreground); margin-right: 2px; font-weight: 600; }
   .topo-legend { position: absolute; left: 12px; bottom: 12px; z-index: 6;
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 13px; border-radius: 13px;
-    font-size: 11.5px; color: #9e9e9e; background: rgba(26, 26, 26, .84);
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 13px; border-radius: 12px;
+    font-size: 11.5px; color: var(--muted-foreground); background: var(--iso-hud-bg);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 6px 20px rgba(0, 0, 0, .34); }
-  .topo-legend .lgi { display: inline-flex; align-items: center; gap: 6px; color: #c8c8c8; }
-  .topo-legend .lgi i { width: 14px; height: 0; border-top: 2px solid #8bc3dc; display: inline-block; }
-  .topo-legend .lgi.agent i { border-color: #dc7894; }
-  .topo-legend .lgi.inet i { border-color: #8f8f8f; }
-  .topo-legend .hint { border-left: 1px solid rgba(255, 255, 255, .1); padding-left: 12px; color: #787878; }
+    border: 1px solid var(--iso-hud-border); box-shadow: 0 6px 20px var(--iso-card-shadow); }
+  .topo-legend .lgi { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); }
+  .topo-legend .lgi i { width: 14px; height: 0; border-top: 2px solid var(--theme-accent, #3b82f6); display: inline-block; }
+  .topo-legend .lgi.agent i { border-color: #f43f5e; }
+  .topo-legend .lgi.inet i { border-color: var(--muted-foreground); }
+  .topo-legend .hint { border-left: 1px solid var(--iso-hud-border); padding-left: 12px; color: var(--muted-foreground); }
   body.topo-embed .topo-hud, body.topo-embed .topo-legend { display: none !important; }
   #topo-svg .iso-icon-lift { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
   #topo-svg .node:hover .iso-icon-lift,
   #topo-svg g.anchor:hover .iso-icon-lift { transform: translateY(-3px); }
-  #topo-svg .snap-guide { stroke: #dc7894; stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
+  #topo-svg .snap-guide { stroke: #f43f5e; stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
   #topo-svg .node { cursor: grab; transition: opacity 200ms ease; }
   #topo-svg .node:active { cursor: grabbing; }
   #topo-svg g.anchor { cursor: grab; }
   #topo-svg g.anchor:active { cursor: grabbing; }
-  #topo-svg .iso-card { fill: rgba(27, 27, 27, .88); stroke: rgba(255, 255, 255, .08); stroke-width: 1;
-    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .48)); transition: stroke .16s ease; }
-  #topo-svg .node:hover .iso-card, #topo-svg g.anchor:hover .iso-card { stroke: rgba(255, 255, 255, .48); }
-  #topo-svg .node.sel .iso-card { stroke: rgba(255, 255, 255, .82); stroke-width: 1.35; }
-  #topo-svg .node.droptgt .iso-card { stroke: #8bc3dc; stroke-width: 1.8; stroke-dasharray: 5 3; }
-  #topo-svg .node.agent-node .iso-card { fill: rgba(32, 26, 28, .90); stroke: rgba(214, 118, 144, .44); }
+  #topo-svg .iso-card { fill: var(--iso-card-bg); stroke: var(--iso-card-stroke); stroke-width: 1;
+    filter: drop-shadow(0 6px 14px var(--iso-card-shadow)); transition: stroke .16s ease; }
+  #topo-svg .node:hover .iso-card, #topo-svg g.anchor:hover .iso-card { stroke: var(--ring); }
+  #topo-svg .node.sel .iso-card { stroke: var(--theme-accent, #3b82f6); stroke-width: 1.5; }
+  #topo-svg .node.droptgt .iso-card { stroke: var(--success); stroke-width: 1.8; stroke-dasharray: 5 3; }
+  #topo-svg .node.agent-node .iso-card { fill: var(--iso-agent-card-bg); stroke: rgba(244, 63, 94, .44); }
   #topo-svg .node.agent-node:hover .iso-card,
-  #topo-svg .node.agent-node.sel .iso-card { stroke: rgba(220, 120, 148, .88); }
-  #topo-svg text { fill: #e6e6e6; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Fira Sans", system-ui, sans-serif; pointer-events: none; }
-  #topo-svg .name { font-size: 11.5px; font-weight: 500; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; fill: #e8e8e8; }
-  #topo-svg .meta { font-size: 10px; fill: #9c9c9c; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
-  #topo-svg .cfg { font-size: 9.5px; fill: #a3a3a3; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
-  #topo-svg .badge { font-size: 9.5px; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #topo-svg .node.agent-node.sel .iso-card { stroke: #f43f5e; }
+  #topo-svg text { fill: var(--foreground); font-family: "Fira Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif; pointer-events: none; }
+  #topo-svg .name { font-size: 11.5px; font-weight: 600; font-family: "Fira Code", ui-monospace, monospace; fill: var(--foreground); }
+  #topo-svg .meta { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; }
+  #topo-svg .cfg { font-size: 9.5px; fill: var(--theme-accent, #3b82f6); font-family: "Fira Code", ui-monospace, monospace; }
+  #topo-svg .badge { font-size: 9.5px; font-family: "Fira Code", ui-monospace, monospace; }
   #topo-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: flex; flex-direction: row; align-items: center; gap: 3px;
-    background: rgba(26, 26, 26, .84); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, .08); border-radius: 13px; padding: 4px 6px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, .34); }
+    background: var(--iso-hud-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--iso-hud-border); border-radius: 12px; padding: 4px 6px;
+    box-shadow: 0 6px 20px var(--iso-card-shadow); }
   #topo-zoom button { width: 28px; height: 28px; border-radius: 8px; border: 0;
-    background: transparent; color: #d4d4d4; cursor: pointer; display: grid; place-items: center;
+    background: transparent; color: var(--foreground); cursor: pointer; display: grid; place-items: center;
     transition: background-color .15s ease, color .15s ease; padding: 0; }
-  #topo-zoom button:hover { background: rgba(255, 255, 255, .08); color: #ffffff; }
+  #topo-zoom button:hover { background: var(--accent); color: var(--theme-accent, #3b82f6); }
   #topo-zoom svg { width: 14px; height: 14px; }
+  #topo-zoom-pct { min-width: 40px; text-align: center; font: 11px "Fira Code", ui-monospace, monospace; color: var(--muted-foreground); }
   #topo-tip { display: none; }
   /* ── right inspector ────────────────────────────────────────────── */
   #topo-inspector { flex: 0 0 304px; width: 304px; border: 1px solid var(--border); border-radius: 12px;
@@ -225,9 +330,10 @@
       </div>
       <div id="topo-zoom">
         <button type="button" id="z-out" title="{{ _('缩小') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-        <span id="topo-zoom-pct" style="min-width:40px;text-align:center;font:11px ui-monospace,'Fira Code',monospace;color:#d4d4d4">100%</span>
+        <span id="topo-zoom-pct">100%</span>
         <button type="button" id="z-in" title="{{ _('放大') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" id="z-fit" title="{{ _('重置视图') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+        <button type="button" id="z-reset" title="{{ _('重排布局') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
       </div>
     </div>
 
@@ -317,19 +423,24 @@
 {% endif %}
 
 <script id="topo-data" type="application/json">{{ topo_data_json | safe }}</script>
-<script src="/static/iso-topo.js?v=1"></script>
+<script src="/static/iso-topo.js?v=2"></script>
 <script>
   (function () {
     var DATA = JSON.parse(document.getElementById('topo-data').textContent);
     var svg = document.getElementById('topo-svg');
     var NS = 'http://www.w3.org/2000/svg';
-    var W = 1600, H = 640;
+    var W = 1640, H = 680;
+    var FIT = { x: 0, y: 0, w: W, h: H };
     var view = { x: 0, y: 0, w: W, h: H };
+    var hasSystems = (DATA.systems || []).length > 0;
     var INT = {
-      cx: 170, cy: H / 2, ox: (DATA.layout.int || [0])[0] || 0, oy: (DATA.layout.int || [0, 0])[1] || 0,
+      cx: 156, cy: H / 2, ox: (DATA.layout.int || [0])[0] || 0, oy: (DATA.layout.int || [0, 0])[1] || 0,
     };
+    // 4-column architecture: Internet (left) -> Portals + Agents (mid-left)
+    // -> Platform Core (mid-right) -> Running Honeypots (right grid).
     var CORE = {
-      cx: W - 210, cy: H / 2, ox: (DATA.layout.core || [0])[0] || 0, oy: (DATA.layout.core || [0, 0])[1] || 0,
+      cx: hasSystems ? 910 : 560, cy: H / 2,
+      ox: (DATA.layout.core || [0])[0] || 0, oy: (DATA.layout.core || [0, 0])[1] || 0,
     };
 
     function el(tag, attrs, parent) {
@@ -341,7 +452,7 @@
     function apply() {
       svg.setAttribute('viewBox', view.x + ' ' + view.y + ' ' + view.w + ' ' + view.h);
       var pct = document.getElementById('topo-zoom-pct');
-      if (pct) pct.textContent = Math.round((W / view.w) * 100) + '%';
+      if (pct) pct.textContent = Math.round((FIT.w / view.w) * 100) + '%';
       if (typeof syncGlobeCanvas === 'function') syncGlobeCanvas();
     }
     function clientToWorld(cx, cy) {
@@ -372,7 +483,7 @@
       var r = svg.getBoundingClientRect(); zoomAt(1 / 1.25, r.left + r.width / 2, r.top + r.height / 2);
     });
     document.getElementById('z-fit').addEventListener('click', function () {
-      view = { x: 0, y: 0, w: W, h: H }; apply();
+      if (typeof fitView === 'function') fitView(); else { view = { x: 0, y: 0, w: W, h: H }; apply(); }
     });
 
     // ── world objects ──────────────────────────────────────────────
@@ -383,10 +494,10 @@
     var sysOrder = DATA.systems.slice().sort(function (a, b) {
       return (b.domain || '').localeCompare(a.domain || '');
     });
-    var SYS_H = 82, SYS_GAP = 56;
+    var SYS_H = 82, SYS_GAP = 64;
     var sysTotal = sysOrder.length * SYS_H + Math.max(0, sysOrder.length - 1) * SYS_GAP;
     var sysBaseY = H / 2 - sysTotal / 2;
-    var sysBaseX = W / 2 - 122;
+    var sysBaseX = 436;
     var sysNodes = sysOrder.map(function (sys, i) {
       var saved = DATA.layout[sys.id];
       return {
@@ -441,17 +552,19 @@
       else if (saved && typeof saved === 'object') {
         sx = saved.x; sy = saved.y; alias = saved.alias || '';
       }
-      // Default: a compact two-column grid in the safety area instead of a
-      // single column running off the canvas when many services are running.
+      // Place running honeypots in a tidy multi-column grid to the RIGHT of
+      // the platform core so they never overlap portals or capture edges.
       var count = (DATA.honeypots || []).length;
-      var rows = Math.max(1, Math.ceil(count / 2));
-      var baseX = CORE.cx + CORE.ox - 430;
-      var baseY = CORE.cy + CORE.oy - rows * 48;
-      var dx = baseX + (i % 2) * 150;
-      var dy = baseY + Math.floor(i / 2) * 96;
+      var cols = count > 6 ? 3 : 2;
+      var rows = Math.max(1, Math.ceil(count / cols));
+      var colStep = 160, rowStep = 94;
+      var baseX = CORE.cx + CORE.ox + 156;
+      var baseY = CORE.cy + CORE.oy - (rows * rowStep - 16) / 2;
+      var dx = baseX + (i % cols) * colStep;
+      var dy = baseY + Math.floor(i / cols) * rowStep;
       return {
         hp: h, alias: alias, g: null, labelEl: null,
-        x: sx != null ? sx : dx, y: sy != null ? sy : dy, w: 140, h: 78,
+        x: sx != null ? sx : dx, y: sy != null ? sy : dy, w: 146, h: 78,
       };
     });
 
@@ -642,17 +755,17 @@
         style: 'pointer-events:all' }, holder);
       if (window.IsoTopo) {
         IsoTopo.drawPedestalNode(holder, INT.cx, INT.cy + 14, 'internet-hub', {
-          prefix: 'tpiso', isHit: false, accent: '#8bc3dc', scale: 1.15,
+          prefix: 'tpiso', isHit: false, accent: 'var(--theme-accent, #3b82f6)', scale: 1.15,
         });
       }
       var cardX = INT.cx - 78, cardY = INT.cy - 80, cardW = 156, cardH = 44;
       el('line', {
         x1: INT.cx, y1: INT.cy - 18, x2: INT.cx, y2: cardY + cardH + 2,
-        stroke: 'rgba(255,255,255,0.22)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
+        stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
       }, holder);
-      el('circle', { cx: INT.cx, cy: cardY + cardH + 2, r: 1.7, fill: 'rgba(255,255,255,0.45)' }, holder);
+      el('circle', { cx: INT.cx, cy: cardY + cardH + 2, r: 1.7, fill: 'var(--theme-accent, #3b82f6)' }, holder);
       el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, holder);
-      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: '#8bc3dc' }, holder);
+      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: 'var(--theme-accent, #3b82f6)' }, holder);
       var t = el('text', { x: cardX + 21, y: cardY + 20, class: 'name' }, holder);
       t.textContent = {{ _('互联网 / 攻击者') | tojson }};
       var sub = el('text', { x: cardX + 12, y: cardY + 35, class: 'meta' }, holder);
@@ -671,20 +784,20 @@
         style: 'pointer-events:all' }, g);
       if (window.IsoTopo) {
         IsoTopo.drawPedestalNode(g, cx, cy + 16, 'k8s-worker', {
-          prefix: 'tpiso', isHit: true, accent: '#8bc3dc', scale: 1.18,
+          prefix: 'tpiso', isHit: true, accent: 'var(--theme-accent, #3b82f6)', scale: 1.18,
         });
       }
       var cardX = cx - 86, cardY = cy - 82, cardW = 172, cardH = 46;
       el('line', {
         x1: cx, y1: cy - 18, x2: cx, y2: cardY + cardH + 2,
-        stroke: 'rgba(255,255,255,0.36)', 'stroke-width': 1,
+        stroke: 'var(--iso-tether)', 'stroke-width': 1,
       }, g);
-      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'rgba(255,255,255,0.75)' }, g);
+      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'var(--theme-accent, #3b82f6)' }, g);
       el('rect', {
         class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
-        style: 'stroke:rgba(255,255,255,0.48)',
+        style: 'stroke:var(--theme-accent, #3b82f6);stroke-opacity:.55',
       }, g);
-      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: '#8bc3dc' }, g);
+      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: 'var(--theme-accent, #3b82f6)' }, g);
       var t = el('text', { x: cardX + 21, y: cardY + 20, class: 'name' }, g);
       t.textContent = {{ _('AgentCapture 平台') | tojson }};
       var sub = el('text', { x: cardX + 12, y: cardY + 36, class: 'meta' }, g);
@@ -701,7 +814,7 @@
       n.g = g;
       g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
-      var dotColor = n.sys.enabled ? '#8bc3dc' : '#d6ba78';
+      var dotColor = n.sys.enabled ? 'var(--success, #34d399)' : 'var(--warning, #f59e0b)';
       if (window.IsoTopo) {
         IsoTopo.drawPedestalNode(g, 34, n.h - 24, n.sys.enabled ? 'gateway-cyan' : 'gateway-red', {
           prefix: 'tpiso', isHit: false, accent: dotColor, scale: 0.88,
@@ -710,9 +823,9 @@
       var cardX = 68, cardY = 10, cardW = n.w - 72, cardH = 62;
       el('line', {
         x1: 52, y1: n.h - 32, x2: cardX, y2: cardY + cardH / 2,
-        stroke: 'rgba(255,255,255,0.22)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
+        stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
       }, g);
-      el('circle', { cx: cardX, cy: cardY + cardH / 2, r: 1.6, fill: 'rgba(255,255,255,0.55)' }, g);
+      el('circle', { cx: cardX, cy: cardY + cardH / 2, r: 1.6, fill: 'var(--theme-accent, #3b82f6)' }, g);
       el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, g);
       el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: dotColor }, g);
       var name = el('text', { x: cardX + 21, y: cardY + 21, class: 'name' }, g);
@@ -727,9 +840,9 @@
         var count = String(n.sys.configs.length);
         var bw = 28 + count.length * 7;
         el('rect', { x: cardX + cardW - bw - 8, y: cardY + 41, width: bw, height: 16, rx: 4,
-          style: 'fill:rgba(139,195,220,0.12);stroke:rgba(139,195,220,0.32);stroke-width:0.8' }, g);
+          style: 'fill:rgba(59,130,246,0.12);stroke:rgba(59,130,246,0.35);stroke-width:0.8' }, g);
         var cnt = el('text', { x: cardX + cardW - 8 - bw / 2, y: cardY + 52, 'text-anchor': 'middle', class: 'cfg',
-          style: 'fill:#8bc3dc' }, g);
+          style: 'fill:var(--theme-accent, #3b82f6)' }, g);
         cnt.textContent = count + ' 配置';
       }
 
@@ -870,7 +983,7 @@
       el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
       if (window.IsoTopo) {
         IsoTopo.drawPedestalNode(g, 26, n.h - 16, 'iam-prism', {
-          prefix: 'tpiso', isHit: true, accent: '#dc7894', scale: 0.72,
+          prefix: 'tpiso', isHit: true, accent: '#f43f5e', scale: 0.72,
         });
       }
       var cardX = 52, cardY = 6, cardW = n.w - 54, cardH = 46;
@@ -879,10 +992,10 @@
         stroke: 'rgba(220,120,148,0.55)', 'stroke-width': 1,
       }, g);
       el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 8 }, g);
-      el('circle', { cx: cardX + 10, cy: cardY + 15, r: 2.8, fill: '#dc7894' }, g);
+      el('circle', { cx: cardX + 10, cy: cardY + 15, r: 2.8, fill: '#f43f5e' }, g);
       var label = el('text', { x: cardX + 18, y: cardY + 19, class: 'name', style: 'font-size:11px' }, g);
       label.textContent = n.a.label.length > 12 ? n.a.label.slice(0, 11) + '…' : n.a.label;
-      var ip = el('text', { x: cardX + 10, y: cardY + 35, class: 'meta', style: 'fill:#d896a7' }, g);
+      var ip = el('text', { x: cardX + 10, y: cardY + 35, class: 'meta', style: 'fill:#f43f5e' }, g);
       ip.textContent = n.a.ip;
       attachMiniDrag(g, n, function () {
         window.location.assign(n.a.kind === 'c2'
@@ -903,22 +1016,22 @@
       var cx = n.w / 2;
       if (window.IsoTopo) {
         IsoTopo.drawPedestalNode(g, cx, n.h - 14, IsoTopo.iconForService(n.hp.key, n.hp.kind), {
-          prefix: 'tpiso', isHit: false, accent: '#d6ba78', scale: 0.78,
+          prefix: 'tpiso', isHit: false, accent: 'var(--warning, #f59e0b)', scale: 0.78,
         });
       }
       var cardX = 4, cardY = 2, cardW = n.w - 8, cardH = 36;
       el('line', {
         x1: cx, y1: n.h - 30, x2: cx, y2: cardY + cardH + 2,
-        stroke: 'rgba(255,255,255,0.18)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
+        stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
       }, g);
-      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.5, fill: 'rgba(255,255,255,0.38)' }, g);
+      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.5, fill: 'var(--warning, #f59e0b)' }, g);
       el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 7 }, g);
-      el('circle', { cx: cardX + 10, cy: cardY + 13, r: 2.5, fill: '#d6ba78' }, g);
+      el('circle', { cx: cardX + 10, cy: cardY + 13, r: 2.5, fill: 'var(--warning, #f59e0b)' }, g);
       var name = el('text', { x: cardX + 18, y: cardY + 16, class: 'name', style: 'font-size:10.5px' }, g);
       n.labelEl = name;
       var shown = n.alias || n.hp.name;
       name.textContent = shown.length > 13 ? shown.slice(0, 12) + '…' : shown;
-      var st = el('text', { x: cardX + 10, y: cardY + 30, class: 'meta', style: 'fill:#8bc3dc;font-size:9px' }, g);
+      var st = el('text', { x: cardX + 10, y: cardY + 30, class: 'meta', style: 'fill:var(--success, #34d399);font-size:9px' }, g);
       st.textContent = (n.hp.port ? (':' + n.hp.port + ' · ') : '') + {{ _('运行中') | tojson }};
       attachMiniDrag(g, n, function () {
         openHpInspector(n);
@@ -940,8 +1053,6 @@
     }
     function zonePanel(box, theme, label, count) {
       if (!box || !window.IsoTopo) return;
-      if (box.x + box.w > W - 8) box.w = W - 8 - box.x;
-      if (box.x < 8) { box.w += box.x - 8; box.x = 8; }
       IsoTopo.drawZone(zoneLayer, box.x, box.y, box.x + box.w, box.y + box.h, {
         prefix: 'tpiso',
         theme: theme,
@@ -954,24 +1065,24 @@
       zoneLayer.innerHTML = '';
       // internet boundary
       zonePanel({ x: INT.cx + INT.ox - 92, y: INT.cy + INT.oy - 108, w: 184, h: 170 },
-                'cyan', {{ _('互联网入口') | tojson }}, null);
+                'blue', {{ _('互联网入口') | tojson }}, null);
       // platform control zone
       zonePanel({ x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 110, w: 196, h: 174 },
-                'cyan', {{ _('平台控制区') | tojson }}, null);
+                'blue', {{ _('平台控制区') | tojson }}, null);
       // agent groups around their entry portal
       Object.keys(agentGroups).forEach(function (key) {
         var members = agentNodes.filter(function (n) { return String(n.a.system_id) === key; });
         if (!members.length) return;
         var sys = sysById[key];
         var label = sys ? sys.sys.domain : {{ _('未归因 Agent') | tojson }};
-        zonePanel(zoneBoxFor(members, 14, 34, 10), 'crimson',
+        zonePanel(zoneBoxFor(members, 14, 28, 10), 'crimson',
                   label + ' · ' + members.length + ' Agent', null);
       });
       // honeypot services zone
       zonePanel(zoneBoxFor(hpNodes, 18, 36, 16), 'amber',
                 {{ _('蜜罐服务') | tojson }}, hpNodes.length);
       // portals zone
-      zonePanel(zoneBoxFor(sysNodes, 18, 34, 16), 'slate',
+      zonePanel(zoneBoxFor(sysNodes, 18, 30, 8), 'slate',
                 {{ _('接入区 · 门户') | tojson }}, sysNodes.length);
     }
     function drawEdges() { drawEdgesRaw(); drawZones(); }
@@ -998,7 +1109,73 @@
       if (search) search.addEventListener('input', applyFilter);
     })();
 
+    function fitView() {
+      var x0 = Math.min(INT.cx + INT.ox - 104, CORE.cx + CORE.ox - 108);
+      var y0 = Math.min(INT.cy + INT.oy - 118, CORE.cy + CORE.oy - 120);
+      var x1 = Math.max(INT.cx + INT.ox + 104, CORE.cx + CORE.ox + 108);
+      var y1 = Math.max(INT.cy + INT.oy + 76, CORE.cy + CORE.oy + 76);
+      function expand(arr, padTop, padSide) {
+        arr.forEach(function (n) {
+          x0 = Math.min(x0, n.x - padSide);
+          y0 = Math.min(y0, n.y - padTop);
+          x1 = Math.max(x1, n.x + n.w + padSide);
+          y1 = Math.max(y1, n.y + n.h + 24);
+        });
+      }
+      expand(sysNodes, 44, 28);
+      expand(agentNodes, 44, 24);
+      expand(hpNodes, 46, 28);
+      var padX = 56, padTop = 76, padBottom = 64;
+      x0 -= padX; y0 -= padTop; x1 += padX; y1 += padBottom;
+      FIT = { x: x0, y: y0, w: Math.max(960, x1 - x0), h: Math.max(460, y1 - y0) };
+      view = { x: FIT.x, y: FIT.y, w: FIT.w, h: FIT.h };
+      apply();
+    }
+
+    function resetLayout() {
+      INT.ox = 0; INT.oy = 0;
+      CORE.ox = 0; CORE.oy = 0;
+      if (INT.holder) INT.holder.setAttribute('transform', 'translate(0,0)');
+      if (CORE.holder) CORE.holder.setAttribute('transform', 'translate(0,0)');
+      sysNodes.forEach(function (n, i) {
+        n.x = sysBaseX;
+        n.y = sysBaseY + i * (SYS_H + SYS_GAP);
+        if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+      });
+      agentNodes.forEach(function (n, i) {
+        var sys = n.a.system_id == null ? null : sysById[String(n.a.system_id)];
+        if (!sys) {
+          n.x = 436 + i * 196; n.y = 28;
+        } else {
+          var group = agentGroups[String(n.a.system_id)] || [n.a];
+          var idx = Math.max(0, group.indexOf(n.a));
+          var count = Math.max(1, group.length);
+          var sysCx = sys.x + sys.w / 2;
+          n.x = sysCx - ((count - 1) * 196) / 2 - 92 + idx * 196;
+          var si = sysNodes.indexOf(sys);
+          n.y = si <= 0 ? (sys.y - 58 - 44) : (sys.y + sys.h + 44);
+        }
+        if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+      });
+      var hpCount = hpNodes.length;
+      var cols = hpCount > 6 ? 3 : 2;
+      var rows = Math.max(1, Math.ceil(hpCount / cols));
+      var baseX = CORE.cx + 156;
+      var baseY = CORE.cy - (rows * 94 - 16) / 2;
+      hpNodes.forEach(function (n, i) {
+        n.x = baseX + (i % cols) * 160;
+        n.y = baseY + Math.floor(i / cols) * 94;
+        if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+      });
+      drawEdges();
+      fitView();
+      fetchSaveLayout();
+    }
+    var resetBtn = document.getElementById('z-reset');
+    if (resetBtn) resetBtn.addEventListener('click', resetLayout);
+
     drawZones();
+    fitView();
 
     // ── canvas pan + click-empty deselect ───────────────────────────
     var pan = null;
@@ -1011,8 +1188,8 @@
       if (!pan) return;
       var k = worldPerPx();
       if (Math.abs(ev.clientX - pan.cx) + Math.abs(ev.clientY - pan.cy) > 4) pan.moved = true;
-      view.x = Math.max(-W, Math.min(W, pan.vx - (ev.clientX - pan.cx) * k.x));
-      view.y = Math.max(-H, Math.min(H, pan.vy - (ev.clientY - pan.cy) * k.y));
+      view.x = Math.max(FIT.x - FIT.w, Math.min(FIT.x + FIT.w, pan.vx - (ev.clientX - pan.cx) * k.x));
+      view.y = Math.max(FIT.y - FIT.h, Math.min(FIT.y + FIT.h, pan.vy - (ev.clientY - pan.cy) * k.y));
       apply();
     });
     window.addEventListener('pointerup', function () {

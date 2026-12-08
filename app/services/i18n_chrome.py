@@ -160,6 +160,7 @@ EN = {
     "管理网": "Management Net",
     "办公网": "Office Network",
     "拓扑全景": "Topology view",
+    "重排布局": "Reset layout",
     "门户": "Portals",
     "蜜罐": "Honeypots",
     "搜索节点、地址或区域": "Search nodes, addresses or zones",
