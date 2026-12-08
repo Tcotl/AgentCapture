@@ -457,8 +457,8 @@
       // single column running off the canvas when many services are running.
       var count = (DATA.honeypots || []).length;
       var rows = Math.max(1, Math.ceil(count / 2));
-      var baseX = CORE.cx - 430;
-      var baseY = H / 2 - rows * 48;
+      var baseX = CORE.cx + CORE.ox - 430;
+      var baseY = CORE.cy + CORE.oy - rows * 48;
       var dx = baseX + (i % 2) * 150;
       var dy = baseY + Math.floor(i / 2) * 96;
       return {
