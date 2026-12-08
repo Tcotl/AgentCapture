@@ -5,57 +5,33 @@
       actions='<button type="button" class="chip primary" data-modal-open="nodes-create-modal">' ~ _('＋ 新增节点') ~ '</button>') }}
 
 <section class="panel node-topo-panel">
-  {{ section_header(_('节点拓扑'), _('中心为主控制台，节点按区域编组。拖拽调整位置（自动保存）；绿色连线 = 心跳活跃，琥珀 = 心跳超时，红色 = 离线。点击节点查看详情。')) }}
+  {{ section_header(_('节点拓扑'), _('中心为主控制台，节点按区域编组。拖拽调整位置（自动保存）；青蓝 = 心跳活跃，琥珀 = 心跳超时，玫红 = 离线。点击节点查看详情。')) }}
   <div class="node-topo-wrap" id="node-topo-wrap">
     <div class="nt-canvas-shell">
       <div class="nt-tools">
+        <div class="nt-dock">
           <span class="nt-tab on">{{ _( '拓扑全景' ) }}</span>
-          <input type="search" id="nt-search" class="nt-search" placeholder="{{ _( '搜索节点、地址或区域' ) }}">
+          <div class="nt-search-well">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+            <input type="search" id="nt-search" class="nt-search" placeholder="{{ _( '搜索节点、地址或区域' ) }}">
+          </div>
           <select id="nt-filter" class="nt-filter">
             <option value="">{{ _( '全部状态' ) }}</option>
             <option value="fresh">{{ _( '在线' ) }}</option>
             <option value="stale">{{ _( '心跳超时' ) }}</option>
             <option value="off">{{ _( '离线' ) }}</option>
           </select>
-          <span class="nt-metrics" id="nt-metrics"></span>
-  
+        </div>
+        <span class="nt-metrics" id="nt-metrics"></span>
       </div>
-      <svg id="node-topo-svg" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid meet">      <defs>
-        <linearGradient id="nt-card-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--nt-card-hi, var(--card))"/>
-          <stop offset="1" stop-color="var(--nt-card, var(--card))"/>
-        </linearGradient>
-        <pattern id="nt-iso-grid" width="80" height="40" patternUnits="userSpaceOnUse">
-          <path d="M0 40 L40 0 L80 40" fill="none" stroke="var(--nt-grid)" stroke-width="1"/>
-          <path d="M0 0 L40 40 L80 0" fill="none" stroke="var(--nt-grid)" stroke-width="1"/>
-        </pattern>
-        <radialGradient id="nt-floor-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="var(--nt-glow)" stop-opacity="1"/>
-          <stop offset="70%" stop-color="var(--nt-glow)" stop-opacity=".55"/>
-          <stop offset="100%" stop-color="var(--nt-glow)" stop-opacity="0"/>
-        </radialGradient>
-        <linearGradient id="nt-cube-top-grad" x1="0%" y1="0%" x2="60%" y2="100%">
-          <stop offset="0%" stop-color="var(--nt-cube-top)"/>
-          <stop offset="100%" stop-color="var(--nt-cube-left)"/>
-        </linearGradient>
-        <linearGradient id="nt-cube-left-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="var(--nt-cube-left)"/>
-          <stop offset="100%" stop-color="var(--nt-cube-right)"/>
-        </linearGradient>
-        <linearGradient id="nt-cube-right-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="var(--nt-cube-right)"/>
-          <stop offset="100%" stop-color="var(--nt-cube-stroke)"/>
-        </linearGradient>
-        <marker id="nt-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
-        </marker>
-      </defs>
-      <g id="nt-floor"></g>
-      <g id="nt-zones"></g>
-      <g id="nt-edges"></g>
-      <g id="nt-nodes"></g>
-      <g id="nt-core"></g>
-    </svg>
+      <svg id="node-topo-svg" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid meet">
+        <g id="nt-floor"></g>
+        <g id="nt-zones"></g>
+        <g id="nt-edges"></g>
+        <g id="nt-nodes"></g>
+        <g id="nt-core"></g>
+      </svg>
+      <div class="nt-vignette" aria-hidden="true"></div>
       <div class="nt-legend">
         <span class="nt-lg"><i class="fresh"></i>{{ _( '心跳活跃' ) }}</span>
         <span class="nt-lg"><i class="stale"></i>{{ _( '心跳超时' ) }}</span>
@@ -120,136 +96,137 @@
 
 <script id="node-topo-data" type="application/json">{{ node_topology | tojson }}</script>
 <script id="node-topo-layout" type="application/json">{{ node_topology_layout | tojson }}</script>
+<script src="/static/iso-topo.js?v=1"></script>
 <style>
-  .node-topo-wrap { display: flex; align-items: stretch; position: relative; }
-  .nt-canvas-shell { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
-  .nt-canvas-shell #node-topo-svg { width: 100%; }
+  .node-topo-wrap { display: flex; align-items: stretch; position: relative; border-radius: 12px; overflow: hidden; }
+  .nt-canvas-shell {
+    position: relative; flex: 1 1 auto; min-width: 0; display: flex; min-height: 540px;
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%);
+    overflow: hidden;
+  }
+  .nt-canvas-shell #node-topo-svg { width: 100%; height: auto; display: block; touch-action: none; }
+  .nt-vignette {
+    pointer-events: none; position: absolute; inset: 0; z-index: 4;
+    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8, 8, 8, 0.36) 100%);
+  }
   .nt-tools {
     position: absolute; top: 12px; left: 12px; right: 12px; z-index: 7;
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     pointer-events: none;
   }
   .nt-tools > * { pointer-events: auto; }
+  .nt-dock {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 5px; border-radius: 16px;
+    background: rgba(29, 29, 29, 0.86);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  }
   .nt-tab {
-    padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
-    color: var(--foreground); background: var(--card); border: 1px solid var(--border-strong);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+    padding: 6px 12px; border-radius: 11px; font-size: 12px; font-weight: 500;
+    color: #9ca3af; background: transparent; border: 1px solid transparent;
   }
-  .nt-tab.on { color: #0f766e; border-color: #99f6e4; background: #ecfdf5; }
+  .nt-tab.on {
+    color: #eaeae8; background: rgba(28, 28, 26, 0.96);
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+  .nt-search-well {
+    display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
+    border-radius: 11px; background: rgba(23, 23, 23, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.075); color: #8f8f8f;
+    transition: border-color 150ms ease;
+  }
+  .nt-search-well:focus-within { border-color: rgba(255, 255, 255, 0.24); color: #d4d4d4; }
   .nt-search {
-    width: 210px; height: 34px; padding: 0 12px; border-radius: 8px;
-    border: 1px solid var(--border-strong); background: var(--card); color: var(--foreground);
-    font-size: 12.5px;
+    width: 196px; height: 100%; padding: 0; border: 0; outline: none;
+    background: transparent !important; color: #e5e5e5 !important; font-size: 12.5px;
+    box-shadow: none !important;
   }
+  .nt-search::placeholder { color: #737373; }
   .nt-filter {
-    width: auto; height: 34px; padding: 0 10px; border-radius: 8px;
-    border: 1px solid var(--border-strong); background: var(--card); color: var(--foreground);
-    font-size: 12.5px;
+    width: auto; height: 32px; padding: 0 10px; border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    background: rgba(28, 28, 26, 0.90) !important; color: #e0e0de !important;
+    font-size: 12px;
   }
   .nt-metrics {
-    margin-left: auto; display: flex; gap: 14px; align-items: center;
-    font-size: 12px; color: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace;
-    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px;
+    margin-left: auto; display: flex; gap: 10px; align-items: center;
+    font-size: 11.5px; color: #9a9a9a; font-family: ui-monospace, "SF Mono", "Fira Code", monospace;
+    background: rgba(26, 26, 26, 0.84); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px;
+    padding: 7px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
   }
-  .nt-metrics b { color: var(--foreground); font-weight: 700; margin-right: 3px; }
+  .nt-metrics b { color: #e8e8e8; font-weight: 600; margin-right: 2px; }
   .nt-legend {
     position: absolute; left: 12px; bottom: 12px; z-index: 7;
     display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-    padding: 7px 12px; border-radius: 8px; font-size: 11.5px;
-    color: var(--muted-foreground); background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border);
+    padding: 7px 13px; border-radius: 13px; font-size: 11.5px;
+    color: #9e9e9e; background: rgba(26, 26, 26, 0.84);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
   }
-  .nt-lg { display: inline-flex; align-items: center; gap: 6px; }
-  .nt-lg i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .nt-lg i.fresh { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .16); }
-  .nt-lg i.stale { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .16); }
-  .nt-lg i.off { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .16); }
-  .nt-hint { border-left: 1px solid var(--border); padding-left: 12px; }
-  .nt-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 7; display: flex; align-items: center; gap: 4px;
-    padding: 4px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); }
+  .nt-lg { display: inline-flex; align-items: center; gap: 6px; color: #c8c8c8; }
+  .nt-lg i { width: 12px; height: 2px; border-radius: 2px; display: inline-block; }
+  .nt-lg i.fresh { background: #8bc3dc; }
+  .nt-lg i.stale { background: #d6ba78; }
+  .nt-lg i.off { background: #dc7894; }
+  .nt-hint { border-left: 1px solid rgba(255, 255, 255, 0.1); padding-left: 12px; color: #787878; }
+  .nt-zoom {
+    position: absolute; right: 12px; bottom: 12px; z-index: 7;
+    display: flex; align-items: center; gap: 3px; padding: 4px 6px;
+    border-radius: 13px; background: rgba(26, 26, 26, 0.84);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+  }
   .nt-zoom button {
-    width: 28px; height: 28px; border-radius: 6px; border: 0; background: transparent;
-    color: var(--foreground); font-size: 15px; line-height: 1; cursor: pointer;
+    width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent;
+    color: #d4d4d4; font-size: 15px; line-height: 1; cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
   }
-  .nt-zoom button:hover { background: var(--accent); color: var(--ring); }
-  .nt-zoom-pct { min-width: 42px; text-align: center; font: 11px "Fira Code", ui-monospace, monospace; color: var(--muted-foreground); }
-  #node-topo-svg { flex: 1; min-width: 0; height: auto; display: block; touch-action: none;
-    --nt-card: var(--card); --nt-core: var(--card);
-    --nt-card-hi: color-mix(in srgb, var(--foreground) 5%, var(--card));
-    --nt-core-hi: color-mix(in srgb, var(--primary, #2563eb) 20%, var(--card)); }
-  #node-topo-svg {
-    background:
-      radial-gradient(ellipse at 50% 46%, var(--nt-glow), transparent 58%),
-      radial-gradient(var(--nt-grid) 1px, transparent 1.4px),
-      var(--nt-canvas-bg);
-    background-size: auto, 22px 22px, auto;
-  }
-  #node-topo-svg .nt-edge { fill: none; stroke: #22c55e; stroke-opacity: .62; stroke-width: 1.4; }
-  #node-topo-svg .nt-edge.stale { stroke: #f59e0b; stroke-opacity: .7; }
-  #node-topo-svg .nt-edge.off { stroke: #ef4444; stroke-opacity: .68; }
-  #node-topo-svg .nt-label-card { fill: var(--nt-label-bg); stroke: var(--nt-label-stroke); stroke-width: 1;
-    filter: drop-shadow(0 5px 12px rgba(15, 23, 42, .10)); }
-  #node-topo-svg .nt-ground { fill: var(--nt-ground); }
-  #node-topo-svg .nt-leader { stroke: var(--nt-leader); stroke-width: 1; stroke-dasharray: 3 4; }
-  #node-topo-svg .nt-edge-label { font-size: 9px; fill: #64748b; font-family: "Fira Code", ui-monospace, monospace;
-    paint-order: stroke; stroke: var(--nt-canvas-bg); stroke-width: 3px; stroke-linejoin: round; }
+  .nt-zoom button:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+  .nt-zoom-pct { min-width: 42px; text-align: center; font: 11px ui-monospace, "Fira Code", monospace; color: #d4d4d4; }
+  #node-topo-svg { flex: 1; min-width: 0; background: transparent; }
   #node-topo-svg #nt-edges, #node-topo-svg #nt-zones { pointer-events: none; }
   #node-topo-svg .nt-zone-box { pointer-events: all; cursor: move; }
-  #node-topo-svg .nt-zone-panel { fill: var(--nt-zone-fill); stroke: var(--nt-zone-stroke); stroke-width: 1.2; }
-  #node-topo-svg .nt-zone-dot { fill: var(--nt-zone-stroke); }
-  #node-topo-svg .nt-zone-title { fill: var(--foreground); font-size: 11.5px; font-weight: 700; }
-  #node-topo-svg .nt-zone-count { fill: var(--muted-foreground); font-size: 10px; font-family: "Fira Code", ui-monospace, monospace; }
-  #node-topo-svg .nt-flow { fill: none; stroke: #22c55e; stroke-opacity: .9; stroke-width: 1.8;
-    stroke-dasharray: 9 91; animation: nt-flow 1.6s linear infinite; }
-  @keyframes nt-flow { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-  @media (prefers-reduced-motion: reduce) { #node-topo-svg .nt-flow { display: none; } }
-  [data-theme="light"] #node-topo-svg .nt-flow { stroke: rgba(37, 99, 235, .78); }
-  #node-topo-svg .nt-side3d { fill: color-mix(in srgb, var(--foreground) 16%, transparent); }
-  #node-topo-svg .nt-card-rect { fill: url(#nt-card-grad); stroke: var(--border-strong); stroke-width: 1.2; }
-  #node-topo-svg g.nt-node { cursor: pointer; }
-  #node-topo-svg g.nt-node .nt-node-bg { fill: transparent; }
-  #node-topo-svg g.nt-node.selected .nt-node-bg { fill: var(--nt-select-fill); stroke: var(--ring); stroke-width: 1; stroke-dasharray: 4 4; }
-  #node-topo-svg .nt-name { font-size: 12.5px; font-weight: 600; fill: var(--foreground); }
-  #node-topo-svg .nt-meta { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; }
-  #node-topo-svg .nt-tag { font-size: 9.5px; font-family: "Fira Code", ui-monospace, monospace; }
-  #node-topo-svg .nt-core-glow { animation: nt-breathe 3.2s ease-in-out infinite; }
-  @keyframes nt-breathe { 0%, 100% { opacity: .16; } 50% { opacity: .32; } }
-  @media (prefers-reduced-motion: reduce) { #node-topo-svg .nt-core-glow { animation: none; } }
-  #node-topo-svg .nt-core-label { font-size: 14px; font-weight: 700; fill: var(--foreground); }
-  #node-topo-svg .nt-core-sub { font-size: 10.5px; fill: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; }
-  #node-topo-svg g.nt-core { cursor: pointer; }
-  #node-topo-svg {
-    --nt-canvas-bg: #f7f9fc;
-    --nt-grid: rgba(148, 163, 184, .32);
-    --nt-label-bg: rgba(255, 255, 255, .94);
-    --nt-label-stroke: rgba(148, 163, 184, .35);
-    --nt-leader: rgba(100, 116, 139, .5);
-    --nt-glow: rgba(37, 99, 235, .05);
-    --nt-ground: rgba(15, 23, 42, .08);
-    --nt-zone-fill: rgba(255, 255, 255, .72);
-    --nt-zone-stroke: rgba(34, 197, 94, .55);
-    --nt-select-fill: rgba(37, 99, 235, .05);
-    --nt-cube-top: #eef5ff;
-    --nt-cube-left: #d3e2f5;
-    --nt-cube-right: #b6cbe6;
-    --nt-cube-stroke: #94acc9;
+  #node-topo-svg .nt-edge { fill: none; stroke: rgba(139, 195, 220, 0.42); stroke-width: 1.2; stroke-dasharray: 4 4; stroke-linecap: round; }
+  #node-topo-svg .nt-edge.stale { stroke: rgba(214, 182, 120, 0.78); stroke-dasharray: none; }
+  #node-topo-svg .nt-edge.off { stroke: rgba(208, 108, 134, 0.82); stroke-dasharray: 5 4.5; animation: nt-dash-flow 2s linear infinite; }
+  #node-topo-svg .nt-flow { fill: none; stroke: rgba(139, 195, 220, 0.86); stroke-width: 1.4;
+    stroke-dasharray: 6 30; stroke-linecap: round; animation: nt-dash-flow 1.8s linear infinite; }
+  @keyframes nt-dash-flow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+  @keyframes nt-pulse-ring { 0%, 100% { opacity: 0.84; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    #node-topo-svg .nt-flow, #node-topo-svg .nt-edge.off, #node-topo-svg .hit-ring-pulse { animation: none; }
   }
-  [data-theme="dark"] #node-topo-svg {
-    --nt-canvas-bg: #0b1220;
-    --nt-grid: rgba(148, 163, 184, .10);
-    --nt-label-bg: rgba(15, 23, 42, .86);
-    --nt-label-stroke: rgba(96, 165, 250, .25);
-    --nt-leader: rgba(148, 163, 184, .45);
-    --nt-glow: rgba(68, 147, 248, .12);
-    --nt-ground: rgba(2, 6, 23, .5);
-    --nt-zone-fill: rgba(15, 23, 42, .35);
-    --nt-zone-stroke: rgba(52, 211, 153, .45);
-    --nt-select-fill: rgba(96, 165, 250, .12);
-    --nt-cube-top: #20344f;
-    --nt-cube-left: #172538;
-    --nt-cube-right: #101c2c;
-    --nt-cube-stroke: #3b5574;
+  #node-topo-svg .hit-ring-pulse { animation: nt-pulse-ring 3.6s ease-in-out infinite; }
+  #node-topo-svg .nt-edge-pill-bg { fill: rgba(26, 26, 26, 0.90); stroke: rgba(255, 255, 255, 0.09); stroke-width: 0.9; }
+  #node-topo-svg .nt-edge-pill-bg.stale { fill: rgba(40, 35, 26, 0.92); stroke: rgba(212, 184, 118, 0.30); }
+  #node-topo-svg .nt-edge-pill-bg.off { fill: rgba(45, 31, 34, 0.92); stroke: rgba(214, 118, 144, 0.36); }
+  #node-topo-svg .nt-edge-label { font-size: 10px; fill: #a8a8a8; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #node-topo-svg .nt-edge-label.stale { fill: #d4bc8c; }
+  #node-topo-svg .nt-edge-label.off { fill: #d896a7; }
+  #node-topo-svg g.nt-node, #node-topo-svg g.nt-core { cursor: pointer; transition: opacity 200ms ease; }
+  #node-topo-svg .iso-icon-lift { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+  #node-topo-svg g.nt-node:hover .iso-icon-lift,
+  #node-topo-svg g.nt-core:hover .iso-icon-lift { transform: translateY(-3px); }
+  #node-topo-svg .nt-card {
+    fill: rgba(27, 27, 27, 0.88); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.48));
+    transition: stroke 160ms ease;
   }
+  #node-topo-svg g.nt-node:hover .nt-card,
+  #node-topo-svg g.nt-core:hover .nt-card { stroke: rgba(255, 255, 255, 0.45); }
+  #node-topo-svg g.nt-node.selected .nt-card,
+  #node-topo-svg g.nt-core.selected .nt-card { stroke: rgba(255, 255, 255, 0.78); stroke-width: 1.3; }
+  #node-topo-svg .nt-name { font-size: 11.5px; font-weight: 500; fill: #e8e8e8; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #node-topo-svg .nt-meta { font-size: 10px; fill: #9c9c9c; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #node-topo-svg .nt-badge-pill { rx: 4; }
+  #node-topo-svg .nt-badge-txt { font-size: 9.5px; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #node-topo-svg .iso-dimmed { opacity: 0.16; }
   .node-topo-insp {
     flex: none; width: 320px;
     border-left: 1px solid var(--border);
@@ -282,9 +259,11 @@
   .nt-menu-actions { display: flex; gap: 6px; margin-bottom: 4px; }
   @media (max-width: 860px) {
     .node-topo-wrap { flex-direction: column; }
-    .nt-canvas-shell { width: 100%; flex-direction: column; }
+    .nt-canvas-shell { width: 100%; flex-direction: column; min-height: 360px; }
     #node-topo-svg { width: 100%; min-height: 320px; }
     .nt-tools { position: static; margin: 10px 10px 0; }
+    .nt-dock { width: 100%; }
+    .nt-search-well { flex: 1; }
     .nt-search { width: 100%; }
     .nt-metrics { display: none; }
     .nt-legend { position: static; margin: 8px 10px 0; }
@@ -304,9 +283,9 @@
   if (!svg || !NODES.length) return;
   var SVGNS = 'http://www.w3.org/2000/svg';
   var VW = 1440, VH = 560;  // live viewBox extents (auto-fits content)
-  var CW = 212, CH = 100;
-  var CORE0 = { x: VW / 2 - 90, y: VH / 2 - 60 };
-  var core = { x: CORE0.x, y: CORE0.y, w: 180, h: 168 };
+  var CW = 216, CH = 126;
+  var CORE0 = { x: VW / 2 - 110, y: VH / 2 - 76 };
+  var core = { x: CORE0.x, y: CORE0.y, w: 220, h: 152 };
   if (LAYOUT.core && LAYOUT.core.length === 2) { core.x += LAYOUT.core[0]; core.y += LAYOUT.core[1]; }
   var floorLayer = document.getElementById('nt-floor');
   var edgeLayer = document.getElementById('nt-edges');
@@ -320,8 +299,11 @@
     return n;
   }
 
-  // The canvas grid lives in CSS (a light dot lattice); nothing is painted
-  // into the floor layer any more, so panning stays flat and quiet.
+  // Obsidian 2.5D isometric diamond grid floor (covers pan/zoom extents)
+  if (window.IsoTopo) {
+    IsoTopo.ensureDefs(svg, 'ntiso');
+    el('rect', { x: -4000, y: -3000, width: 8000, height: 6000, fill: 'url(#ntiso-grid)' }, floorLayer);
+  }
 
 
   function freshClass(n) {
@@ -430,18 +412,25 @@
     return { x: b.x + n.x, y: b.y + n.y, w: b.width, h: b.height };
   }
 
-  function drawZoneBox(x0, y0, x1, y1, label, color, count) {
-    var g = el('g', { class: 'nt-zone-box' }, zoneLayer);
-    g.style.setProperty('--nt-zone-stroke', color);
-    el('rect', { class: 'nt-zone-panel', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 12 }, g);
-    el('circle', { class: 'nt-zone-dot', cx: x0 + 16, cy: y0 + 17, r: 3.5 }, g);
-    var labelEl = el('text', { class: 'nt-zone-title', x: x0 + 26, y: y0 + 21 }, g);
-    labelEl.textContent = label;
-    if (count) {
-      var countEl = el('text', { class: 'nt-zone-count', x: x1 - 14, y: y0 + 21, 'text-anchor': 'end' }, g);
-      countEl.textContent = count + ' {{ _('节点') }}';
+  function zoneTheme(z) {
+    if (z === CORE_ZONE_LABEL) return 'cyan';
+    if (/DMZ/i.test(z)) return 'amber';
+    if (/核心/.test(z)) return 'crimson';
+    if (/管理|办公/.test(z)) return 'emerald';
+    if (/业务/.test(z)) return 'slate';
+    return 'slate';
+  }
+  function drawZoneBox(x0, y0, x1, y1, label, theme, count) {
+    if (window.IsoTopo) {
+      return IsoTopo.drawZone(zoneLayer, x0, y0, x1, y1, {
+        prefix: 'ntiso',
+        theme: theme,
+        label: label,
+        count: count ? (count + ' ' + {{ _('节点') | tojson }}) : '',
+        className: 'nt-zone-box',
+      });
     }
-    return g;
+    return el('g', { class: 'nt-zone-box' }, zoneLayer);
   }
 
   var CORE_ZONE_LABEL = {{ _('平台控制区') | tojson }};
@@ -514,8 +503,8 @@
   function drawZones() {
     zoneLayer.innerHTML = '';
     zoneBoxes().forEach(function (zb) {
-      var color = zb.label === CORE_ZONE_LABEL ? '#4493f8' : zoneColor(zb.label);
-      var g = drawZoneBox(zb.x0, zb.y0, zb.x1, zb.y1, zoneLabel(zb.label), color,
+      var theme = zoneTheme(zb.label);
+      var g = drawZoneBox(zb.x0, zb.y0, zb.x1, zb.y1, zoneLabel(zb.label), theme,
                           zb.fixed ? 0 : zb.nodes.length);
       if (!zb.fixed) {
         g.addEventListener('pointerdown', function (ev) {
@@ -586,39 +575,44 @@
     if (!edgePool[i]) {
       var base = el('path', { class: 'nt-edge' }, edgeLayer);
       var flow = el('path', { class: 'nt-flow' }, edgeLayer);
-      var label = el('text', { class: 'nt-edge-label' }, edgeLayer);
+      var pillBg = el('rect', { class: 'nt-edge-pill-bg', rx: 5, height: 18 }, edgeLayer);
+      var label = el('text', { class: 'nt-edge-label', 'text-anchor': 'middle' }, edgeLayer);
       flow.style.display = 'none';
-      edgePool[i] = { base: base, flow: flow, label: label };
+      edgePool[i] = { base: base, flow: flow, pillBg: pillBg, label: label };
     }
     var slot = edgePool[i];
     slot.base.style.display = '';
     slot.flow.style.display = 'none';
+    slot.pillBg.style.display = '';
     slot.label.style.display = '';
     return slot;
   }
 
   function orthPath(cx, cy, nx, ny) {
-    // rounded orthogonal route (reference inventory style)
     var mx = (cx + nx) / 2;
-    return 'M ' + cx + ' ' + cy + ' L ' + (mx - 8) + ' ' + cy +
-      ' Q ' + mx + ' ' + cy + ' ' + mx + ' ' + (cy > ny ? cy - 8 : cy + 8) +
-      ' L ' + mx + ' ' + (cy > ny ? ny + 8 : ny - 8) +
-      ' Q ' + mx + ' ' + ny + ' ' + (mx + 8) + ' ' + ny +
+    if (Math.abs(cy - ny) < 8) return 'M ' + cx + ' ' + cy + ' L ' + nx + ' ' + ny;
+    var r = Math.min(12, Math.abs(cy - ny) / 2, Math.abs(mx - cx) / 2);
+    var s = ny > cy ? 1 : -1;
+    var sx = nx >= cx ? 1 : -1;
+    return 'M ' + cx + ' ' + cy + ' L ' + (mx - sx * r) + ' ' + cy +
+      ' Q ' + mx + ' ' + cy + ' ' + mx + ' ' + (cy + s * r) +
+      ' L ' + mx + ' ' + (ny - s * r) +
+      ' Q ' + mx + ' ' + ny + ' ' + (mx + sx * r) + ' ' + ny +
       ' L ' + nx + ' ' + ny;
   }
 
   function anchorsBetween(a, b) {
-    var acx = a.x + a.w / 2, acy = a.y + a.h / 2;
-    var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+    var acx = a.x + a.w / 2, acy = a.y + a.h - 28;
+    var bcx = b.x + b.w / 2, bcy = b.y + b.h - 24;
     var dx = bcx - acx, dy = bcy - acy;
     if (Math.abs(dx) >= Math.abs(dy)) {
       return dx >= 0
-        ? { x1: a.x + a.w, y1: acy, x2: b.x, y2: bcy }
-        : { x1: a.x, y1: acy, x2: b.x + b.w, y2: bcy };
+        ? { x1: acx + 36, y1: acy, x2: bcx - 32, y2: bcy }
+        : { x1: acx - 36, y1: acy, x2: bcx + 32, y2: bcy };
     }
     return dy >= 0
-      ? { x1: acx, y1: a.y + a.h, x2: bcx, y2: b.y }
-      : { x1: acx, y1: a.y, x2: bcx, y2: b.y + b.h };
+      ? { x1: acx, y1: acy + 18, x2: bcx, y2: bcy - 18 }
+      : { x1: acx, y1: acy - 18, x2: bcx, y2: bcy + 18 };
   }
 
   function drawEdges() {
@@ -630,20 +624,29 @@
       var slot = edgeSlot(i++);
       var nodeBox = { x: n.x, y: n.y, w: CW, h: CH };
       var a = anchorsBetween(coreBox, nodeBox);
-      slot.base.setAttribute('d', orthPath(a.x1, a.y1, a.x2, a.y2));
+      var d = orthPath(a.x1, a.y1, a.x2, a.y2);
+      slot.base.setAttribute('d', d);
       slot.base.setAttribute('class', 'nt-edge' + (state === 'stale' ? ' stale' : '') + (state === 'off' ? ' off' : ''));
       if (state === 'fresh') {
-        slot.flow.setAttribute('d', slot.base.getAttribute('d'));
+        slot.flow.setAttribute('d', d);
         slot.flow.style.display = '';
       }
-      // label near the elbow, clear of both endpoints
-      slot.label.setAttribute('x', (((a.x1 + a.x2) / 2) + 8).toFixed(1));
-      slot.label.setAttribute('y', (((a.y1 + a.y2) / 2) - 6).toFixed(1));
-      slot.label.textContent = EDGE_LABELS[state] || EDGE_LABELS.off;
+      var mx = (a.x1 + a.x2) / 2, my = (a.y1 + a.y2) / 2;
+      var txt = EDGE_LABELS[state] || EDGE_LABELS.off;
+      var pw = Math.max(38, txt.length * 10 + 16);
+      slot.pillBg.setAttribute('x', (mx - pw / 2).toFixed(1));
+      slot.pillBg.setAttribute('y', (my - 9).toFixed(1));
+      slot.pillBg.setAttribute('width', pw.toFixed(1));
+      slot.pillBg.setAttribute('class', 'nt-edge-pill-bg' + (state === 'stale' ? ' stale' : '') + (state === 'off' ? ' off' : ''));
+      slot.label.setAttribute('x', mx.toFixed(1));
+      slot.label.setAttribute('y', (my + 3.5).toFixed(1));
+      slot.label.setAttribute('class', 'nt-edge-label' + (state === 'stale' ? ' stale' : '') + (state === 'off' ? ' off' : ''));
+      slot.label.textContent = txt;
     });
     for (; i < edgePool.length; i++) {
       edgePool[i].base.style.display = 'none';
       edgePool[i].flow.style.display = 'none';
+      edgePool[i].pillBg.style.display = 'none';
       edgePool[i].label.style.display = 'none';
     }
   }
@@ -672,55 +675,52 @@
     coreLayer.innerHTML = '';
     coreGroup = el('g', { class: 'nt-core' }, coreLayer);
     coreGroup.setAttribute('transform', 'translate(' + core.x + ',' + core.y + ')');
-    // isometric two-tier server platform (same 3D language as the internet
-    // topology): gradient top faces, shaded sides, glowing vents, LEDs,
-    // breathing under-glow — center at (90, 60)
-    var defs = el('defs', {}, coreGroup);
-    function linGrad(id, stops) {
-      var g2 = el('linearGradient', { id: id, x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, defs);
-      stops.forEach(function (s) { el('stop', { offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2] }, g2); });
+    var cx = core.w / 2, pedY = core.h - 28;
+    // hit box
+    el('rect', { x: 0, y: 0, width: core.w, height: core.h, fill: 'transparent' }, coreGroup);
+    // 2.5D Obsidian k8s-worker pedestal (double-ring highlighted base)
+    if (window.IsoTopo) {
+      IsoTopo.drawPedestalNode(coreGroup, cx, pedY, 'k8s-worker', {
+        prefix: 'ntiso', isHit: true, accent: '#8bc3dc', scale: 1.18,
+      });
     }
-    linGrad('nt-core-top', [['0%', '#b7d9ff', '0.95'], ['100%', '#4493f8', '0.60']]);
-    linGrad('nt-core-left', [['0%', '#143a6e', '0.95'], ['100%', '#0a1c38', '0.98']]);
-    linGrad('nt-core-right', [['0%', '#2e6fc4', '0.92'], ['100%', '#12325e', '0.96']]);
-    var blur = el('filter', { id: 'nt-core-blur', x: '-50%', y: '-150%', width: '200%', height: '400%' }, defs);
-    el('feGaussianBlur', { stdDeviation: 7 }, blur);
-    var cx = core.w / 2, cy = 60;
-    el('ellipse', { cx: cx, cy: cy + 30, rx: 48, ry: 12, class: 'nt-core-glow',
-      style: 'fill:#4493f8;opacity:.16;filter:url(#nt-core-blur)' }, coreGroup);
-    el('polygon', { points: (cx - 52) + ',' + (cy - 8) + ' ' + cx + ',' + (cy + 18) + ' ' + cx + ',' + (cy + 32) + ' ' + (cx - 52) + ',' + (cy + 6),
-      fill: 'url(#nt-core-left)', stroke: '#4493f8', 'stroke-opacity': .35, 'stroke-width': 1 }, coreGroup);
-    el('polygon', { points: (cx + 52) + ',' + (cy - 8) + ' ' + cx + ',' + (cy + 18) + ' ' + cx + ',' + (cy + 32) + ' ' + (cx + 52) + ',' + (cy + 6),
-      fill: 'url(#nt-core-right)', stroke: '#4493f8', 'stroke-opacity': .35, 'stroke-width': 1 }, coreGroup);
-    el('polygon', { points: cx + ',' + (cy - 34) + ' ' + (cx + 52) + ',' + (cy - 8) + ' ' + cx + ',' + (cy + 18) + ' ' + (cx - 52) + ',' + (cy - 8),
-      fill: 'url(#nt-core-top)', stroke: '#8fbcf5', 'stroke-opacity': .8, 'stroke-width': 1.1 }, coreGroup);
-    el('polygon', { points: (cx - 33) + ',' + (cy - 30) + ' ' + cx + ',' + (cy - 13) + ' ' + cx + ',' + cy + ' ' + (cx - 33) + ',' + (cy - 17),
-      fill: 'url(#nt-core-left)', stroke: '#4493f8', 'stroke-opacity': .4, 'stroke-width': 1 }, coreGroup);
-    el('polygon', { points: (cx + 33) + ',' + (cy - 30) + ' ' + cx + ',' + (cy - 13) + ' ' + cx + ',' + cy + ' ' + (cx + 33) + ',' + (cy - 17),
-      fill: 'url(#nt-core-right)', stroke: '#4493f8', 'stroke-opacity': .4, 'stroke-width': 1 }, coreGroup);
-    el('polygon', { points: cx + ',' + (cy - 47) + ' ' + (cx + 33) + ',' + (cy - 30) + ' ' + cx + ',' + (cy - 13) + ' ' + (cx - 33) + ',' + (cy - 30),
-      fill: 'url(#nt-core-top)', stroke: '#9ecbff', 'stroke-opacity': .9, 'stroke-width': 1.1 }, coreGroup);
-    [[cx - 29, cy - 22, cx - 4, cy - 9], [cx + 29, cy - 22, cx + 4, cy - 9]].forEach(function (s) {
-      el('line', { x1: s[0], y1: s[1], x2: s[2], y2: s[3],
-        style: 'stroke:#9ecbff;stroke-opacity:.9;stroke-width:2;stroke-linecap:round' }, coreGroup);
-    });
-    [[cx - 36, cy + 6, '#34d399'], [cx - 26, cy + 11, '#9ecbff'], [cx - 16, cy + 16, '#9ecbff']].forEach(function (d) {
-      el('circle', { cx: d[0], cy: d[1], r: 2, style: 'fill:' + d[2] + ';opacity:.9' }, coreGroup);
-    });
-    var t1 = el('text', { class: 'nt-core-label', x: cx, y: cy + 60, 'text-anchor': 'middle' }, coreGroup);
+    // vertical tether connecting 3D icon top to floating 2D card
+    var cardH = 54, cardY = 14, cardW = core.w - 16, cardX = 8;
+    el('line', {
+      x1: cx, y1: pedY - 30, x2: cx, y2: cardY + cardH + 2,
+      stroke: 'rgba(255,255,255,0.34)', 'stroke-width': 1,
+    }, coreGroup);
+    el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'rgba(255,255,255,0.75)' }, coreGroup);
+    // floating matte carbon card
+    el('rect', {
+      class: 'nt-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 10,
+      style: 'stroke:rgba(255,255,255,0.48)',
+    }, coreGroup);
+    el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: '#8bc3dc' }, coreGroup);
+    var t1 = el('text', { class: 'nt-name', x: cardX + 22, y: cardY + 21 }, coreGroup);
     t1.textContent = {{ _( '主控制台' ) | tojson }};
     var online = NODES.filter(function (n) { return freshClass(n) === 'fresh'; }).length;
-    var t2 = el('text', { class: 'nt-core-sub', x: cx, y: cy + 76, 'text-anchor': 'middle' }, coreGroup);
-    t2.textContent = {{ _('节点') | tojson }} + ' ' + online + '/' + NODES.length + ' · ' + {{ site_id | tojson }};
-    // the builtin node lives on this host — its info rides on the console
-    // instead of a separate tower
+    var badgeTxt = online + '/' + NODES.length;
+    var bw = Math.max(32, badgeTxt.length * 7 + 12);
+    el('rect', {
+      x: cardX + cardW - bw - 8, y: cardY + 8, width: bw, height: 16, rx: 8,
+      fill: '#d4d4d4',
+    }, coreGroup);
+    var bt = el('text', {
+      x: cardX + cardW - 8 - bw / 2, y: cardY + 19, 'text-anchor': 'middle',
+      style: 'fill:#171717;font-size:9.5px;font-weight:600;font-family:ui-monospace,monospace',
+    }, coreGroup);
+    bt.textContent = badgeTxt;
+    // second row: builtin node or site_id
     var bn = null;
     NODES.forEach(function (x) { if (x.is_builtin) bn = x; });
+    var t2 = el('text', { class: 'nt-meta', x: cardX + 12, y: cardY + 41 }, coreGroup);
     if (bn) {
       var bnUp = freshClass(bn) === 'fresh';
-      var t3 = el('text', { class: 'nt-core-sub', x: cx, y: cy + 91, 'text-anchor': 'middle' }, coreGroup);
-      t3.textContent = '◈ ' + {{ _('内置节点') | tojson }} + ' · ' + (bnUp ? {{ _('在线') | tojson }} : {{ _('离线') | tojson }}) + ' · ' + (bn.listen || '');
-      t3.style.fill = bnUp ? 'var(--success)' : '#f43f5e';
+      t2.textContent = (bn.listen || {{ site_id | tojson }}) + ' · ' + (bnUp ? {{ _('在线') | tojson }} : {{ _('离线') | tojson }});
+      t2.style.fill = bnUp ? '#8bc3dc' : '#dc7894';
+    } else {
+      t2.textContent = {{ site_id | tojson }};
     }
     coreGroup.addEventListener('pointerdown', function (ev) {
       coreDrag = { cx: ev.clientX, cy: ev.clientY, ox: core.x, oy: core.y, moved: false };
@@ -728,51 +728,62 @@
     });
   }
 
-  function drawCube(g, cx, cy, dotColor) {
-    // isometric application cube: light top face, shaded left/right walls,
-    // tiny server glyph and a state LED — matches the topology inventory
-    el('polygon', { points: (cx - 26) + ',' + (cy - 6) + ' ' + cx + ',' + (cy + 6) + ' ' +
-      cx + ',' + (cy + 24) + ' ' + (cx - 26) + ',' + (cy + 12),
-      fill: 'url(#nt-cube-left-grad)', stroke: 'var(--nt-cube-stroke)', 'stroke-width': .9 }, g);
-    el('polygon', { points: (cx + 26) + ',' + (cy - 6) + ' ' + cx + ',' + (cy + 6) + ' ' +
-      cx + ',' + (cy + 24) + ' ' + (cx + 26) + ',' + (cy + 12),
-      fill: 'url(#nt-cube-right-grad)', stroke: 'var(--nt-cube-stroke)', 'stroke-width': .9 }, g);
-    el('polygon', { points: cx + ',' + (cy - 20) + ' ' + (cx + 26) + ',' + (cy - 6) + ' ' +
-      cx + ',' + (cy + 6) + ' ' + (cx - 26) + ',' + (cy - 6),
-      fill: 'url(#nt-cube-top-grad)', stroke: 'var(--nt-cube-stroke)', 'stroke-width': .9 }, g);
-    // front vents
-    [[cx - 18, cy + 2, cx - 6, cy + 8], [cx - 18, cy + 8, cx - 6, cy + 14]].forEach(function (v) {
-      el('line', { x1: v[0], y1: v[1], x2: v[2], y2: v[3],
-        style: 'stroke:var(--nt-cube-stroke);stroke-width:1.4;stroke-linecap:round;opacity:.7' }, g);
-    });
-    el('circle', { cx: cx + 24, cy: cy - 10, r: 3, fill: dotColor,
-      style: 'filter:drop-shadow(0 0 3px ' + dotColor + ')' }, g);
-  }
-
   function drawNode(n) {
     var g = el('g', { class: 'nt-node' }, nodeLayer);
     g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
     var state = freshClass(n);
-    var dotColor = state === 'fresh' ? '#22c55e' : state === 'stale' ? '#f59e0b' : '#ef4444';
-    // selection halo / hit area
-    el('rect', { class: 'nt-node-bg', x: 0, y: 0, width: CW, height: CH, rx: 10 }, g);
-    var cx = CW / 2, cy = 28;
-    drawCube(g, cx, cy, dotColor);
-    var name = el('text', { class: 'nt-name', x: cx, y: 62, 'text-anchor': 'middle' }, g);
-    name.textContent = n.name.length > 15 ? n.name.slice(0, 14) + '…' : n.name;
-    var meta = el('text', { class: 'nt-meta', x: cx, y: 76, 'text-anchor': 'middle' }, g);
-    meta.textContent = (n.listen || n.type || 'node') + ' · ' + fmtFreshShort(n);
-    var foot = [];
-    if (n.zone) foot.push('◈ ' + zoneLabel(n.zone));
-    foot.push({{ _('挂载') | tojson }} + ' ' + n.services);
-    if (n.pending > 0) foot.push({{ _('待执行') | tojson }} + ' ' + n.pending);
-    var zc = n.zone ? zoneColor(n.zone) : (n.pending > 0 ? '#f59e0b' : 'var(--muted-foreground)');
-    var tag = el('text', { class: 'nt-tag', x: cx, y: 90, 'text-anchor': 'middle',
-      style: 'fill:' + zc }, g);
-    tag.textContent = foot.join(' · ');
+    var dotColor = state === 'fresh' ? '#8bc3dc' : state === 'stale' ? '#d6ba78' : '#dc7894';
+    var isAlert = state !== 'fresh';
+    // hit box
+    el('rect', { x: 0, y: 0, width: CW, height: CH, fill: 'transparent' }, g);
+    var cx = CW / 2, pedY = CH - 24;
+    if (window.IsoTopo) {
+      IsoTopo.drawPedestalNode(g, cx, pedY, IsoTopo.iconForNode(n), {
+        prefix: 'ntiso', isHit: isAlert, accent: dotColor, scale: 0.96,
+      });
+    }
+    // vertical tether connecting 3D icon top to floating 2D card
+    var cardX = 8, cardY = 8, cardW = CW - 16, cardH = 52;
+    el('line', {
+      x1: cx, y1: pedY - 22, x2: cx, y2: cardY + cardH + 2,
+      stroke: isAlert ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.16)',
+      'stroke-width': 1,
+      'stroke-dasharray': isAlert ? '' : '2 2',
+    }, g);
+    el('circle', {
+      cx: cx, cy: cardY + cardH + 2, r: 1.7,
+      fill: isAlert ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.32)',
+    }, g);
+    // floating matte carbon card
+    el('rect', {
+      class: 'nt-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
+      style: isAlert ? 'stroke:rgba(255,255,255,0.38)' : '',
+    }, g);
+    el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: dotColor }, g);
+    var name = el('text', { class: 'nt-name', x: cardX + 21, y: cardY + 21 }, g);
+    name.textContent = n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name;
+    // right-side status/pending pill
+    var badgeLabel = n.pending > 0 ? ({{ _('待执行') | tojson }} + ' ' + n.pending) : ({{ _('挂载') | tojson }} + ' ' + n.services);
+    var bw = Math.max(36, badgeLabel.length * 7.5 + 10);
+    var badgeFill = state === 'off' ? 'rgba(74,42,50,0.75)' : (state === 'stale' || n.pending > 0 ? 'rgba(66,56,36,0.75)' : 'rgba(255,255,255,0.06)');
+    var badgeStroke = state === 'off' ? 'rgba(206,116,140,0.3)' : (state === 'stale' || n.pending > 0 ? 'rgba(204,174,110,0.3)' : 'rgba(255,255,255,0.1)');
+    var badgeColor = state === 'off' ? '#d896a7' : (state === 'stale' || n.pending > 0 ? '#d4bc8c' : '#a3a3a3');
+    el('rect', {
+      class: 'nt-badge-pill', x: cardX + cardW - bw - 7, y: cardY + 29, width: bw, height: 16,
+      fill: badgeFill, stroke: badgeStroke, 'stroke-width': 0.8,
+    }, g);
+    var bt = el('text', {
+      class: 'nt-badge-txt', x: cardX + cardW - 7 - bw / 2, y: cardY + 40, 'text-anchor': 'middle',
+      fill: badgeColor,
+    }, g);
+    bt.textContent = badgeLabel;
+    // subtitle row (IP / listen)
+    var meta = el('text', { class: 'nt-meta', x: cardX + 12, y: cardY + 40 }, g);
+    var listenStr = n.listen || n.type || 'node';
+    meta.textContent = listenStr.length > 16 ? listenStr.slice(0, 15) + '…' : listenStr;
+
     cardRefs[n.id] = { g: g, node: n };
     if (n.zone) {
-      // zoned nodes are grid-arranged — the zone box moves the cluster
       g.addEventListener('click', function () { select(n.id); });
     } else {
       attachDrag(g, n);

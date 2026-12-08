@@ -38,104 +38,86 @@
   .pal-legend .lg { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
   /* ── canvas ─────────────────────────────────────────────────────── */
   #topo-canvas-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 600px;
-    border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-    background-color: #f8fafc;
-    background-image: radial-gradient(var(--topo-dot) 1.1px, transparent 1.3px);
-    background-size: 22px 22px; }
-  :root { --topo-dot: rgba(148, 163, 184, .22); }
-  [data-theme="light"] { --topo-dot: rgba(148, 163, 184, .28); }
-  [data-theme="dark"] { background-color: #0b1220; }
-  #topo-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
+    border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px; overflow: hidden;
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%); }
+  .topo-vignette { pointer-events: none; position: absolute; inset: 0; z-index: 3;
+    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8, 8, 8, .36) 100%); }
+  #topo-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; background: transparent; }
   #topo-svg.panning { cursor: grabbing; }
-  #topo-svg .edge { fill: none; stroke: #22c55e; stroke-opacity: .62; stroke-width: 1.5; }
-  #topo-svg .edge.dim { stroke-opacity: .28; stroke-width: 1.3; stroke: #94a3b8; }
-  #topo-svg .edge.edge-agent { stroke: #ef4444; stroke-opacity: .7; }
-  #topo-svg .edge-flow.edge-flow-agent { stroke: #ef4444; stroke-opacity: .85; }
-  #topo-svg .topo-zone { fill: rgba(255, 255, 255, .55); stroke-width: 1.1;
-    stroke-dasharray: 7 5; stroke-opacity: .62; }
-  [data-theme="dark"] #topo-svg .topo-zone { fill: rgba(15, 23, 42, .30); }
-  #topo-svg .topo-zone-label { font-size: 11.5px; font-weight: 700; }
-  #topo-svg .topo-zone-count { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", monospace; }
+  #topo-svg .edge { fill: none; stroke: rgba(139, 195, 220, .38); stroke-width: 1.25; stroke-dasharray: 4 4; stroke-linecap: round; }
+  #topo-svg .edge.dim { stroke: rgba(255, 255, 255, .20); stroke-width: 1.1; stroke-dasharray: 3.5 4.5; }
+  #topo-svg .edge.edge-agent { stroke: rgba(208, 108, 134, .82); stroke-width: 1.3; stroke-dasharray: 5 4.5; animation: topo-dash 2s linear infinite; }
+  #topo-svg .edge-flow { fill: none; stroke: rgba(139, 195, 220, .86); stroke-width: 1.5;
+    stroke-linecap: round; stroke-dasharray: 6 30; animation: topo-dash 1.9s linear infinite; }
+  #topo-svg .edge-flow.edge-flow-agent { stroke: rgba(220, 120, 148, .92); stroke-dasharray: 5 24; }
+  @keyframes topo-dash { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+  @keyframes topo-pulse-ring { 0%, 100% { opacity: 0.84; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    #topo-svg .edge-flow, #topo-svg .edge.edge-agent, #topo-svg .hit-ring-pulse { animation: none; }
+  }
+  #topo-svg .hit-ring-pulse { animation: topo-pulse-ring 3.6s ease-in-out infinite; }
   .topo-hud { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 6;
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap; pointer-events: none; }
   .topo-hud > * { pointer-events: auto; }
-  .topo-tab { padding: 6px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
-    color: var(--foreground); background: var(--card); border: 1px solid var(--border-strong); }
-  .topo-tab.on { color: #0f766e; border-color: #99f6e4; background: #ecfdf5; }
-  #topo-search { width: 220px; height: 34px; padding: 0 12px; border-radius: 8px;
-    border: 1px solid var(--border-strong); background: var(--card); color: var(--foreground); font-size: 12.5px; }
-  #topo-counts { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--muted-foreground);
-    font-family: "Fira Code", monospace; background: var(--card); border: 1px solid var(--border);
-    border-radius: 8px; padding: 7px 12px; }
-  #topo-counts b { color: var(--foreground); margin-right: 3px; }
+  .topo-dock { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 16px;
+    background: rgba(29, 29, 29, .86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .085); box-shadow: 0 6px 20px rgba(0, 0, 0, .36); }
+  .topo-tab { padding: 6px 12px; border-radius: 11px; font-size: 12px; font-weight: 500;
+    color: #9ca3af; background: transparent; border: 1px solid transparent; }
+  .topo-tab.on { color: #eaeae8; background: rgba(28, 28, 26, .96); border-color: rgba(255, 255, 255, .13);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
+  .topo-search-well { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
+    border-radius: 11px; background: rgba(23, 23, 23, .92); border: 1px solid rgba(255, 255, 255, .075); color: #8f8f8f; }
+  .topo-search-well:focus-within { border-color: rgba(255, 255, 255, .24); color: #d4d4d4; }
+  #topo-search { width: 204px; height: 100%; padding: 0; border: 0; outline: none;
+    background: transparent !important; color: #e5e5e5 !important; font-size: 12.5px; box-shadow: none !important; }
+  #topo-search::placeholder { color: #737373; }
+  #topo-counts { margin-left: auto; display: flex; gap: 10px; font-size: 11.5px; color: #9a9a9a;
+    font-family: ui-monospace, "SF Mono", "Fira Code", monospace; background: rgba(26, 26, 26, .84);
+    backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 999px; padding: 7px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .34); }
+  #topo-counts b { color: #e8e8e8; margin-right: 2px; font-weight: 600; }
   .topo-legend { position: absolute; left: 12px; bottom: 12px; z-index: 6;
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 12px; border-radius: 8px;
-    font-size: 11.5px; color: var(--muted-foreground); background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border); }
-  .topo-legend .lgi { display: inline-flex; align-items: center; gap: 6px; }
-  .topo-legend .lgi i { width: 16px; height: 0; border-top: 2px solid #22c55e; display: inline-block; }
-  .topo-legend .lgi.agent i { border-color: #ef4444; }
-  .topo-legend .lgi.inet i { border-color: #94a3b8; }
-  .topo-legend .hint { border-left: 1px solid var(--border); padding-left: 12px; }
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 13px; border-radius: 13px;
+    font-size: 11.5px; color: #9e9e9e; background: rgba(26, 26, 26, .84);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 6px 20px rgba(0, 0, 0, .34); }
+  .topo-legend .lgi { display: inline-flex; align-items: center; gap: 6px; color: #c8c8c8; }
+  .topo-legend .lgi i { width: 14px; height: 0; border-top: 2px solid #8bc3dc; display: inline-block; }
+  .topo-legend .lgi.agent i { border-color: #dc7894; }
+  .topo-legend .lgi.inet i { border-color: #8f8f8f; }
+  .topo-legend .hint { border-left: 1px solid rgba(255, 255, 255, .1); padding-left: 12px; color: #787878; }
   body.topo-embed .topo-hud, body.topo-embed .topo-legend { display: none !important; }
-  #topo-svg .zone-cap { fill: var(--muted-foreground); font-size: 10.5px; letter-spacing: .16em;
-    font-family: "Fira Code", monospace; }
-  #topo-svg .node .abody { fill: url(#node-body-grad); stroke: var(--border-strong); stroke-width: 1.3; rx: 10;
-    transition: stroke .15s ease, filter .15s ease; filter: drop-shadow(0 3px 4px rgba(2, 6, 23, .28)); }
-  [data-theme="light"] #topo-svg .node .abody { filter: drop-shadow(0 3px 4px rgba(15, 23, 42, .13)); }
-  #topo-svg .node:hover .abody, #topo-svg .node.sel .abody { stroke: var(--ring); }
-  /* attacker agent cards: hacker red/black theme */
-  #topo-svg .node.agent-node rect.chip { fill: rgba(2, 6, 23, .88); stroke: rgba(244, 63, 94, .65); }
-  #topo-svg .node.agent-node rect.abody { stroke: rgba(244, 63, 94, .38); }
-  #topo-svg .node.agent-node:hover .abody,
-  #topo-svg .node.agent-node.sel .abody { stroke: #f43f5e; }
-  #topo-svg .edge-flow { fill: none; stroke: #22c55e; stroke-opacity: .9; stroke-width: 1.9;
-    stroke-linecap: round; stroke-dasharray: 9 91; animation: topo-flow 2.4s linear infinite; }
-  @keyframes topo-flow { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-  @media (prefers-reduced-motion: reduce) { #topo-svg .edge-flow { display: none; } }
-  [data-theme="light"] #topo-svg .edge-flow { stroke: rgba(34, 197, 94, .8); }
-  .globe-canvas { position: absolute; transform: translate(-50%, -50%);
-    pointer-events: none; z-index: 1; }
-  #topo-svg .snap-guide { stroke: #f43f5e; stroke-width: 1; stroke-dasharray: 4 4;
-    pointer-events: none; }
-  #topo-svg .core-glow { animation: core-glow 3s ease-in-out infinite; }
-  @keyframes core-glow { 0%, 100% { opacity: .10; } 50% { opacity: .26; } }
-  @media (prefers-reduced-motion: reduce) { #topo-svg .core-glow { animation: none; } }
-  #topo-svg .node { cursor: grab; }
+  #topo-svg .iso-icon-lift { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+  #topo-svg .node:hover .iso-icon-lift,
+  #topo-svg g.anchor:hover .iso-icon-lift { transform: translateY(-3px); }
+  #topo-svg .snap-guide { stroke: #dc7894; stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
+  #topo-svg .node { cursor: grab; transition: opacity 200ms ease; }
   #topo-svg .node:active { cursor: grabbing; }
   #topo-svg g.anchor { cursor: grab; }
   #topo-svg g.anchor:active { cursor: grabbing; }
-  /* 3D card: gradient face + extruded side slab + drop shadow (lift on select) */
-  :root { --topo-card-hi: #17253f; --topo-side: rgba(2, 6, 23, .55); }
-  [data-theme="light"] { --topo-card-hi: #ffffff; --topo-side: rgba(15, 23, 42, .22); }
-  #node-body-grad stop.nb1 { stop-color: var(--topo-card-hi); }
-  #node-body-grad stop.nb2 { stop-color: var(--card); }
-  #topo-svg .node rect.side3d { fill: var(--topo-side); }
-  #topo-svg .node rect.body { fill: url(#node-body-grad); stroke: var(--border-strong); stroke-width: 1.4; rx: 12;
-    transition: stroke .15s ease, filter .15s ease;
-    filter: drop-shadow(0 4px 5px rgba(2, 6, 23, .30)); }
-  [data-theme="light"] #topo-svg .node rect.body { filter: drop-shadow(0 4px 5px rgba(15, 23, 42, .14)); }
-  #topo-svg .node:hover rect.body { stroke: var(--ring); }
-  #topo-svg .node.sel rect.body { stroke: var(--ring); stroke-width: 2;
-    filter: drop-shadow(0 8px 10px rgba(2, 6, 23, .40)); }
-  [data-theme="light"] #topo-svg .node.sel rect.body { filter: drop-shadow(0 8px 10px rgba(15, 23, 42, .20)); }
-  #topo-svg .node.droptgt rect.body { stroke: var(--success); stroke-width: 2; stroke-dasharray: 6 4; }
-  #node-chip-grad stop.nc1 { stop-color: rgba(68, 147, 248, .40); }
-  #node-chip-grad stop.nc2 { stop-color: rgba(68, 147, 248, .10); }
-  #topo-svg .node rect.chip { fill: url(#node-chip-grad); }
-  #topo-svg text { fill: var(--foreground); font-family: "Fira Sans", system-ui, sans-serif; pointer-events: none; }
-  #topo-svg .name { font-size: 13.5px; font-weight: 700; }
-  #topo-svg .meta { font-size: 10.5px; fill: var(--muted-foreground); font-family: "Fira Code", monospace; }
-  #topo-svg .cfg { font-size: 10px; fill: var(--muted-foreground); }
-  #topo-svg .badge { font-size: 10px; }
-  #topo-svg .chip { rx: 10; }
-  #topo-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: row; align-items: center; gap: 4px;
-    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
-  #topo-zoom button { width: 28px; height: 28px; border-radius: 6px; border: 0;
-    background: var(--popover); color: var(--foreground); cursor: pointer; display: grid; place-items: center;
-    transition: border-color .15s ease; padding: 0; }
-  #topo-zoom button:hover { border-color: var(--ring); }
-  #topo-zoom svg { width: 15px; height: 15px; }
+  #topo-svg .iso-card { fill: rgba(27, 27, 27, .88); stroke: rgba(255, 255, 255, .08); stroke-width: 1;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .48)); transition: stroke .16s ease; }
+  #topo-svg .node:hover .iso-card, #topo-svg g.anchor:hover .iso-card { stroke: rgba(255, 255, 255, .48); }
+  #topo-svg .node.sel .iso-card { stroke: rgba(255, 255, 255, .82); stroke-width: 1.35; }
+  #topo-svg .node.droptgt .iso-card { stroke: #8bc3dc; stroke-width: 1.8; stroke-dasharray: 5 3; }
+  #topo-svg .node.agent-node .iso-card { fill: rgba(32, 26, 28, .90); stroke: rgba(214, 118, 144, .44); }
+  #topo-svg .node.agent-node:hover .iso-card,
+  #topo-svg .node.agent-node.sel .iso-card { stroke: rgba(220, 120, 148, .88); }
+  #topo-svg text { fill: #e6e6e6; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Fira Sans", system-ui, sans-serif; pointer-events: none; }
+  #topo-svg .name { font-size: 11.5px; font-weight: 500; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; fill: #e8e8e8; }
+  #topo-svg .meta { font-size: 10px; fill: #9c9c9c; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #topo-svg .cfg { font-size: 9.5px; fill: #a3a3a3; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #topo-svg .badge { font-size: 9.5px; font-family: ui-monospace, "SF Mono", "Fira Code", monospace; }
+  #topo-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: flex; flex-direction: row; align-items: center; gap: 3px;
+    background: rgba(26, 26, 26, .84); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .08); border-radius: 13px; padding: 4px 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .34); }
+  #topo-zoom button { width: 28px; height: 28px; border-radius: 8px; border: 0;
+    background: transparent; color: #d4d4d4; cursor: pointer; display: grid; place-items: center;
+    transition: background-color .15s ease, color .15s ease; padding: 0; }
+  #topo-zoom button:hover { background: rgba(255, 255, 255, .08); color: #ffffff; }
+  #topo-zoom svg { width: 14px; height: 14px; }
   #topo-tip { display: none; }
   /* ── right inspector ────────────────────────────────────────────── */
   #topo-inspector { flex: 0 0 304px; width: 304px; border: 1px solid var(--border); border-radius: 12px;
@@ -224,9 +206,15 @@
 
     <div id="topo-canvas-wrap">
       <svg id="topo-svg" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="topo-vignette" aria-hidden="true"></div>
       <div class="topo-hud">
-        <span class="topo-tab on">{{ _( '拓扑全景' ) }}</span>
-        <input type="search" id="topo-search" placeholder="{{ _( '搜索门户、域名或 Agent' ) }}">
+        <div class="topo-dock">
+          <span class="topo-tab on">{{ _( '拓扑全景' ) }}</span>
+          <div class="topo-search-well">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+            <input type="search" id="topo-search" placeholder="{{ _( '搜索门户、域名或 Agent' ) }}">
+          </div>
+        </div>
         <span id="topo-counts"></span>
       </div>
       <div class="topo-legend">
@@ -237,7 +225,7 @@
       </div>
       <div id="topo-zoom">
         <button type="button" id="z-out" title="{{ _('缩小') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-        <span id="topo-zoom-pct" style="min-width:40px;text-align:center;font:11px 'Fira Code',monospace;color:var(--muted-foreground)">100%</span>
+        <span id="topo-zoom-pct" style="min-width:40px;text-align:center;font:11px ui-monospace,'Fira Code',monospace;color:#d4d4d4">100%</span>
         <button type="button" id="z-in" title="{{ _('放大') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" id="z-fit" title="{{ _('重置视图') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
       </div>
@@ -329,7 +317,7 @@
 {% endif %}
 
 <script id="topo-data" type="application/json">{{ topo_data_json | safe }}</script>
-<script src="/static/world-land.js?v=1"></script>
+<script src="/static/iso-topo.js?v=1"></script>
 <script>
   (function () {
     var DATA = JSON.parse(document.getElementById('topo-data').textContent);
@@ -467,6 +455,11 @@
       };
     });
 
+    var floorLayer = el('g', { style: 'pointer-events:none' });
+    if (window.IsoTopo) {
+      IsoTopo.ensureDefs(svg, 'tpiso');
+      el('rect', { x: -3200, y: -2400, width: 6400, height: 4800, fill: 'url(#tpiso-grid)' }, floorLayer);
+    }
     var zoneLayer = el('g', { class: 'topo-zones', style: 'pointer-events:none' });
     var edgeLayer = el('g', { style: 'pointer-events:none' });
     // ── smart snap-align: dragged nodes snap to other nodes' centers and
@@ -642,206 +635,60 @@
     }
 
     function drawInternet() {
-      // real 3D rotating earth: a canvas overlay (see startGlobe) with real
-      // continent outlines; this holder keeps drag/anchor gestures + label
       var holder = el('g', { class: 'anchor' });
       INT.holder = holder;
       holder.setAttribute('transform', 'translate(' + INT.ox + ',' + INT.oy + ')');
-      el('circle', { cx: INT.cx, cy: INT.cy, r: 50,
-        style: 'fill:transparent;pointer-events:all' }, holder);
-      var t = el('text', { x: INT.cx, y: INT.cy + 76, 'text-anchor': 'middle', class: 'name' }, holder);
-      t.textContent = {{ _('互联网 / 攻击者') | tojson }};
-      return holder;
-    }
-    // ── real 3D globe (canvas, orthographic projection) ────────────
-    var globeCanvas = null, gctx = null, globeRot = 0, globeLastTs = 0;
-    var globeReduced = window.matchMedia
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    function startGlobe() {
-      var wrapEl = document.getElementById('topo-canvas-wrap');
-      globeCanvas = document.createElement('canvas');
-      globeCanvas.className = 'globe-canvas';
-      wrapEl.appendChild(globeCanvas);
-      gctx = globeCanvas.getContext('2d');
-      requestAnimationFrame(globeFrame);
-    }
-    function syncGlobeCanvas() {
-      if (!globeCanvas) return;
-      var k = 1;
-      try {
-        var m = svg.getScreenCTM();
-        if (m) {
-          var pt = svg.createSVGPoint(); pt.x = INT.cx + INT.ox; pt.y = INT.cy + INT.oy;
-          var c = pt.matrixTransform(m);
-          var wrapRect = wrapEl2();
-          k = m.a || 1;
-          globeCanvas.style.left = (c.x - wrapRect.left) + 'px';
-          globeCanvas.style.top = (c.y - wrapRect.top) + 'px';
-        }
-      } catch (e) { /* canvas stays at last position */ }
-      // 232-box maps to 116*k CSS px so the drawn sphere (R=92) renders
-      // at exactly the world-space radius (46*k)
-      var size = Math.max(60, 116 * k);
-      globeCanvas.style.width = size + 'px';
-      globeCanvas.style.height = size + 'px';
-      var wantLeft = c.x - wrapRect.left, wantTop = c.y - wrapRect.top;
-      if (!globeCanvas.style.left) {
-        globeCanvas.style.left = wantLeft + 'px';
-        globeCanvas.style.top = wantTop + 'px';
-        return;
-      }
-      // feedback correction: nudge the stored position until the measured
-      // canvas center lands exactly on the anchor point — absorbs any
-      // CSS-scale shell / translate / rounding residual every frame
-      var cvr = globeCanvas.getBoundingClientRect();
-      globeCanvas.style.left = (parseFloat(globeCanvas.style.left) + c.x - cvr.x - cvr.width / 2) + 'px';
-      globeCanvas.style.top = (parseFloat(globeCanvas.style.top) + c.y - cvr.y - cvr.height / 2) + 'px';
-    }
-    function wrapEl2() {
-      return document.getElementById('topo-canvas-wrap').getBoundingClientRect();
-    }
-    function globeFrame(ts) {
-      if (!globeLastTs) globeLastTs = ts;
-      var dt = Math.min(64, ts - globeLastTs);
-      globeLastTs = ts;
-      if (!globeReduced && !document.hidden) globeRot += dt * 0.012; // ~30s / revolution
-      drawGlobeFrame();
-      syncGlobeCanvas();
-      requestAnimationFrame(globeFrame);
-    }
-    function drawGlobeFrame() {
-      if (!gctx || !window.WORLD_LAND) return;
-      var size = parseFloat(globeCanvas.style.width) || 122;
-      var dpr = window.devicePixelRatio || 1;
-      var px = Math.round(size * dpr);
-      if (globeCanvas.width !== px) { globeCanvas.width = px; globeCanvas.height = px; }
-      var s = px / 232;
-      var ctx = gctx;
-      ctx.setTransform(s, 0, 0, s, 0, 0);
-      ctx.clearRect(0, 0, 232, 232);
-      var cx = 116, cy = 116, R = 92;
-      // atmosphere glow
-      var glow = ctx.createRadialGradient(cx, cy, R, cx, cy, R + 16);
-      glow.addColorStop(0, 'rgba(74, 222, 128, .30)');
-      glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, 232, 232);
-      ctx.save();
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
-      // ocean
-      var og = ctx.createRadialGradient(cx - R * .35, cy - R * .35, R * .1, cx, cy, R * 1.25);
-      og.addColorStop(0, '#3b96e0');
-      og.addColorStop(.55, '#1d5fb0');
-      og.addColorStop(1, '#0d2f63');
-      ctx.fillStyle = og;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-      function project(lon, lat) {
-        var la = lat * Math.PI / 180, lo = (lon + globeRot) * Math.PI / 180;
-        return {
-          x: cx + R * Math.cos(la) * Math.sin(lo),
-          y: cy - R * Math.sin(la),
-          f: Math.cos(la) * Math.cos(lo) >= 0,
-        };
-      }
-      // graticule: parallels + rotating meridians
-      ctx.strokeStyle = 'rgba(255, 255, 255, .13)';
-      ctx.lineWidth = 1;
-      for (var lat = -60; lat <= 60; lat += 30) {
-        var y = cy - R * Math.sin(lat * Math.PI / 180);
-        var half = R * Math.cos(lat * Math.PI / 180);
-        ctx.beginPath(); ctx.moveTo(cx - half, y); ctx.lineTo(cx + half, y); ctx.stroke();
-      }
-      ctx.beginPath();
-      for (var lon0 = 0; lon0 < 180; lon0 += 30) {
-        var pen = false;
-        for (var la2 = -90; la2 <= 90; la2 += 6) {
-          var p = project(lon0, la2);
-          if (p.f) { pen ? ctx.lineTo(p.x, p.y) : (ctx.moveTo(p.x, p.y), pen = true); }
-          else pen = false;
-        }
-      }
-      ctx.stroke();
-      // real continents (front hemisphere only)
-      ctx.fillStyle = '#3f9e5f';
-      ctx.strokeStyle = '#3f9e5f';
-      ctx.lineWidth = 1.2;
-      ctx.lineJoin = 'round';
-      WORLD_LAND.forEach(function (ring) {
-        ctx.beginPath();
-        var pen = false;
-        for (var i = 0; i < ring.length; i++) {
-          var q = project(ring[i][0], ring[i][1]);
-          if (q.f) { pen ? ctx.lineTo(q.x, q.y) : (ctx.moveTo(q.x, q.y), pen = true); }
-          else pen = false;
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      });
-      // day-side highlight
-      var hi = ctx.createRadialGradient(cx - R * .45, cy - R * .45, 2, cx - R * .45, cy - R * .45, R * 1.2);
-      hi.addColorStop(0, 'rgba(255, 255, 255, .22)');
-      hi.addColorStop(.4, 'rgba(255, 255, 255, .05)');
-      hi.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = hi;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-      ctx.restore();
-      // limb
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(52, 211, 153, .55)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-    function drawCore() {
-      // isometric two-tier server platform: gradient top faces, shaded side
-      // faces, glowing vent strips + status LEDs, breathing under-glow
-      var defs = el('defs', {});
-      function linGrad(id, stops) {
-        var g2 = el('linearGradient', { id: id, x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, defs);
-        stops.forEach(function (s) {
-          el('stop', { offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2] }, g2);
+      el('rect', { x: INT.cx - 86, y: INT.cy - 92, width: 172, height: 140, fill: 'transparent',
+        style: 'pointer-events:all' }, holder);
+      if (window.IsoTopo) {
+        IsoTopo.drawPedestalNode(holder, INT.cx, INT.cy + 14, 'internet-hub', {
+          prefix: 'tpiso', isHit: false, accent: '#8bc3dc', scale: 1.15,
         });
       }
-      linGrad('core-top', [['0%', '#b7d9ff', '0.95'], ['100%', '#4493f8', '0.60']]);
-      linGrad('core-left', [['0%', '#143a6e', '0.95'], ['100%', '#0a1c38', '0.98']]);
-      linGrad('core-right', [['0%', '#2e6fc4', '0.92'], ['100%', '#12325e', '0.96']]);
-      var blur = el('filter', { id: 'core-blur', x: '-50%', y: '-150%', width: '200%', height: '400%' }, defs);
-      el('feGaussianBlur', { stdDeviation: 7 }, blur);
-
+      var cardX = INT.cx - 78, cardY = INT.cy - 80, cardW = 156, cardH = 44;
+      el('line', {
+        x1: INT.cx, y1: INT.cy - 18, x2: INT.cx, y2: cardY + cardH + 2,
+        stroke: 'rgba(255,255,255,0.22)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
+      }, holder);
+      el('circle', { cx: INT.cx, cy: cardY + cardH + 2, r: 1.7, fill: 'rgba(255,255,255,0.45)' }, holder);
+      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, holder);
+      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: '#8bc3dc' }, holder);
+      var t = el('text', { x: cardX + 21, y: cardY + 20, class: 'name' }, holder);
+      t.textContent = {{ _('互联网 / 攻击者') | tojson }};
+      var sub = el('text', { x: cardX + 12, y: cardY + 35, class: 'meta' }, holder);
+      sub.textContent = '0.0.0.0/0 · External';
+      return holder;
+    }
+    function startGlobe() {}
+    function syncGlobeCanvas() {}
+    function drawCore() {
       var cx = CORE.cx, cy = CORE.cy;
       var holder = el('g', { class: 'anchor' });
       CORE.holder = holder;
       holder.setAttribute('transform', 'translate(' + CORE.ox + ',' + CORE.oy + ')');
       var g = el('g', {}, holder);
-      // breathing under-glow
-      el('ellipse', { cx: cx, cy: cy + 30, rx: 48, ry: 12, class: 'core-glow',
-        style: 'fill:#4493f8;opacity:.16;filter:url(#core-blur)' }, g);
-      // base slab: top rhombus N(cx,cy-34) E(+52,cy-8) S(cx,cy+18) W(-52,cy-8), depth 14
-      el('polygon', { points: (cx - 52) + ',' + (cy - 8) + ' ' + cx + ',' + (cy + 18) + ' ' + cx + ',' + (cy + 32) + ' ' + (cx - 52) + ',' + (cy + 6),
-        fill: 'url(#core-left)', stroke: '#4493f8', 'stroke-opacity': .35, 'stroke-width': 1 }, g);
-      el('polygon', { points: (cx + 52) + ',' + (cy - 8) + ' ' + cx + ',' + (cy + 18) + ' ' + cx + ',' + (cy + 32) + ' ' + (cx + 52) + ',' + (cy + 6),
-        fill: 'url(#core-right)', stroke: '#4493f8', 'stroke-opacity': .35, 'stroke-width': 1 }, g);
-      el('polygon', { points: cx + ',' + (cy - 34) + ' ' + (cx + 52) + ',' + (cy - 8) + ' ' + cx + ',' + (cy + 18) + ' ' + (cx - 52) + ',' + (cy - 8),
-        fill: 'url(#core-top)', stroke: '#8fbcf5', 'stroke-opacity': .8, 'stroke-width': 1.1 }, g);
-      // upper slab: top rhombus N(cx,cy-47) E(+33,cy-30) S(cx,cy-13) W(-33,cy-30), depth 13
-      el('polygon', { points: (cx - 33) + ',' + (cy - 30) + ' ' + cx + ',' + (cy - 13) + ' ' + cx + ',' + cy + ' ' + (cx - 33) + ',' + (cy - 17),
-        fill: 'url(#core-left)', stroke: '#4493f8', 'stroke-opacity': .4, 'stroke-width': 1 }, g);
-      el('polygon', { points: (cx + 33) + ',' + (cy - 30) + ' ' + cx + ',' + (cy - 13) + ' ' + cx + ',' + cy + ' ' + (cx + 33) + ',' + (cy - 17),
-        fill: 'url(#core-right)', stroke: '#4493f8', 'stroke-opacity': .4, 'stroke-width': 1 }, g);
-      el('polygon', { points: cx + ',' + (cy - 47) + ' ' + (cx + 33) + ',' + (cy - 30) + ' ' + cx + ',' + (cy - 13) + ' ' + (cx - 33) + ',' + (cy - 30),
-        fill: 'url(#core-top)', stroke: '#9ecbff', 'stroke-opacity': .9, 'stroke-width': 1.1 }, g);
-      // glowing vent strips on the upper front faces
-      [[cx - 29, cy - 22, cx - 4, cy - 9], [cx + 29, cy - 22, cx + 4, cy - 9]].forEach(function (s) {
-        el('line', { x1: s[0], y1: s[1], x2: s[2], y2: s[3],
-          style: 'stroke:#9ecbff;stroke-opacity:.9;stroke-width:2;stroke-linecap:round' }, g);
-      });
-      // status LEDs along the base front-left face
-      [[cx - 36, cy + 6, '#34d399'], [cx - 26, cy + 11, '#9ecbff'], [cx - 16, cy + 16, '#9ecbff']].forEach(function (d) {
-        el('circle', { cx: d[0], cy: d[1], r: 2, style: 'fill:' + d[2] + ';opacity:.9' }, g);
-      });
-      var t = el('text', { x: CORE.cx, y: CORE.cy + 62, 'text-anchor': 'middle', class: 'name' }, g);
+      el('rect', { x: cx - 94, y: cy - 94, width: 188, height: 146, fill: 'transparent',
+        style: 'pointer-events:all' }, g);
+      if (window.IsoTopo) {
+        IsoTopo.drawPedestalNode(g, cx, cy + 16, 'k8s-worker', {
+          prefix: 'tpiso', isHit: true, accent: '#8bc3dc', scale: 1.18,
+        });
+      }
+      var cardX = cx - 86, cardY = cy - 82, cardW = 172, cardH = 46;
+      el('line', {
+        x1: cx, y1: cy - 18, x2: cx, y2: cardY + cardH + 2,
+        stroke: 'rgba(255,255,255,0.36)', 'stroke-width': 1,
+      }, g);
+      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'rgba(255,255,255,0.75)' }, g);
+      el('rect', {
+        class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
+        style: 'stroke:rgba(255,255,255,0.48)',
+      }, g);
+      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: '#8bc3dc' }, g);
+      var t = el('text', { x: cardX + 21, y: cardY + 20, class: 'name' }, g);
       t.textContent = {{ _('AgentCapture 平台') | tojson }};
+      var sub = el('text', { x: cardX + 12, y: cardY + 36, class: 'meta' }, g);
+      sub.textContent = 'Control Plane · Core';
       return g;
     }
 
@@ -849,45 +696,40 @@
     drawCore();
     drawEdges();
 
-    // shared node gradients (stops themed via CSS vars, see .nb1/.nb2)
-    var nodeDefs = el('defs', {});
-    var bodyGrad = el('linearGradient', { id: 'node-body-grad', x1: '0%', y1: '0%', x2: '55%', y2: '100%' }, nodeDefs);
-    el('stop', { offset: '0%', 'class': 'nb1' }, bodyGrad);
-    el('stop', { offset: '100%', 'class': 'nb2' }, bodyGrad);
-    var chipGrad = el('linearGradient', { id: 'node-chip-grad', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, nodeDefs);
-    el('stop', { offset: '0%', 'class': 'nc1' }, chipGrad);
-    el('stop', { offset: '100%', 'class': 'nc2' }, chipGrad);
-
     sysNodes.forEach(function (n) {
       var g = el('g', { class: 'node', id: 'node-' + n.sys.id });
       n.g = g;
       g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      // extruded side slab (bottom-right sliver = card thickness)
-      el('rect', { x: 3, y: 5, width: n.w - 3, height: n.h, rx: 12, class: 'side3d' }, g);
-      el('rect', { x: 0, y: 0, width: n.w, height: n.h, class: 'body', rx: 12 }, g);
-      // icon chip (netviz style, accent-gradient face)
-      el('rect', { x: 12, y: 12, width: 38, height: 38, rx: 10, class: 'chip',
-        style: 'stroke:rgba(68,147,248,.4);stroke-width:1.4' }, g);
-      el('rect', { x: 20, y: 20, width: 22, height: 9, rx: 2, style: 'fill:none;stroke:#4493f8;stroke-width:1.5' }, g);
-      el('rect', { x: 20, y: 33, width: 22, height: 9, rx: 2, style: 'fill:none;stroke:#4493f8;stroke-width:1.5' }, g);
-      el('circle', { cx: 24, cy: 24.5, r: 1.3, style: 'fill:#4493f8' }, g);
-      el('circle', { cx: 24, cy: 37.5, r: 1.3, style: 'fill:#4493f8' }, g);
-      var name = el('text', { x: 60, y: 26, class: 'name' }, g);
-      name.textContent = n.sys.name.length > 12 ? n.sys.name.slice(0, 11) + '…' : n.sys.name;
-      var domain = el('text', { x: 60, y: 43, class: 'meta' }, g);
-      domain.textContent = n.sys.domain;
-      el('circle', { cx: 17, cy: 62, r: 4, style: 'fill:' + (n.sys.enabled ? '#34d399' : '#f59e0b') }, g);
-      var st = el('text', { x: 27, y: 66, class: 'badge',
-        style: 'fill:' + (n.sys.enabled ? '#34d399' : '#f59e0b') }, g);
+      el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
+      var dotColor = n.sys.enabled ? '#8bc3dc' : '#d6ba78';
+      if (window.IsoTopo) {
+        IsoTopo.drawPedestalNode(g, 34, n.h - 24, n.sys.enabled ? 'gateway-cyan' : 'gateway-red', {
+          prefix: 'tpiso', isHit: false, accent: dotColor, scale: 0.88,
+        });
+      }
+      var cardX = 68, cardY = 10, cardW = n.w - 72, cardH = 62;
+      el('line', {
+        x1: 52, y1: n.h - 32, x2: cardX, y2: cardY + cardH / 2,
+        stroke: 'rgba(255,255,255,0.22)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
+      }, g);
+      el('circle', { cx: cardX, cy: cardY + cardH / 2, r: 1.6, fill: 'rgba(255,255,255,0.55)' }, g);
+      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, g);
+      el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: dotColor }, g);
+      var name = el('text', { x: cardX + 21, y: cardY + 21, class: 'name' }, g);
+      name.textContent = n.sys.name.length > 13 ? n.sys.name.slice(0, 12) + '…' : n.sys.name;
+      var domain = el('text', { x: cardX + 12, y: cardY + 37, class: 'meta' }, g);
+      var domStr = n.sys.domain || '';
+      domain.textContent = domStr.length > 20 ? domStr.slice(0, 19) + '…' : domStr;
+      var st = el('text', { x: cardX + 12, y: cardY + 53, class: 'badge',
+        style: 'fill:' + dotColor }, g);
       st.textContent = n.sys.enabled ? {{ _('运行中') | tojson }} : {{ _('已暂停') | tojson }};
-      // config count badge — details live in the node inspector
       if (n.sys.configs.length) {
         var count = String(n.sys.configs.length);
-        var bw = 18 + count.length * 7;
-        el('rect', { x: n.w - bw - 12, y: 52, width: bw, height: 18, rx: 9,
-          style: 'fill:rgba(68,147,248,.10);stroke:rgba(68,147,248,.35);stroke-width:1' }, g);
-        var cnt = el('text', { x: n.w - 12 - bw / 2, y: 64, 'text-anchor': 'middle', class: 'cfg',
-          style: 'fill:#4493f8;font-size:10px' }, g);
+        var bw = 28 + count.length * 7;
+        el('rect', { x: cardX + cardW - bw - 8, y: cardY + 41, width: bw, height: 16, rx: 4,
+          style: 'fill:rgba(139,195,220,0.12);stroke:rgba(139,195,220,0.32);stroke-width:0.8' }, g);
+        var cnt = el('text', { x: cardX + cardW - 8 - bw / 2, y: cardY + 52, 'text-anchor': 'middle', class: 'cfg',
+          style: 'fill:#8bc3dc' }, g);
         cnt.textContent = count + ' 配置';
       }
 
@@ -1025,22 +867,23 @@
       if (n.a.system_domain) {
         title.textContent += ' · ' + {{ _('上线于') | tojson }} + ' ' + n.a.system_domain;
       }
-      el('rect', { x: 3, y: 4, width: n.w - 3, height: n.h, rx: 10, class: 'side3d' }, g);
-      el('rect', { x: 0, y: 0, width: n.w, height: n.h, rx: 10, class: 'abody' }, g);
-      // hacker chip: black slab + red skull logo (红黑黑客标识)
-      el('rect', { x: 10, y: 15, width: 26, height: 26, rx: 7, class: 'chip agent-chip' }, g);
-      var logo = el('g', { transform: 'translate(12, 16.5) scale(0.92)',
-        style: 'stroke:#fb4d5d;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round' }, g);
-      el('path', { d: 'M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20' }, logo);
-      el('path', { d: 'M8 20v2h8v-2' }, logo);
-      el('path', { d: 'm12.5 17-.5-1-.5 1h1z' }, logo);
-      el('circle', { cx: 9, cy: 12, r: 1, style: 'fill:#fb4d5d;stroke:none' }, logo);
-      el('circle', { cx: 15, cy: 12, r: 1, style: 'fill:#fb4d5d;stroke:none' }, logo);
-      var label = el('text', { x: 44, y: 24, class: 'name', style: 'font-size:12px' }, g);
-      label.textContent = n.a.label.length > 14 ? n.a.label.slice(0, 13) + '…' : n.a.label;
-      var ip = el('text', { x: 44, y: 42, class: 'meta', style: 'fill:#fb7185' }, g);
+      el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
+      if (window.IsoTopo) {
+        IsoTopo.drawPedestalNode(g, 26, n.h - 16, 'iam-prism', {
+          prefix: 'tpiso', isHit: true, accent: '#dc7894', scale: 0.72,
+        });
+      }
+      var cardX = 52, cardY = 6, cardW = n.w - 54, cardH = 46;
+      el('line', {
+        x1: 38, y1: n.h - 24, x2: cardX, y2: cardY + cardH / 2,
+        stroke: 'rgba(220,120,148,0.55)', 'stroke-width': 1,
+      }, g);
+      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 8 }, g);
+      el('circle', { cx: cardX + 10, cy: cardY + 15, r: 2.8, fill: '#dc7894' }, g);
+      var label = el('text', { x: cardX + 18, y: cardY + 19, class: 'name', style: 'font-size:11px' }, g);
+      label.textContent = n.a.label.length > 12 ? n.a.label.slice(0, 11) + '…' : n.a.label;
+      var ip = el('text', { x: cardX + 10, y: cardY + 35, class: 'meta', style: 'fill:#d896a7' }, g);
       ip.textContent = n.a.ip;
-      el('circle', { cx: n.w - 14, cy: n.h / 2, r: 4, style: 'fill:#f43f5e' }, g);
       attachMiniDrag(g, n, function () {
         window.location.assign(n.a.kind === 'c2'
           ? '/admin/c2/agents/' + n.a.id : '/admin/c2/console');
@@ -1048,99 +891,41 @@
     });
     attachAnchorDrag(INT, 92, 92, 'int');
     attachAnchorDrag(CORE, 80, 80, 'core');
-    startGlobe();
-    window.addEventListener('resize', syncGlobeCanvas);
 
-
-    // ── running honeypots (bottom row) ──────────────────────────────
-    // per-service official-style logo chip (品牌配色 + 官方标志形态)
-    function drawHpLogo(g, cx, cy, n) {
-      var key = n.hp.key, kind = n.hp.kind;
-      function chip(fill, stroke) {
-        el('rect', { x: cx - 21, y: cy - 21, width: 42, height: 42, rx: 10,
-          style: 'fill:' + fill + ';stroke:' + stroke + ';stroke-width:1.1' }, g);
-      }
-      function wordmark(parts, dy, size, mono) {
-        var t = el('text', { x: cx, y: cy + dy, 'text-anchor': 'middle',
-          style: 'font-weight:700;font-size:' + size + 'px;font-family:' +
-            (mono ? '"Fira Code",ui-monospace,monospace' : '"Fira Sans",system-ui,sans-serif') }, g);
-        parts.forEach(function (p) {
-          var sp = document.createElementNS(NS, 'tspan');
-          sp.setAttribute('fill', p[0]);
-          sp.textContent = p[1];
-          t.appendChild(sp);
-        });
-      }
-      if (kind === 'docker') {
-        // Docker: whale-blue chip, white container stack + hull
-        chip('#1D63ED', 'rgba(0,0,0,.12)');
-        for (var r2 = 0; r2 < 2; r2++) {
-          for (var c2 = 0; c2 < 4; c2++) {
-            el('rect', { x: cx - 15 + c2 * 8, y: cy - 9 + r2 * 8, width: 6, height: 6, rx: 1,
-              style: 'fill:#ffffff;opacity:.95' }, g);
-          }
-        }
-        el('rect', { x: cx - 20, y: cy + 7, width: 40, height: 7, rx: 3.5,
-          style: 'fill:#ffffff;opacity:.95' }, g);
-      } else if (key === 'redis') {
-        // Redis: the iconic stacked red cubes
-        chip('#ffffff', 'rgba(216, 44, 32, .45)');
-        var layers = [[cy + 2, '#b71c1c'], [cy - 6, '#d32f2f'], [cy - 14, '#e53935']];
-        layers.forEach(function (L) {
-          el('polygon', { points: (cx - 15) + ',' + (L[0] + 4) + ' ' + cx + ',' + (L[0] + 11) + ' ' + (cx + 15) + ',' + (L[0] + 4) + ' ' + cx + ',' + (L[0] - 3),
-            style: 'fill:' + L[1] }, g);
-          el('polygon', { points: cx + ',' + (L[0] - 3) + ' ' + (cx + 15) + ',' + (L[0] + 4) + ' ' + (cx + 15) + ',' + (L[0] + 10) + ' ' + cx + ',' + (L[0] + 3),
-            style: 'fill:' + L[1] }, g);
-          el('polygon', { points: (cx - 15) + ',' + (L[0] + 4) + ' ' + cx + ',' + (L[0] + 11) + ' ' + cx + ',' + (L[0] + 17) + ' ' + (cx - 15) + ',' + (L[0] + 10),
-            style: 'fill:#8e1610' }, g);
-          el('polygon', { points: (cx + 15) + ',' + (L[0] + 4) + ' ' + cx + ',' + (L[0] + 11) + ' ' + cx + ',' + (L[0] + 17) + ' ' + (cx + 15) + ',' + (L[0] + 10),
-            style: 'fill:#a51c15' }, g);
-        });
-      } else if (key === 'elasticsearch') {
-        // ElasticSearch: three staggered rounded bars in brand colors
-        chip('#ffffff', 'rgba(15, 23, 42, .15)');
-        el('rect', { x: cx - 15, y: cy - 13, width: 21, height: 7, rx: 3.5, style: 'fill:#FEC514' }, g);
-        el('rect', { x: cx - 8, y: cy - 3.5, width: 23, height: 7, rx: 3.5, style: 'fill:#00BFB3' }, g);
-        el('rect', { x: cx - 15, y: cy + 6, width: 17, height: 7, rx: 3.5, style: 'fill:#006BB4' }, g);
-      } else if (key === 'mysql') {
-        // MySQL: two-tone official wordmark (My teal / SQL orange)
-        chip('#ffffff', 'rgba(0, 117, 143, .45)');
-        wordmark([['#00758F', 'My'], ['#F29111', 'SQL']], 5, 12);
-      } else if (key === 'ssh') {
-        // OpenSSH: dark slate terminal with the green prompt
-        chip('#1D2B35', 'rgba(255, 255, 255, .12)');
-        wordmark([['#4ade80', '>_']], 5, 12, true);
-      } else if (key === 'ftp') {
-        chip('#334155', 'rgba(255, 255, 255, .12)');
-        wordmark([['#ffffff', 'FTP']], 4, 10);
-      } else if (key === 'thinkphp') {
-        chip('#3D7DC8', 'rgba(255, 255, 255, .2)');
-        wordmark([['#ffffff', 'TP']], 5, 13);
-      } else {
-        chip('#475569', 'rgba(255, 255, 255, .12)');
-        wordmark([['#ffffff', (n.hp.name || 'HP').slice(0, 3).toUpperCase()]], 4, 10);
-      }
-    }
-
+    // ── running honeypots: 2.5D Obsidian hardware pedestals + floating cards ──
     hpNodes.forEach(function (n) {
       var g = el('g', { class: 'node' });
       n.g = g;
       g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       var title = el('title', {}, g);
       title.textContent = {{ _('蜜罐服务') | tojson }} + ' · ' + n.hp.name + ' · ' + {{ _('单击编辑') | tojson }};
-      drawHpLogo(g, n.w / 2, 22, n);
-      var name = el('text', { x: n.w / 2, y: 58, 'text-anchor': 'middle', class: 'name', style: 'font-size:11.5px' }, g);
+      el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
+      var cx = n.w / 2;
+      if (window.IsoTopo) {
+        IsoTopo.drawPedestalNode(g, cx, n.h - 14, IsoTopo.iconForService(n.hp.key, n.hp.kind), {
+          prefix: 'tpiso', isHit: false, accent: '#d6ba78', scale: 0.78,
+        });
+      }
+      var cardX = 4, cardY = 2, cardW = n.w - 8, cardH = 36;
+      el('line', {
+        x1: cx, y1: n.h - 30, x2: cx, y2: cardY + cardH + 2,
+        stroke: 'rgba(255,255,255,0.18)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
+      }, g);
+      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.5, fill: 'rgba(255,255,255,0.38)' }, g);
+      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 7 }, g);
+      el('circle', { cx: cardX + 10, cy: cardY + 13, r: 2.5, fill: '#d6ba78' }, g);
+      var name = el('text', { x: cardX + 18, y: cardY + 16, class: 'name', style: 'font-size:10.5px' }, g);
       n.labelEl = name;
       var shown = n.alias || n.hp.name;
-      name.textContent = shown.length > 15 ? shown.slice(0, 14) + '…' : shown;
-      var st = el('text', { x: n.w / 2, y: 71, 'text-anchor': 'middle', class: 'badge', style: 'fill:#34d399;font-size:9.5px' }, g);
-      st.textContent = '● ' + {{ _('运行中') | tojson }};
+      name.textContent = shown.length > 13 ? shown.slice(0, 12) + '…' : shown;
+      var st = el('text', { x: cardX + 10, y: cardY + 30, class: 'meta', style: 'fill:#8bc3dc;font-size:9px' }, g);
+      st.textContent = (n.hp.port ? (':' + n.hp.port + ' · ') : '') + {{ _('运行中') | tojson }};
       attachMiniDrag(g, n, function () {
         openHpInspector(n);
       });
     });
 
-    // ── zone panels: groups read as business segments, not loose cards ──
+    // ── Obsidian mineral zone panels ──
     function zoneBoxFor(nodes, padX, padTop, padBottom) {
       if (!nodes.length) return null;
       var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1153,44 +938,40 @@
         w: (x1 - x0) + padX * 2, h: (y1 - y0) + padTop + padBottom,
       };
     }
-    function zonePanel(box, color, label, count) {
-      if (!box) return;
+    function zonePanel(box, theme, label, count) {
+      if (!box || !window.IsoTopo) return;
       if (box.x + box.w > W - 8) box.w = W - 8 - box.x;
       if (box.x < 8) { box.w += box.x - 8; box.x = 8; }
-      el('rect', { class: 'topo-zone', x: box.x, y: box.y, width: box.w, height: box.h, rx: 12,
-        style: 'stroke:' + color }, zoneLayer);
-      el('circle', { cx: box.x + 18, cy: box.y + 18, r: 3.5, style: 'fill:' + color }, zoneLayer);
-      var t = el('text', { class: 'topo-zone-label', x: box.x + 28, y: box.y + 22,
-        style: 'fill:' + color }, zoneLayer);
-      t.textContent = label;
-      if (count != null) {
-        var c = el('text', { class: 'topo-zone-count', x: box.x + box.w - 14, y: box.y + 22,
-          'text-anchor': 'end' }, zoneLayer);
-        c.textContent = count;
-      }
+      IsoTopo.drawZone(zoneLayer, box.x, box.y, box.x + box.w, box.y + box.h, {
+        prefix: 'tpiso',
+        theme: theme,
+        label: label,
+        count: count != null ? String(count) : '',
+        className: 'topo-zone',
+      });
     }
     function drawZones() {
       zoneLayer.innerHTML = '';
       // internet boundary
-      zonePanel({ x: INT.cx + INT.ox - 56, y: INT.cy + INT.oy - 56, w: 112, h: 112 },
-                '#94a3b8', null, null);
-      // platform
-      zonePanel({ x: CORE.cx + CORE.ox - 68, y: CORE.cy + CORE.oy - 92, w: 136, h: 170 },
-                '#4f46e5', {{ _('平台控制区') | tojson }}, null);
+      zonePanel({ x: INT.cx + INT.ox - 92, y: INT.cy + INT.oy - 108, w: 184, h: 170 },
+                'cyan', {{ _('互联网入口') | tojson }}, null);
+      // platform control zone
+      zonePanel({ x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 110, w: 196, h: 174 },
+                'cyan', {{ _('平台控制区') | tojson }}, null);
       // agent groups around their entry portal
       Object.keys(agentGroups).forEach(function (key) {
         var members = agentNodes.filter(function (n) { return String(n.a.system_id) === key; });
         if (!members.length) return;
         var sys = sysById[key];
         var label = sys ? sys.sys.domain : {{ _('未归因 Agent') | tojson }};
-        zonePanel(zoneBoxFor(members, 14, 34, 8), '#ef4444',
+        zonePanel(zoneBoxFor(members, 14, 34, 10), 'crimson',
                   label + ' · ' + members.length + ' Agent', null);
       });
-      // honeypot row
-      zonePanel(zoneBoxFor(hpNodes, 18, 36, 16), '#22c55e',
+      // honeypot services zone
+      zonePanel(zoneBoxFor(hpNodes, 18, 36, 16), 'amber',
                 {{ _('蜜罐服务') | tojson }}, hpNodes.length);
-      // portals last: their label sits in the gap under the upper agent group
-      zonePanel(zoneBoxFor(sysNodes, 18, 30, 18), '#3b82f6',
+      // portals zone
+      zonePanel(zoneBoxFor(sysNodes, 18, 34, 16), 'slate',
                 {{ _('接入区 · 门户') | tojson }}, sysNodes.length);
     }
     function drawEdges() { drawEdgesRaw(); drawZones(); }

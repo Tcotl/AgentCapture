@@ -369,7 +369,7 @@ EN = {
     "蜜罐进程直接运行在主控制台本机：下方按类型选择页签部署——Web 应用 / 嵌入式 / 端口服务蜜罐。": "Honeypot processes run on the console host itself: deploy by type in the tabs below — Web app / embedded / protocol honeypots.",
     "还没有可接入的节点": "No nodes to onboard yet",
     "验证与回退": "Verify & rollback",
-    "中心为主控制台，节点按区域编组。拖拽调整位置（自动保存）；绿色连线 = 心跳活跃，琥珀 = 心跳超时，红色 = 离线。点击节点查看详情。": "The main console sits in the center with nodes grouped by zone. Drag to rearrange (auto-saved); green edges = fresh heartbeat, amber = stale, red = offline. Click a node for details.",
+    "中心为主控制台，节点按区域编组。拖拽调整位置（自动保存）；青蓝 = 心跳活跃，琥珀 = 心跳超时，玫红 = 离线。点击节点查看详情。": "The main console sits in the center with nodes grouped by zone. Drag to rearrange (auto-saved); cyan = fresh heartbeat, amber = stale, rose = offline. Click a node for details.",
     "蜜罐发布（多网段集中运营）": "Honeypot Publish (Multi-Segment Ops)",
     "向本节点网段下发导流任务：节点执行器（scripts/node_agent.py）在本网段网关落 iptables DNAT，把标准端口的扫描导流到 AC 蜜罐端口。": "Queue forwarding tasks for this node's segment: the node executor (scripts/node_agent.py) applies iptables DNAT on the segment gateway, steering standard-port scans to the AC honeypot ports.",
     "回收任务会移除该节点上全部 AC 相关 DNAT 规则。": "A retract task removes every AC-related DNAT rule on this node.",
