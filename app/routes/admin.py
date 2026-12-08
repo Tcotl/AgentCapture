@@ -3889,7 +3889,7 @@ def admin_attacks(
     user = _require_user(request, db)
     all_items = aggregated_attacks(
         db,
-        limit=4000,
+        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
@@ -3900,6 +3900,12 @@ def admin_attacks(
     pages = max(1, -(-total // per_page))
     page = max(1, min(page, pages))
     items = all_items[(page - 1) * per_page : page * per_page]
+    at_summary = {
+        "sessions": total,
+        "sources": len({item["source_ip"] for item in all_items}),
+        "hits": sum(item["count"] for item in all_items),
+        "peak": max((item["risk_score_max"] for item in all_items), default=0),
+    }
     from app.services.ip_geo import ip_info_map
 
     ip_info = ip_info_map([item["source_ip"] for item in items])
@@ -3921,6 +3927,7 @@ def admin_attacks(
             "title": "攻击流量",
             "current_user": user,
             "items": items,
+            "at_summary": at_summary,
             "ip_info": ip_info,
             "active_isolations": active_isolations,
             "filters": {
@@ -4070,7 +4077,7 @@ def admin_attacks_export(
     _require_user(request, db)
     items = aggregated_attacks(
         db,
-        limit=2000,
+        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
@@ -4183,7 +4190,7 @@ def admin_attack_sources(
     user = _require_user(request, db)
     all_items = aggregated_attack_sources(
         db,
-        limit=4000,
+        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
@@ -4240,7 +4247,7 @@ def admin_attack_sources_export(
     _require_user(request, db)
     items = aggregated_attack_sources(
         db,
-        limit=2000,
+        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
@@ -4307,7 +4314,7 @@ def admin_credentials(
     user = _require_user(request, db)
     context = credential_asset_context(
         db,
-        limit=4000,
+        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
@@ -4361,7 +4368,7 @@ def admin_credentials_export(
     _require_user(request, db)
     context = credential_asset_context(
         db,
-        limit=2000,
+        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,

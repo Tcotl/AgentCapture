@@ -55,6 +55,14 @@ def run_retention(db) -> dict[str, int]:
         result = db.execute(delete(HoneypotSession).where(HoneypotSession.started_at < cutoff))
         deleted["honeypot_sessions"] = int(result.rowcount or 0)
 
+    # Protocol rows whose client disconnected without a close event (old FTP
+    # handler, killed workers) would otherwise stay "active" forever.
+    from app.services.protocol_sessions import close_stale_sessions
+
+    stale_closed = close_stale_sessions(db)
+    if stale_closed:
+        deleted["stale_sessions_closed"] = stale_closed
+
     if any(deleted.values()):
         db.commit()
         logger.info("Retention removed: %s", {k: v for k, v in deleted.items() if v})

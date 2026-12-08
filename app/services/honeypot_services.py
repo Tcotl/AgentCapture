@@ -1463,6 +1463,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
         except Exception:
             pass
         writer.close()
+        _ps_close(ps)
 
 
 # ---------------------------------------------------------------------------

@@ -151,12 +151,42 @@ def check_multi_service(source_ip: str, session_id: str, service: str) -> bool:
         return False
 
 
+_HTTP_REQUEST_PREFIXES = (
+    "GET ", "POST ", "PUT ", "HEAD ", "OPTIONS ", "CONNECT ", "TRACE ", "PATCH ",
+)
+
+
+def _looks_like_credential(username: str, password: str) -> bool:
+    """Reject protocol noise that is not a login attempt at all.
+
+    Scanners routinely send an HTTP request line to a Telnet/SSH port, and
+    some clients emit empty or oversized fields. Those used to become
+    "credentials", then matched every other scanner sharing the same junk
+    value and produced thousands of credential-reuse alerts.
+    """
+    if not username or not password:
+        return False
+    if len(username) > 64 or len(password) > 256:
+        return False
+    if any(ch.isspace() or ch in "/\\" for ch in username):
+        return False
+    if username.upper().startswith(_HTTP_REQUEST_PREFIXES):
+        return False
+    return not any(ord(ch) < 32 for ch in username)
+
+
 def check_credential_reuse(
     db, *, source_ip: str, service: str, username: str, password: str,
     session_id: str, current_id: int | None = None,
 ) -> bool:
-    """Emit a reuse event when the same credential appears on another service."""
-    if not username or not password:
+    """Emit a reuse event when the same source reuses a credential elsewhere.
+
+    Reuse is a single actor's behaviour: matching across different sources
+    turned common internet dictionary pairs (root/123456, anonymous, HTTP
+    request lines) into a flood that buried the real pivot signal. Only the
+    same source IP, on a different service, inside the window counts.
+    """
+    if not _looks_like_credential(username, password):
         return False
     current_service = (service or "").split(":", 1)[0]
     try:
@@ -168,6 +198,7 @@ def check_credential_reuse(
         rows = db.scalars(
             select(CredentialObservation)
             .where(
+                CredentialObservation.source_ip == source_ip,
                 CredentialObservation.username == username,
                 CredentialObservation.password == password,
                 CredentialObservation.created_at >= cutoff,
@@ -179,22 +210,25 @@ def check_credential_reuse(
             if current_id is not None and row.id == current_id:
                 continue
             other_service = (row.service_name or "").split(":", 1)[0]
-            if other_service != current_service or row.source_ip != source_ip:
-                if not _first_time("reuse", session_id or "", username, other_service):
-                    continue
-                _event(
-                    event_type="lateral_credential_reuse", source_ip=source_ip,
-                    session_id=session_id, service=current_service, risk=88,
-                    signals=["lateral_probe", "credential_reuse", "leaked_credential_used"],
-                    payload={
-                        "username": username,
-                        "from_service": other_service,
-                        "to_service": current_service,
-                        "from_source_ip": row.source_ip,
-                        "from_session": row.session_id,
-                    },
-                )
-                return True
+            if other_service == current_service:
+                continue
+            # Keyed by the actor and credential, not the session: a scanner
+            # that reconnects every second must not re-trigger each time.
+            if not _first_time("reuse", source_ip, username, other_service):
+                continue
+            _event(
+                event_type="lateral_credential_reuse", source_ip=source_ip,
+                session_id=session_id, service=current_service, risk=88,
+                signals=["lateral_probe", "credential_reuse", "leaked_credential_used"],
+                payload={
+                    "username": username,
+                    "from_service": other_service,
+                    "to_service": current_service,
+                    "from_source_ip": row.source_ip,
+                    "from_session": row.session_id,
+                },
+            )
+            return True
         return False
     except Exception:  # noqa: BLE001 — credential capture must survive this check
         return False

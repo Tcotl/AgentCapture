@@ -18,7 +18,9 @@ import secrets
 import struct
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
+
+from sqlalchemy import select
 
 _MAX_ENTRY_CHARS = 8000
 _MAX_ENTRIES = 600
@@ -148,6 +150,41 @@ def log_interaction(session_pk: int, *, client_line: str | None = None,
         row.transcript_json = entries
         db.add(row)
         db.commit()
+
+
+STALE_ACTIVE_HOURS = 24
+
+
+def close_stale_sessions(db, *, older_than_hours: int = STALE_ACTIVE_HOURS) -> int:
+    """Close protocol sessions whose client vanished without a clean shutdown.
+
+    Some handlers (FTP historically) only closed the socket, leaving the row
+    'active' forever; a crashed worker has the same effect. Nothing should
+    read as live after a day without any close event, and the hourly retention
+    pass calls this so the replay list cannot fill with eternal sessions.
+    """
+    from app.models.honeypot_session import HoneypotSession
+
+    cutoff = datetime.now(UTC) - timedelta(hours=older_than_hours)
+    rows = db.scalars(
+        select(HoneypotSession).where(
+            HoneypotSession.status == "active",
+            HoneypotSession.started_at < cutoff,
+        )
+    ).all()
+    closed_at = datetime.now(UTC)
+    for row in rows:
+        row.status = "closed"
+        row.ended_at = closed_at
+        entries = list(row.transcript_json or [])
+        row.transcript_json = _append_transcript(entries, {
+            "ts": _now_iso(), "kind": "note",
+            "note": f"closed after {older_than_hours}h without a client close event",
+        })
+        db.add(row)
+    if rows:
+        db.commit()
+    return len(rows)
 
 
 def close_session(session_pk: int) -> None:

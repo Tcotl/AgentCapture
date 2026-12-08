@@ -123,12 +123,6 @@
 
 {{ page_header('AT', _('攻击流量'), _('按来源 IP、站点与会话聚合攻击流量，并从这里进入攻击详情页与会话画像页。'), [_('聚合视图')]) }}
 
-{% set at_ns = namespace(hits=0, peak=0, ips=[]) %}
-{% for item in items %}
-  {% set at_ns.hits = at_ns.hits + item.count %}
-  {% if item.risk_score_max > at_ns.peak %}{% set at_ns.peak = item.risk_score_max %}{% endif %}
-  {% if item.source_ip not in at_ns.ips %}{% set at_ns.ips = at_ns.ips + [item.source_ip] %}{% endif %}
-{% endfor %}
 
 <div class="at-deck">
   <section class="panel at-status" id="at-status-wrap">
@@ -141,10 +135,10 @@
       </div>
     </div>
     <div class="at-readouts">
-      <div class="at-readout"><b>{{ pager.total }}</b><span>{{ _( '聚合会话' ) }}</span></div>
-      <div class="at-readout"><b>{{ at_ns.ips|length }}</b><span>{{ _( '独立来源' ) }}</span></div>
-      <div class="at-readout"><b>{{ at_ns.hits }}</b><span>{{ _( '累计命中' ) }}</span></div>
-      <div class="at-readout"><b class="{% if at_ns.peak >= 70 %}danger{% elif at_ns.peak >= 45 %}warn{% endif %}">{{ at_ns.peak }}</b><span>{{ _( '峰值风险' ) }}</span></div>
+      <div class="at-readout"><b>{{ at_summary.sessions }}</b><span>{{ _( '聚合会话' ) }}</span></div>
+      <div class="at-readout"><b>{{ at_summary.sources }}</b><span>{{ _( '独立来源' ) }}</span></div>
+      <div class="at-readout"><b>{{ at_summary.hits }}</b><span>{{ _( '累计命中' ) }}</span></div>
+      <div class="at-readout"><b class="{% if at_summary.peak >= 70 %}danger{% elif at_summary.peak >= 45 %}warn{% endif %}">{{ at_summary.peak }}</b><span>{{ _( '峰值风险' ) }}</span></div>
     </div>
   </section>
 

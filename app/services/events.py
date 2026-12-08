@@ -5,7 +5,7 @@ from app.services.timefmt import as_utc, local_to_utc
 from urllib.parse import urlparse
 
 from sqlalchemy import and_, desc, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 from starlette.requests import Request
 
 from app.core.config import get_settings
@@ -808,6 +808,40 @@ def recent_public_events(db: Session, limit: int = 200) -> list[Event]:
     return list(db.scalars(stmt).all())
 
 
+def _all_public_events(db: Session):
+    """Stream every public event for aggregation.
+
+    The aggregation pages used to read only the most recent N events and then
+    label the result "all time". On a live honeypot a handful of brute-force
+    sources dominate that window, so session/source totals collapsed to a
+    tiny biased slice (5 sources shown where the table held 696). Aggregations
+    now run over the filtered history; only display columns are loaded so the
+    JSON payloads stay out of memory.
+    """
+    stmt = (
+        select(Event)
+        .where(
+            ~Event.path.like("/admin%"),
+            ~Event.path.like("/api/admin%"),
+            exclude_local_sources(),
+        )
+        .options(load_only(
+            Event.id,
+            Event.source_ip,
+            Event.site_id,
+            Event.session_id,
+            Event.created_at,
+            Event.path,
+            Event.decision,
+            Event.signals_json,
+            Event.risk_score,
+            Event.user_agent,
+        ))
+        .execution_options(yield_per=2000)
+    )
+    yield from db.scalars(stmt)
+
+
 def aggregated_attacks(
     db: Session,
     limit: int = 100,
@@ -818,9 +852,9 @@ def aggregated_attacks(
     source_ip: str | None = None,
     site_id: str | None = None,
 ) -> list[dict]:
-    events = [
+    events = (
         event
-        for event in recent_public_events(db, limit=4000)
+        for event in _all_public_events(db)
         if _event_matches_filters(
             event,
             date_from=date_from,
@@ -828,7 +862,7 @@ def aggregated_attacks(
             source_ip=source_ip,
             site_id=site_id,
         )
-    ]
+    )
     grouped: dict[tuple[str, str, str], dict] = {}
     for event in events:
         key = (event.source_ip, event.site_id, event.session_id)
@@ -879,7 +913,7 @@ def aggregated_attacks(
             }
         )
     items.sort(key=lambda item: item["count"], reverse=True)
-    return items[:limit]
+    return items if limit is None else items[:limit]
 
 
 def aggregated_attack_sources(
@@ -892,9 +926,9 @@ def aggregated_attack_sources(
     source_ip: str | None = None,
     site_id: str | None = None,
 ) -> list[dict]:
-    events = [
+    events = (
         event
-        for event in recent_public_events(db, limit=5000)
+        for event in _all_public_events(db)
         if _event_matches_filters(
             event,
             date_from=date_from,
@@ -902,7 +936,7 @@ def aggregated_attack_sources(
             source_ip=source_ip,
             site_id=site_id,
         )
-    ]
+    )
     grouped: dict[str, dict] = {}
     for event in events:
         key = event.source_ip
@@ -945,7 +979,7 @@ def aggregated_attack_sources(
             }
         )
     items.sort(key=lambda item: item["count"], reverse=True)
-    return items[:limit]
+    return items if limit is None else items[:limit]
 
 
 def create_credential_observation(
@@ -1153,13 +1187,10 @@ def credential_asset_context(
     source_ip: str | None = None,
     node_name: str | None = None,
 ) -> dict:
-    creds = list(
-        db.scalars(
-            select(CredentialObservation)
-            .order_by(desc(CredentialObservation.created_at))
-            .limit(max(limit, 1000))
-        ).all()
-    )
+    stmt = select(CredentialObservation).order_by(desc(CredentialObservation.created_at))
+    if limit is not None:
+        stmt = stmt.limit(max(limit, 1000))
+    creds = list(db.scalars(stmt).all())
     creds = [
         item
         for item in creds
@@ -1180,7 +1211,7 @@ def credential_asset_context(
     source_counter = Counter(item.source_ip for item in creds if item.source_ip)
 
     risk_items = []
-    for item in creds[:limit]:
+    for item in (creds if limit is None else creds[:limit]):
         score = 20 + len(item.matched_keywords_json or []) * 25
         if item.source_label == "credential-decoy":
             score = max(score, 92)

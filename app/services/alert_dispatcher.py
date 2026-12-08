@@ -162,6 +162,22 @@ class AlertDispatcher:
         )
 
         if not settings.alerts_enabled and not force:
+            # Dry-run used to log one INFO line per event before any policy
+            # check: a live honeypot produced ~12k lines in 72h, mostly for
+            # event types no policy would ever deliver. Only report events a
+            # configured policy would actually match, and keep the same
+            # five-minute dedupe the real delivery path uses.
+            policies, _channels = self._load_policy_and_channels()
+            matched = [p for p in policies if p.is_active and self._policy_matches(p, payload)]
+            if not matched:
+                logger.debug(
+                    "dry-run: no matching policy for %s from %s",
+                    payload.event_type, payload.source_ip,
+                )
+                return {"ok": True, "dry_run": True, "results": [],
+                        "no_policies": not policies}
+            if self._is_duped(payload.source_ip, payload.event_type, 0):
+                return {"ok": True, "dry_run": True, "results": [], "deduped": True}
             msg = f"[alert-dry-run] would send {payload.event_type} from {payload.source_ip}: {payload.summary}"
             logger.info(msg)
             return {"ok": True, "dry_run": True, "results": []}
