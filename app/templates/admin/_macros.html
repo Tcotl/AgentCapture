@@ -92,7 +92,7 @@
 </svg>
 {%- endmacro %}
 
-{% macro page_header(icon_name, title, description, badges=[], actions='') -%}
+{% macro page_header(icon_name, title, description, actions='') -%}
 <div class="page-header">
   <div class="page-header-copy">
     <div class="page-eyebrow">AGENTCAPTURE</div>
@@ -104,9 +104,6 @@
   </div>
   <div class="page-header-actions">
     {% if actions %}{{ actions|safe }}{% endif %}
-    {% for badge in badges %}
-      <span class="chip">{{ badge }}</span>
-    {% endfor %}
   </div>
 </div>
 {%- endmacro %}
