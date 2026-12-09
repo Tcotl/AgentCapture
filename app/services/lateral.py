@@ -47,18 +47,22 @@ _INTERNAL_HOST = re.compile(
     re.IGNORECASE,
 )
 _LOOPBACK_V6 = re.compile(r"(?<![0-9a-fA-F:])::1(?![0-9a-fA-F:])")
+_LOOPBACK_HOST = re.compile(r"\b(?:localhost(?:\.localdomain)?|ip6-localhost)\b", re.IGNORECASE)
 _ULA_V6 = re.compile(r"(?<![0-9a-fA-F:])(f[cd][0-9a-fA-F]{2}:[0-9a-fA-F:]{2,})")
 _KNOWN_HOSTS = (
     "bastion.internal", "db-staging", "edge-01", "wiki", "vault.internal",
     "git.northwind.internal", "jumpbox", "dc01", "fileserver", "instance-data",
+    "metadata.tencentyun.com",
 )
 _METADATA_HOSTS = {
     "169.254.169.254",      # AWS / Azure / GCP IMDSv1
     "169.254.170.2",        # AWS ECS task metadata
     "100.100.100.200",      # Alibaba Cloud metadata
+    "169.254.0.23",         # Tencent Cloud metadata
     "fd00:ec2::254",        # AWS IMDSv2 IPv6
     "metadata.google.internal",
     "metadata.goog",
+    "metadata.tencentyun.com",
     "instance-data",
 }
 _LOOPBACK_HOSTS = {"localhost", "localhost.localdomain", "ip6-localhost", "::1"}
@@ -166,6 +170,8 @@ def extract_targets(text: str) -> list[str]:
         found.add(match.group(0).lower())
     for match in _LOOPBACK_V6.finditer(text):
         found.add(match.group(0))
+    for match in _LOOPBACK_HOST.finditer(text):
+        found.add(match.group(0).lower())
     for match in _ULA_V6.finditer(text):
         target = match.group(0).lower()
         if _ip_kind(target) == "private":
