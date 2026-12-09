@@ -382,6 +382,10 @@ AUDIT_STATUS_META = {
     "error": {"label": "错误", "tone": "danger"},
 }
 
+# Sidebar order is not hand-maintained: _sort_nav_links orders the links of
+# each section short-to-long by their localized title. Add or rename entries
+# anywhere here and the rendered menu keeps that rule; bare strings are
+# section dividers and stay on their boundary.
 NAV_GROUPS = [
     {
         "title": "监测分析",
@@ -669,6 +673,32 @@ NAV_DESCRIPTIONS = {
 }
 
 
+def _sort_nav_links(links: list[dict]) -> list[dict]:
+    """Order menu items short-to-long inside every section of a nav group.
+
+    Section dividers stay on their boundary; the links between two dividers
+    (or around a single one) are sorted by their visible title length. Equal
+    lengths keep their declared order, so adding or renaming a title anywhere
+    in NAV_GROUPS self-places it in the sidebar.
+    """
+    ordered: list[dict] = []
+    run: list[dict] = []
+
+    def flush() -> None:
+        if run:
+            ordered.extend(sorted(run, key=lambda item: len(item["label"])))
+            run.clear()
+
+    for item in links:
+        if item.get("header"):
+            flush()
+            ordered.append(item)
+        else:
+            run.append(item)
+    flush()
+    return ordered
+
+
 def _render(request: Request, template_name: str, context: dict) -> HTMLResponse:
     nav_base = context.pop("nav_base", None)
     active_path = nav_base or request.url.path
@@ -740,10 +770,12 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
         "nav_groups": [
             {
                 "title": _(group["title"]),
-                "links": [
+                # Sidebar rule: each section's titles run short-to-long on
+                # their localized text, through every title addition/rename.
+                "links": _sort_nav_links([
                     {**item, "label": _(item["label"]), "description": _(item["description"])}
                     for item in group["links"]
-                ],
+                ]),
             }
             for group in nav_groups
         ],
