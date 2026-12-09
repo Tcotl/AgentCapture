@@ -1078,9 +1078,11 @@
         // it never cuts through its title pill or the agent cards.
         var freeRailY = Math.min.apply(null, agentNodes.map(function (n) { return n.y; }))
           - AGENT_ZONE_PAD_TOP - 10;
-        // Inbound traffic enters each agent from its left edge: the branch drops
-        // through the gap just before the card, then turns right into the icon.
-        var freeChannels = freeAgents.map(function (n) { return n.x - 12; });
+        // Inbound traffic enters each agent from the left-middle side: the
+        // branch drops well outside the counter-control panel, then runs a
+        // clear horizontal segment into the icon's left edge instead of
+        // hugging the panel border.
+        var freeChannels = freeAgents.map(function (n) { return n.x - 42; });
         var freeMax = Math.max.apply(null, freeChannels);
         emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + freeRailY + 'L' + freeMax + ' ' + freeRailY, true, false);
         freeAgents.forEach(function (n, fi) {
