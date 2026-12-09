@@ -56,10 +56,6 @@
   }
   .sp-hot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
   .sp-hot-head span { font-size: 12px; font-weight: 700; color: var(--foreground); }
-  .sp-hot-head b {
-    font-family: "Fira Code", ui-monospace, monospace; font-size: 10px;
-    color: var(--muted-foreground); font-weight: 600;
-  }
   .sp-rank { display: grid; grid-template-columns: minmax(0, 1fr) 54px 30px; align-items: center; gap: 8px; margin-top: 9px; }
   .sp-rank-label {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -129,7 +125,6 @@
           {% if ip_info %}<span class="badge {{ 'badge-warning' if ip_info.internal else 'badge-info' }}">{{ ip_info.region }}</span>{% endif %}
           {% if is_isolated %}<span class="badge badge-danger">{{ _('已隔离') }}</span>{% endif %}
           {% if is_whitelisted %}<span class="badge badge-success">{{ _('白名单') }}</span>{% endif %}
-          <span class="badge badge-info">{{ _('来源画像') }}</span>
         </div>
       </div>
       <div class="sp-readouts">
@@ -179,7 +174,7 @@
     <div class="sp-hot-grid">
       {% for title, rows in hot_groups %}
       <div class="sp-hot-card sp-tone-{{ loop.index }}">
-        <div class="sp-hot-head"><span>{{ title }}</span><b>{{ rows|length }}</b></div>
+        <div class="sp-hot-head"><span>{{ title }}</span></div>
         {% for name, count in rows %}
         <div class="sp-rank">
           <span class="sp-rank-label" title="{{ name }}">{{ name or '—' }}</span>
