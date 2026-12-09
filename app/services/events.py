@@ -1140,6 +1140,20 @@ def session_detail(db: Session, session_id: str) -> dict | None:
     }
 
 
+def _duration_display(seconds: int) -> str:
+    seconds = max(0, int(seconds or 0))
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes}m {seconds}s"
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return f"{hours}h {minutes}m"
+    days, hours = divmod(hours, 24)
+    return f"{days}d {hours}h"
+
+
 def source_profile(db: Session, source_ip: str) -> dict | None:
     stmt = select(Event).where(Event.source_ip == source_ip).order_by(Event.created_at.asc(), Event.id.asc())
     events = list(db.scalars(stmt).all())
@@ -1160,21 +1174,70 @@ def source_profile(db: Session, source_ip: str) -> dict | None:
                     "count": count,
                     "first_seen": detail["first_seen"],
                     "last_seen": detail["last_seen"],
+                    "duration_seconds": detail["duration_seconds"],
+                    "duration_display": _duration_display(detail["duration_seconds"]),
+                    "max_risk_score": detail["max_risk_score"],
+                    "site_id": detail["site_id"],
+                    "top_path": detail["top_paths"][0][0] if detail["top_paths"] else "",
                     "automation_score": detail["automation_score"],
                     "portrait_labels": detail["portrait_labels"],
                 }
             )
+    recent_sessions.sort(key=lambda item: as_utc(item["last_seen"]), reverse=True)
+    recent_events = []
+    for event in reversed(events[-12:]):
+        recent_events.append(
+            {
+                "created_at": event.created_at,
+                "event_type": event.event_type,
+                "method": event.method,
+                "path": event.path,
+                "status_code": event.status_code,
+                "decision": translate_decision(event.decision),
+                "decision_key": event.decision,
+                "signals": [translate_signal(sig) for sig in (event.signals_json or [])][:4],
+                "risk_score": event.risk_score,
+                "session_id": event.session_id,
+                "site_id": event.site_id,
+            }
+        )
+    credentials = []
+    credential_rows = db.scalars(
+        select(CredentialObservation)
+        .where(CredentialObservation.source_ip == source_ip)
+        .order_by(desc(CredentialObservation.created_at))
+        .limit(8)
+    ).all()
+    for item in credential_rows:
+        credentials.append(
+            {
+                "username": item.username,
+                "password": item.password,
+                "service_name": item.service_name,
+                "path": item.path,
+                "source_label": item.source_label,
+                "created_at": item.created_at,
+            }
+        )
+    duration_seconds = int((as_utc(events[-1].created_at) - as_utc(events[0].created_at)).total_seconds())
     return {
         "source_ip": source_ip,
         "first_seen": events[0].created_at,
         "last_seen": events[-1].created_at,
+        "duration_seconds": max(0, duration_seconds),
+        "duration_display": _duration_display(duration_seconds),
         "event_count": len(events),
         "session_count": len(sessions),
+        "unique_paths": len(paths),
+        "unique_sites": len(sites),
+        "max_risk_score": max(int(event.risk_score or 0) for event in events),
         "top_sites": sites.most_common(10),
         "top_paths": paths.most_common(10),
         "top_signals": [(translate_signal(sig), count) for sig, count in signals.most_common(10)],
         "top_decisions": [(translate_decision(dec), count) for dec, count in decisions.most_common()],
-        "recent_sessions": recent_sessions,
+        "recent_sessions": recent_sessions[:12],
+        "recent_events": recent_events,
+        "credentials": credentials,
     }
 
 

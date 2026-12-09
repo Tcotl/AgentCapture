@@ -4288,6 +4288,10 @@ def admin_source_profile(source_ip: str, request: Request, db: Session = Depends
     profile = source_profile(db, source_ip)
     if not profile:
         raise HTTPException(status_code=404, detail="source not found")
+    from app.services.intel import is_ip_whitelisted
+    from app.services.ip_geo import classify_ip
+    from app.services.isolation import get_active_isolation
+
     return _render(
         request,
         "admin/source_profile.html",
@@ -4295,6 +4299,9 @@ def admin_source_profile(source_ip: str, request: Request, db: Session = Depends
             "title": "来源画像",
             "current_user": user,
             "profile": profile,
+            "ip_info": classify_ip(source_ip),
+            "is_isolated": bool(get_active_isolation(db, source_ip=source_ip, session_id="")),
+            "is_whitelisted": is_ip_whitelisted(db, source_ip),
             "nav_base": "/admin/attack-sources",
         },
     )

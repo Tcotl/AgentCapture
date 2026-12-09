@@ -1,61 +1,292 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state with context %}
+{% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
 {% block content %}
 <style>
-  /* page-local interaction & readability layer (mirrors attacks.html) */
-  .chip {
-    transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  .sp-deck { display: flex; flex-direction: column; gap: 16px; }
+  .sp-hero { padding: 0; overflow: hidden; }
+  .sp-hero-main {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 24px; flex-wrap: wrap; padding: 20px 22px;
   }
-  .chip:hover { border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.12); color: #f0fdff; }
-  .chip.primary:hover { box-shadow: 0 0 22px rgba(34, 211, 238, 0.4); }
-  .chip:active { transform: scale(0.97); }
-
-  .sp-mono { font-family: "Fira Code", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
-  .sp-score {
+  .sp-identity { min-width: 0; }
+  .sp-kicker {
     font-family: "Fira Code", ui-monospace, monospace;
-    font-weight: 700; color: #a5f3fc; font-variant-numeric: tabular-nums;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.18em;
+    color: var(--muted-foreground); text-transform: uppercase;
   }
-  .sp-score.danger { color: #fda4af; text-shadow: 0 0 10px rgba(251, 113, 133, 0.35); }
-  .sp-score.warn { color: #fcd34d; text-shadow: 0 0 10px rgba(245, 158, 11, 0.3); }
-  .table-wrap .numeric { font-variant-numeric: tabular-nums; }
+  .sp-ip {
+    display: block; margin-top: 6px;
+    font-family: "Fira Code", ui-monospace, monospace;
+    font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; line-height: 1.15;
+    color: var(--foreground); word-break: break-all;
+  }
+  .sp-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .sp-readouts { display: flex; align-items: flex-start; gap: 28px; flex-wrap: wrap; }
+  .sp-readout { min-width: 84px; text-align: center; }
+  .sp-readout b {
+    display: block;
+    font-family: "Fira Code", ui-monospace, monospace;
+    font-size: 26px; font-weight: 700; line-height: 1;
+    color: var(--foreground); font-variant-numeric: tabular-nums;
+  }
+  .sp-readout b.danger { color: var(--danger); }
+  .sp-readout b.warn { color: var(--warning); }
+  .sp-readout span {
+    display: block; margin-top: 6px;
+    font-size: 11px; color: var(--muted-foreground);
+  }
+  .sp-hero-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; padding: 12px 22px;
+    border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--foreground) 2.5%, transparent);
+  }
+  .sp-times { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .sp-times span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
+  .sp-times em { font-style: normal; }
+  .sp-times code { font-size: 11.5px; }
+  .sp-hero-actions { flex-wrap: nowrap; }
+  .sp-hero-actions > form, .sp-hero-actions > a { width: auto; }
+  .sp-hero-actions button { width: auto; white-space: nowrap; }
+
+  .sp-hot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  .sp-hot-card {
+    min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px;
+    background: color-mix(in srgb, var(--foreground) 2%, transparent);
+  }
+  .sp-hot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .sp-hot-head span { font-size: 12px; font-weight: 700; color: var(--foreground); }
+  .sp-hot-head b {
+    font-family: "Fira Code", ui-monospace, monospace; font-size: 10px;
+    color: var(--muted-foreground); font-weight: 600;
+  }
+  .sp-rank { display: grid; grid-template-columns: minmax(0, 1fr) 54px 30px; align-items: center; gap: 8px; margin-top: 9px; }
+  .sp-rank-label {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: "Fira Code", ui-monospace, monospace; font-size: 11px; color: var(--foreground);
+  }
+  .sp-rank-bar { height: 5px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+  .sp-rank-bar i { display: block; height: 100%; border-radius: inherit; background: var(--info); }
+  .sp-tone-2 .sp-rank-bar i { background: var(--success); }
+  .sp-tone-3 .sp-rank-bar i { background: var(--warning); }
+  .sp-tone-4 .sp-rank-bar i { background: var(--danger); }
+  .sp-rank-count { font-family: "Fira Code", ui-monospace, monospace; font-size: 11px; font-weight: 700; text-align: right; color: var(--foreground); }
+  .sp-hot-empty { padding: 10px 0 2px; font-size: 11.5px; color: var(--muted-foreground); }
+
+  .sp-session { font-family: "Fira Code", ui-monospace, monospace; font-size: 11.5px; }
+  .sp-sub {
+    display: block; margin-top: 3px; max-width: 260px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: "Fira Code", ui-monospace, monospace; font-size: 10.5px;
+    color: var(--muted-foreground);
+  }
+  .sp-window {
+    display: block; font-family: "Fira Code", ui-monospace, monospace;
+    font-size: 10.5px; line-height: 1.55; color: var(--muted-foreground); white-space: nowrap;
+  }
+  .sp-score { font-family: "Fira Code", ui-monospace, monospace; font-weight: 700; color: var(--info); }
+  .sp-score.danger { color: var(--danger); }
+  .sp-score.warn { color: var(--warning); }
+  .sp-meter { height: 4px; margin-top: 5px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+  .sp-meter i { display: block; height: 100%; border-radius: inherit; background: var(--info); }
+  .sp-meter.danger i { background: var(--danger); }
+  .sp-meter.warn i { background: var(--warning); }
+  .sp-pills { display: inline-flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
+
+  .sp-lower { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 16px; }
+  .sp-lower.sp-single { grid-template-columns: minmax(0, 1fr); }
+  .sp-event-main { display: inline-flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
+  .sp-event-path {
+    display: inline-block; max-width: 270px; overflow: hidden; text-overflow: ellipsis;
+    vertical-align: middle; white-space: nowrap; font-size: 11px;
+  }
+  .sp-event-signals { display: inline-flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
+  .sp-secret { color: var(--danger); font-family: "Fira Code", ui-monospace, monospace; }
+  .sp-cred-path { font-family: "Fira Code", ui-monospace, monospace; font-size: 11px; }
+
+  @media (max-width: 1180px) {
+    .sp-hot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sp-lower { grid-template-columns: 1fr; }
+    .sp-readouts { gap: 18px; }
+    .sp-hero-actions { flex-wrap: wrap; }
+  }
 </style>
 
-{{ page_header('IP', _('来源画像 / ') ~ profile.source_ip, _('从单个来源地址观察多会话、多路径、多站点行为，用于识别扫描器、自动化工具和重复攻击链。'), [_('来源画像')]) }}
-<div class="cards">{{ metric_card(_('事件数'), profile.event_count) }}{{ metric_card(_('会话数'), profile.session_count) }}{{ metric_card(_('首次出现'), ('<span class="sp-mono">' ~ profile.first_seen.strftime('%Y-%m-%d %H:%M:%S') ~ '</span>')|safe) }}{{ metric_card(_('最近出现'), ('<span class="sp-mono">' ~ profile.last_seen.strftime('%Y-%m-%d %H:%M:%S') ~ '</span>')|safe) }}</div>
+{% set sp_actions -%}
+<a class="chip" href="/admin/attack-sources">{{ _('← 返回来源列表') }}</a>
+<a class="chip" href="/admin/attacks?source_ip={{ profile.source_ip|urlencode }}">{{ _('查看攻击流量') }}</a>
+{%- endset %}
+{{ page_header('IP', _('来源画像 / ') ~ profile.source_ip, _('从单个来源地址观察多会话、多路径、多站点行为，用于识别扫描器、自动化工具和重复攻击链。'), [_('来源画像')],
+      actions=sp_actions) }}
 
-<section class="panel" style="margin-bottom:16px">
-  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <strong style="font-size:13.5px">{{ _('来源处置') }}</strong>
-    <span class="muted" style="font-size:12px"><code>{{ profile.source_ip }}</code></span>
-    <div class="actions-inline" style="margin-left:auto;flex-wrap:nowrap">
-      {% if current_user and current_user.role == 'admin' %}
-      <form method="post" action="/admin/isolation" data-confirm="{{ _('确认隔离该来源？TTL 内其访问将收到伪装的 503 页面。') }}" style="margin:0">
-        <input type="hidden" name="kind" value="ip">
-        <input type="hidden" name="value" value="{{ profile.source_ip }}">
-        <input type="hidden" name="reason" value="manual:source-profile">
-        <input type="hidden" name="ttl_minutes" value="60">
-        <button type="submit" class="secondary btn-danger-ghost btn-sm">{{ _('隔离此来源') }}</button>
-      </form>
-      {% endif %}
-      <form method="post" action="/admin/intel" data-confirm="{{ _('确认加入白名单？该来源的后续事件将不再产生告警。') }}" style="margin:0">
-        <input type="hidden" name="entry_type" value="whitelist">
-        <input type="hidden" name="value" value="{{ profile.source_ip }}">
-        <input type="hidden" name="label" value="">
-        <input type="hidden" name="source" value="manual">
-        <input type="hidden" name="description" value="from source profile">
-        <button type="submit" class="secondary btn-sm">{{ _('加入白名单') }}</button>
-      </form>
-      <a class="chip" href="/admin/alerts" title="{{ _('前往隔离名单查看/解除') }}">{{ _('隔离名单') }}</a>
+<div class="sp-deck">
+  <section class="panel sp-hero">
+    <div class="sp-hero-main">
+      <div class="sp-identity">
+        <div class="sp-kicker">{{ _('来源地址') }}</div>
+        <code class="sp-ip">{{ profile.source_ip }}</code>
+        <div class="sp-badges">
+          {% if ip_info %}<span class="badge {{ 'badge-warning' if ip_info.internal else 'badge-info' }}">{{ ip_info.region }}</span>{% endif %}
+          {% if is_isolated %}<span class="badge badge-danger">{{ _('已隔离') }}</span>{% endif %}
+          {% if is_whitelisted %}<span class="badge badge-success">{{ _('白名单') }}</span>{% endif %}
+          <span class="badge badge-info">{{ _('来源画像') }}</span>
+        </div>
+      </div>
+      <div class="sp-readouts">
+        <div class="sp-readout"><b>{{ profile.event_count }}</b><span>{{ _('事件数') }}</span></div>
+        <div class="sp-readout"><b>{{ profile.session_count }}</b><span>{{ _('会话数') }}</span></div>
+        <div class="sp-readout"><b>{{ profile.unique_paths }}</b><span>{{ _('独立路径') }}</span></div>
+        <div class="sp-readout"><b class="{{ 'danger' if profile.max_risk_score >= 70 else ('warn' if profile.max_risk_score >= 45 else '') }}">{{ profile.max_risk_score }}</b><span>{{ _('风险峰值') }}</span></div>
+      </div>
     </div>
-  </div>
-</section>
+    <div class="sp-hero-foot">
+      <div class="sp-times">
+        <span><em>{{ _('首次出现') }}</em><code>{{ profile.first_seen | dt('%Y-%m-%d %H:%M:%S') }}</code></span>
+        <span><em>{{ _('最近出现') }}</em><code>{{ profile.last_seen | dt('%Y-%m-%d %H:%M:%S') }}</code></span>
+        <span><em>{{ _('持续') }}</em><code>{{ profile.duration_display }}</code></span>
+      </div>
+      <div class="actions-inline sp-hero-actions">
+        {% if current_user and current_user.role == 'admin' %}
+        <form method="post" action="/admin/isolation" data-confirm="{{ _('确认隔离该来源？TTL 内其访问将收到伪装的 503 页面。') }}" style="margin:0">
+          <input type="hidden" name="kind" value="ip">
+          <input type="hidden" name="value" value="{{ profile.source_ip }}">
+          <input type="hidden" name="reason" value="manual:source-profile">
+          <input type="hidden" name="ttl_minutes" value="60">
+          <button type="submit" class="secondary btn-danger-ghost btn-sm">{{ _('隔离此来源') }}</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/admin/intel" data-confirm="{{ _('确认加入白名单？该来源的后续事件将不再产生告警。') }}" style="margin:0">
+          <input type="hidden" name="entry_type" value="whitelist">
+          <input type="hidden" name="value" value="{{ profile.source_ip }}">
+          <input type="hidden" name="label" value="">
+          <input type="hidden" name="source" value="manual">
+          <input type="hidden" name="description" value="from source profile">
+          <button type="submit" class="secondary btn-sm">{{ _('加入白名单') }}</button>
+        </form>
+        <a class="chip" href="/admin/alerts" title="{{ _('前往隔离名单查看/解除') }}">{{ _('隔离名单') }}</a>
+      </div>
+    </div>
+  </section>
 
-<div class="grid-2">
-  <section class="panel">{{ section_header(_('热点统计'), _('站点、路径、信号与决策')) }}<div class="grid-2"><div><div class="muted">{{ _('站点') }}</div><pre>{% for name, count in profile.top_sites %}{{ name }} × {{ count }}
-{% endfor %}</pre></div><div><div class="muted">{{ _( '路径' ) }}</div><pre>{% for name, count in profile.top_paths %}{{ name }} × {{ count }}
-{% endfor %}</pre></div><div><div class="muted">{{ _( '信号' ) }}</div><pre>{% for name, count in profile.top_signals %}{{ name }} × {{ count }}
-{% endfor %}</pre></div><div><div class="muted">{{ _( '决策' ) }}</div><pre>{% for name, count in profile.top_decisions %}{{ name }} × {{ count }}
-{% endfor %}</pre></div></div></section>
-  <section class="panel">{{ section_header(_('最近会话'), _('按会话粒度进入详情与画像')) }}<div class="table-wrap"><table><thead><tr><th>{{ _('会话') }}</th><th class="numeric">次数</th><th class="numeric">自动化分</th><th>标签</th><th>动作</th></tr></thead><tbody>{% for item in profile.recent_sessions %}<tr><td><code class="sid" title="{{ item.session_id }}">{{ item.session_id[:10] }}…{{ item.session_id[-6:] }}</code></td><td class="numeric">{{ item.count }}</td><td class="numeric"><span class="sp-score {% if item.automation_score >= 70 %}danger{% elif item.automation_score >= 45 %}warn{% endif %}">{{ item.automation_score }}</span></td><td>{% for label in item.portrait_labels %}<span class="pill">{{ label }}</span>{% else %}<span class="text-muted">-</span>{% endfor %}</td><td><div class="actions-inline"><a class="chip" href="/admin/attacks/{{ item.session_id }}">详情</a><a class="chip primary" href="/admin/sessions/{{ item.session_id }}">画像</a></div></td></tr>{% else %}{{ empty_state('暂无关联会话', _('该来源当前没有更多会话记录。'), 5, 'IP') }}{% endfor %}</tbody></table></div></section>
+  <section class="panel">
+    {{ section_header(_('热点统计'), _('站点、路径、信号与决策分布，按出现次数排序')) }}
+    {% set hot_groups = [
+      (_('站点'), profile.top_sites[:6]),
+      (_('路径'), profile.top_paths[:6]),
+      (_('信号'), profile.top_signals[:6]),
+      (_('决策'), profile.top_decisions[:6]),
+    ] %}
+    <div class="sp-hot-grid">
+      {% for title, rows in hot_groups %}
+      <div class="sp-hot-card sp-tone-{{ loop.index }}">
+        <div class="sp-hot-head"><span>{{ title }}</span><b>{{ rows|length }}</b></div>
+        {% for name, count in rows %}
+        <div class="sp-rank">
+          <span class="sp-rank-label" title="{{ name }}">{{ name or '—' }}</span>
+          <span class="sp-rank-bar"><i style="width: {{ (count * 100 / (rows[0][1] or 1)) | round(1) }}%"></i></span>
+          <b class="sp-rank-count">{{ count }}</b>
+        </div>
+        {% else %}
+        <div class="sp-hot-empty">{{ _('暂无数据') }}</div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    {{ section_header(_('最近会话'), _('按最近活动排序；从会话进入详情或完整画像')) }}
+    <div class="table-wrap compact">
+      <table>
+        <colgroup>
+          <col style="width: 24%"><col style="width: 22%"><col style="width: 8%"><col style="width: 13%"><col style="width: 21%"><col style="width: 12%">
+        </colgroup>
+        <thead><tr><th>{{ _('会话') }}</th><th>{{ _('活跃窗口') }}</th><th class="numeric">{{ _('事件数') }}</th><th>{{ _('自动化分') }}</th><th>{{ _('标签') }}</th><th>{{ _('动作') }}</th></tr></thead>
+        <tbody>
+          {% for item in profile.recent_sessions %}
+          <tr>
+            <td>
+              <code class="sp-session" title="{{ item.session_id }}">{{ item.session_id[:18] }}…{{ item.session_id[-6:] }}</code>
+              <span class="sp-sub" title="{{ item.site_id or '' }} / {{ item.top_path or '' }}">{{ item.site_id or '—' }} · {{ item.top_path or '—' }}</span>
+            </td>
+            <td>
+              <span class="sp-window">{{ item.first_seen | dt('%m-%d %H:%M:%S') }}</span>
+              <span class="sp-window">→ {{ item.last_seen | dt('%m-%d %H:%M:%S') }}</span>
+            </td>
+            <td class="numeric">{{ item.count }}</td>
+            <td>
+              <span class="sp-score {% if item.automation_score >= 70 %}danger{% elif item.automation_score >= 45 %}warn{% endif %}">{{ item.automation_score }}</span>
+              <div class="sp-meter {% if item.automation_score >= 70 %}danger{% elif item.automation_score >= 45 %}warn{% endif %}"><i style="width: {{ item.automation_score }}%"></i></div>
+            </td>
+            <td>
+              <div class="sp-pills">
+                {% for label in item.portrait_labels[:3] %}<span class="pill">{{ label }}</span>{% else %}<span class="text-muted">—</span>{% endfor %}
+                {% if item.portrait_labels|length > 3 %}<span class="pill">+{{ item.portrait_labels|length - 3 }}</span>{% endif %}
+              </div>
+            </td>
+            <td><div class="actions-inline" style="flex-wrap:nowrap"><a class="chip" href="/admin/attacks/{{ item.session_id }}">{{ _('详情') }}</a><a class="chip primary" href="/admin/sessions/{{ item.session_id }}">{{ _('画像') }}</a></div></td>
+          </tr>
+          {% else %}
+          {{ empty_state(_('暂无关联会话'), _('该来源当前没有更多会话记录。'), 6, 'IP') }}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="sp-lower {% if not profile.credentials %}sp-single{% endif %}">
+    <section class="panel">
+      {{ section_header(_('最近事件'), _('按时间倒序展示该来源最近捕获的事件')) }}
+      <div class="table-wrap compact">
+        <table>
+          <colgroup>
+            <col style="width: 17%"><col style="width: 30%"><col style="width: 22%"><col style="width: 9%"><col style="width: 7%"><col style="width: 15%">
+          </colgroup>
+          <thead><tr><th>{{ _('时间') }}</th><th>{{ _('事件 / 请求') }}</th><th>{{ _('信号') }}</th><th>{{ _('决策') }}</th><th class="numeric">{{ _('风险') }}</th><th>{{ _('会话') }}</th></tr></thead>
+          <tbody>
+            {% for event in profile.recent_events %}
+            <tr>
+              <td><small>{{ event.created_at | dt('%m-%d %H:%M:%S') }}</small></td>
+              <td>
+                <span class="sp-event-main">
+                  <span class="badge badge-info" style="font-size:10px">{{ event.event_type }}</span>
+                  <code class="sp-event-path" title="{{ event.method }} {{ event.path }}">{{ event.method }} {{ event.path }}</code>
+                </span>
+              </td>
+              <td><span class="sp-event-signals">{% for signal in event.signals %}<span class="pill">{{ signal }}</span>{% else %}<span class="text-muted">—</span>{% endfor %}</span></td>
+              <td><span class="badge badge-{{ 'danger' if event.decision_key in ['block', 'isolate'] else ('warning' if event.decision_key == 'challenge' else 'info') }}">{{ event.decision }}</span></td>
+              <td class="numeric"><span class="sp-score {% if event.risk_score >= 70 %}danger{% elif event.risk_score >= 45 %}warn{% endif %}">{{ event.risk_score }}</span></td>
+              <td><a href="/admin/attacks/{{ event.session_id }}"><code class="sp-session" title="{{ event.session_id }}">{{ event.session_id[:10] }}…</code></a></td>
+            </tr>
+            {% else %}
+            {{ empty_state(_('暂无事件'), _('该来源当前没有更多事件记录。'), 6, 'IP') }}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {% if profile.credentials %}
+    <section class="panel">
+      {{ section_header(_('捕获凭证'), _('该来源在蜜罐中提交的账号口令')) }}
+      <div class="table-wrap compact">
+        <table>
+          <thead><tr><th>{{ _('服务') }}</th><th>{{ _('用户名') }}</th><th>{{ _('口令') }}</th><th>{{ _('路径') }}</th><th>{{ _('时间') }}</th></tr></thead>
+          <tbody>
+            {% for cred in profile.credentials %}
+            <tr>
+              <td><span class="badge badge-info">{{ cred.service_name or '—' }}</span></td>
+              <td><code>{{ cred.username or '—' }}</code></td>
+              <td><code class="sp-secret" title="{{ cred.password }}">{{ cred.password or '—' }}</code></td>
+              <td><code class="sp-cred-path" title="{{ cred.path }}">{{ cred.path or '—' }}</code></td>
+              <td><small>{{ cred.created_at | dt('%m-%d %H:%M:%S') }}</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}
