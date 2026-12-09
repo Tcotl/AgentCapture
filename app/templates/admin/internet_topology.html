@@ -426,6 +426,39 @@
     border:1px solid var(--topo-insp-link-border); background:var(--topo-insp-link-bg); color:var(--topo-insp-link-text); text-decoration:none; font-size:11px; }
   #topo-stage .insp-link:hover { border-color:var(--topo-card-hover-border); color:var(--topo-insp-title); }
 
+  #topo-stage .insp-tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  #topo-stage .insp-tag { padding:2px 6px; border-radius:5px; border:1px solid var(--topo-badge-border);
+    background:var(--topo-badge-bg); color:var(--topo-badge-text); font-size:10px; line-height:1.35; }
+  #topo-stage .insp-tag.risk { color:var(--topo-badge-risk-text); background:var(--topo-badge-risk-bg); border-color:var(--topo-badge-risk-border); }
+  #topo-stage .insp-tag.ok { color:var(--topo-badge-ok-text); background:var(--topo-badge-ok-bg); border-color:var(--topo-badge-ok-border); }
+  #topo-stage .insp-kpis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  #topo-stage .insp-kpi { min-width:0; padding:8px 9px; border-radius:9px; background:var(--topo-insp-row-bg);
+    border:1px solid var(--topo-insp-section-border); }
+  #topo-stage .insp-kpi .k { color:var(--topo-insp-label); font-size:9px; letter-spacing:.06em; text-transform:uppercase;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage .insp-kpi .v { margin-top:3px; color:var(--topo-insp-title); font:600 16px ui-monospace, "SF Mono", monospace; }
+  #topo-stage .insp-kpi .v.risk { color:var(--topo-badge-risk-text); }
+  #topo-stage .insp-kpi .v.small { font-size:11px; font-weight:500; }
+  #topo-stage .insp-kv { display:grid; grid-template-columns:76px minmax(0,1fr); gap:5px 8px; font-size:11px; line-height:1.5; }
+  #topo-stage .insp-kv .k { color:var(--topo-insp-label); }
+  #topo-stage .insp-kv .v { color:var(--topo-insp-value); overflow-wrap:anywhere; }
+  #topo-stage .insp-event { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 7px;
+    border-radius:7px; background:var(--topo-insp-row-bg); font-size:10px; }
+  #topo-stage .insp-event .left { min-width:0; display:flex; flex-direction:column; gap:2px; }
+  #topo-stage .insp-event .ip { color:var(--topo-insp-code); font-family:ui-monospace,monospace; }
+  #topo-stage .insp-event .what { color:var(--topo-insp-row-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage .insp-event .right { flex:0 0 auto; display:flex; align-items:center; gap:6px; }
+  #topo-stage .insp-event .risk { color:var(--topo-badge-risk-text); }
+  #topo-stage .insp-event .time { color:var(--topo-insp-row-soft); font-family:ui-monospace,monospace; }
+  #topo-stage .insp-related { display:flex; flex-direction:column; gap:5px; }
+  #topo-stage .insp-related-row { display:flex; align-items:center; gap:8px; padding:6px 7px; border-radius:7px;
+    background:var(--topo-insp-row-bg); border:0; color:var(--topo-insp-row-text); cursor:pointer; text-align:left; text-decoration:none; }
+  #topo-stage .insp-related-row:hover { background:var(--topo-list-row); color:var(--topo-insp-title); }
+  #topo-stage .insp-related-row .dot { width:5px; height:5px; border-radius:50%; flex:0 0 5px; }
+  #topo-stage .insp-related-row .nm { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:ui-monospace,monospace; font-size:10px; }
+  #topo-stage .insp-related-row .lb { color:var(--topo-insp-row-soft); font-size:9px; flex:0 0 auto; }
+  #topo-stage .insp-note { color:var(--topo-insp-row-soft); font-size:10px; line-height:1.5; }
+
   @media (max-width: 1180px) {
     #topo-app { flex-direction: column; }
     #topo-palette { width:100%; flex:0 0 auto; max-height:none; }
@@ -598,6 +631,7 @@
         <div class="insp-title">
           <h3 id="inspTitle"></h3>
           <p id="inspMeta"></p>
+          <div id="inspTags" class="insp-tags"></div>
         </div>
         <button class="insp-close" id="inspClose" type="button" aria-label="{{ _('关闭') }}">✕</button>
       </div>
@@ -723,6 +757,62 @@
     typeCore: {{ _('平台控制') | tojson }},
     noRows: {{ _('没有匹配的节点') | tojson }},
     rowHint: {{ _('点击任意行定位节点') | tojson }},
+    kEventsTotal: {{ _('事件总量') | tojson }},
+    kEvents24: {{ _('24h 事件') | tojson }},
+    kSourcesTotal: {{ _('独立来源') | tojson }},
+    kSources24: {{ _('24h 来源') | tojson }},
+    kHighRisk: {{ _('24h 高危') | tojson }},
+    kHits: {{ _('命中次数') | tojson }},
+    kLastHit: {{ _('最近命中') | tojson }},
+    kSessions24: {{ _('24h 会话') | tojson }},
+    kCommands24: {{ _('交互命令') | tojson }},
+    kAuth24: {{ _('认证尝试') | tojson }},
+    kCredentials: {{ _('捕获凭证') | tojson }},
+    kTasksTotal: {{ _('任务总数') | tojson }},
+    kTasksQueued: {{ _('待执行') | tojson }},
+    kTasksDone: {{ _('已完成') | tojson }},
+    lAddress: {{ _('地址') | tojson }},
+    lEntryPortal: {{ _('入口门户') | tojson }},
+    lHoneypots: {{ _('蜜罐服务') | tojson }},
+    lAgents: {{ _('在线 Agent') | tojson }},
+    lLastEvent: {{ _('最近攻击') | tojson }},
+    lDomain: {{ _('域名') | tojson }},
+    lUpstream: {{ _('上游地址') | tojson }},
+    lStatus: {{ _('状态') | tojson }},
+    lMode: {{ _('部署模式') | tojson }},
+    lTls: {{ _('TLS 模式') | tojson }},
+    lFailover: {{ _('异常旁路') | tojson }},
+    lInject: {{ _('注入策略') | tojson }},
+    lDecoyPolicy: {{ _('蜜饵策略') | tojson }},
+    lRiskPolicy: {{ _('风险策略') | tojson }},
+    lOwner: {{ _('负责人') | tojson }},
+    lTags: {{ _('标签') | tojson }},
+    lCreated: {{ _('创建时间') | tojson }},
+    lCategory: {{ _('服务类别') | tojson }},
+    lPort: {{ _('端口') | tojson }},
+    lProtocols: {{ _('协议') | tojson }},
+    lDescription: {{ _('服务描述') | tojson }},
+    lLastSession: {{ _('最近会话') | tojson }},
+    lHostname: {{ _('主机名') | tojson }},
+    lUsername: {{ _('用户名') | tojson }},
+    lOS: {{ _('操作系统') | tojson }},
+    lArch: {{ _('架构') | tojson }},
+    lPrivileges: {{ _('权限') | tojson }},
+    lPayload: {{ _('载荷类型') | tojson }},
+    lFirstSeen: {{ _('首次上线') | tojson }},
+    lLastSeen: {{ _('最近心跳') | tojson }},
+    lPoll: {{ _('轮询间隔') | tojson }},
+    secOverview: {{ _('概览') | tojson }},
+    secIdentity: {{ _('身份与属性') | tojson }},
+    secRecent: {{ _('最近活动') | tojson }},
+    secTopSources: {{ _('攻击来源排行') | tojson }},
+    secRelated: {{ _('关联链路') | tojson }},
+    secActions: {{ _('快速操作') | tojson }},
+    blank: {{ _('—') | tojson }},
+    linking: {{ _('关联') | tojson }},
+    attacks: {{ _('攻击流量') | tojson }},
+    attackSources: {{ _('攻击来源') | tojson }},
+    bigScreen: {{ _('态势大屏') | tojson }},
   };
 
   function esc(value) {
@@ -1596,6 +1686,67 @@
     INSPECTOR.classList.add('closed');
     applySpotlight();
   }
+  function fmtTime(value) {
+    if (!value) return T.blank;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return esc(String(value));
+    const pad = (v) => String(v).padStart(2, '0');
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function kpiGrid(items) {
+    return `<div class="insp-kpis">${items.map(function (it) {
+      const cls = 'v' + (it.tone === 'risk' ? ' risk' : '') + (it.small ? ' small' : '');
+      return `<div class="insp-kpi"><div class="k">${esc(it.label)}</div><div class="${cls}">${esc(it.value == null ? T.blank : it.value)}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function kvRows(rows) {
+    return `<div class="insp-kv">${rows.map(function (row) {
+      const value = row[1] == null || row[1] === '' ? T.blank : row[1];
+      return `<span class="k">${esc(row[0])}</span><span class="v">${row[2] === 'code' ? '<code>' + esc(value) + '</code>' : esc(value)}</span>`;
+    }).join('')}</div>`;
+  }
+  function sectionBox(label, inner) {
+    return `<div class="insp-section"><div class="insp-label">${esc(label)}</div>${inner}</div>`;
+  }
+  function tagList(items, tone) {
+    return items.map(function (x) { return `<span class="insp-tag ${tone || ''}">${esc(x)}</span>`; }).join('');
+  }
+  function relatedSection(n) {
+    const rows = currentEdges
+      .filter(function (e) { return e.source === n.id || e.target === n.id; })
+      .map(function (e) {
+        const peerId = e.source === n.id ? e.target : e.source;
+        return { peer: NODE_BY_ID[peerId], label: e.label || T.linking };
+      })
+      .filter(function (r) { return r.peer; })
+      .slice(0, 8);
+    if (!rows.length) return sectionBox(T.secRelated, `<div class="insp-note">${esc(T.blank)}</div>`);
+    return sectionBox(T.secRelated, `<div class="insp-related">${rows.map(function (r) {
+      return `<button type="button" class="insp-related-row" data-jump-node="${esc(r.peer.id)}">
+        <span class="dot" style="background:${r.peer.dot}"></span>
+        <span class="nm">${esc(r.peer.name)}</span>
+        <span class="lb">${esc(r.label)}</span>
+      </button>`;
+    }).join('')}</div>`);
+  }
+  function actionLinks(links) {
+    return sectionBox(T.secActions, `<div class="insp-links">${links.map(function (l) {
+      return `<a class="insp-link" href="${esc(l.href)}">${esc(l.label)} ↗</a>`;
+    }).join('')}</div>`);
+  }
+  function recentEventRows(events) {
+    if (!events || !events.length) return `<div class="insp-note">${esc(T.blank)}</div>`;
+    return events.map(function (e) {
+      return `<div class="insp-event">
+        <div class="left">
+          <a class="ip" href="/admin/attack-sources/${esc(e.source_ip)}">${esc(e.source_ip)}</a>
+          <span class="what">${esc(e.event_type)} · ${esc(e.path || '')}</span>
+        </div>
+        <div class="right"><span class="risk">${esc(e.risk_score)}</span><span class="time">${fmtTime(e.created_at)}</span></div>
+      </div>`;
+    }).join('');
+  }
+
   function openInspector(id) {
     const n = NODE_BY_ID[id];
     if (!n) return;
@@ -1604,17 +1755,43 @@
     document.getElementById('inspDot').style.background = n.dot;
     document.getElementById('inspTitle').textContent = n.name;
     document.getElementById('inspMeta').textContent = n.subtitle;
+    const typeLabel = nodeTypeLabel(n);
+    const statusLabel = n.type === 'internet' ? T.external : (n.badge || (n.type === 'hp' ? T.running : T.blank));
+    const tags = [typeLabel, statusLabel].concat(n.type === 'portal' ? [`${(n.system.configs || []).length} ${T.configCount}`] : []);
+    document.getElementById('inspTags').innerHTML = tags
+      .map((x, i) => `<span class="insp-tag ${i === 1 ? (n.type === 'agent' || n.type === 'internet' ? 'risk' : 'ok') : ''}">${esc(x)}</span>`)
+      .join('');
+
     let body = '';
     if (n.type === 'portal') {
+      const st = (n.system && n.system.stats) || {};
       const configs = (n.detail.configs || []).map(c => `<div class="insp-cfg-row">
         <div class="inf"><b>${esc(c.name)}</b><code>${esc(c.path)}</code></div>
         <form method="post" action="/admin/internet-topology/configs/${esc(c.id)}/delete" data-confirm="${esc(T.deleteConfirm)}">
           <button class="insp-x" type="submit" title="${esc(T.deleteTitle)}">✕</button>
         </form></div>`).join('');
-      body = `<div class="insp-section"><div class="insp-label">${esc(T.portalLabel)}</div><div class="insp-value"><code>${esc(n.system.domain)}</code><br>${n.system.enabled ? T.running : T.stopped} · ${(n.system.configs || []).length} ${esc(T.configCount)}</div></div>
-        <div class="insp-section"><div class="insp-label">${esc(T.configLabel)}</div><div class="insp-list">${configs || `<div class="insp-list-row"><span>${esc(T.noBindings)}</span></div>`}</div></div>
-        <div class="insp-section"><div class="insp-label">${esc(T.addConfig)}</div>
-          <form class="insp-form" method="post" action="/admin/internet-topology/configs/create">
+      body = sectionBox(T.secOverview, kpiGrid([
+        { label: T.kHits, value: st.hits || 0 },
+        { label: T.kSourcesTotal, value: st.sources || 0 },
+        { label: T.configLabel, value: (n.system.configs || []).length },
+        { label: T.kLastHit, value: fmtTime(st.last_hit), small: true },
+      ])) + sectionBox(T.secIdentity, kvRows([
+        [T.lDomain, n.system.domain, 'code'],
+        [T.lUpstream, n.system.upstream_url || T.blank],
+        [T.lStatus, n.system.enabled ? T.running : T.stopped],
+        [T.lMode, n.system.deploy_mode || T.blank],
+        [T.lTls, n.system.tls_mode || T.blank],
+        [T.lFailover, n.system.failover_mode || T.blank],
+        [T.lInject, n.system.inject_policy || T.blank],
+        [T.lDecoyPolicy, n.system.decoy_policy || T.blank],
+        [T.lRiskPolicy, n.system.risk_policy || T.blank],
+        [T.lOwner, n.system.owner || T.blank],
+        [T.lTags, (n.system.tags || []).join(' · ') || T.blank],
+        [T.lCreated, fmtTime(n.system.created_at)],
+      ])) + (n.system.notes ? sectionBox(T.lDescription, `<div class="insp-note">${esc(n.system.notes)}</div>`) : '')
+        + sectionBox(T.secRecent, recentEventRows(st.recent))
+        + sectionBox(T.configLabel, `<div class="insp-list">${configs || `<div class="insp-list-row"><span>${esc(T.noBindings)}</span></div>`}</div>`)
+        + sectionBox(T.addConfig, `<form class="insp-form" method="post" action="/admin/internet-topology/configs/create">
             <input type="hidden" name="system_id" value="${esc(n.system.id)}">
             <label><span>${esc(T.configType)}</span><select id="insp-decoy-type" name="decoy_type">
               <option value="api_route">${esc(T.optApi)}</option><option value="file">${esc(T.optFile)}</option><option value="credential">${esc(T.optCredential)}</option>
@@ -1623,28 +1800,103 @@
             <label><span>${esc(T.apiRoute)}</span><input name="route_path" placeholder="/api/internal/reindex"></label>
             <label><span>${esc(T.descLabel)}</span><input name="description" placeholder="${esc(T.descPlaceholder)}"></label>
             <button type="submit">${esc(T.createBind)}</button>
-          </form>
-        </div>
-        <div class="insp-links"><a class="insp-link" href="/admin/internet-systems">${esc(T.managePortal)} ↗</a></div>`;
+          </form>`)
+        + relatedSection(n)
+        + actionLinks([{ href: '/admin/internet-systems', label: T.managePortal }]);
     } else if (n.type === 'hp') {
-      const control = n.hp.kind === 'docker' ? '' : `<div class="insp-section"><div class="insp-label">${esc(T.serviceControl)}</div>
-        <form method="post" action="/admin/services/${esc(n.hp.service_id)}/stop" data-confirm="${esc(T.toggleConfirm)}">
+      const st = n.hp.stats || {};
+      const control = n.hp.kind === 'docker' ? '' : sectionBox(T.serviceControl, `<form method="post" action="/admin/services/${esc(n.hp.service_id)}/stop" data-confirm="${esc(T.toggleConfirm)}">
           <input type="hidden" name="next" value="/admin/internet-topology">
           <button class="insp-danger" type="submit">${esc(T.stopHoneypot)}</button>
-        </form></div>`;
-      body = `<div class="insp-section"><div class="insp-label">${esc(T.hpLabel)}</div><div class="insp-value"><code>:${esc(n.hp.port)}</code> · ${esc(n.hp.category || 'service')}<br>${esc(T.running)}</div></div>
-        ${control}
-        <div class="insp-links"><a class="insp-link" href="/admin/honeypots">${esc(T.manageHp)} ↗</a><a class="insp-link" href="/admin/services">${esc(T.portLink)} ↗</a></div>`;
+        </form>`);
+      body = sectionBox(T.secOverview, kpiGrid([
+        { label: T.kSessions24, value: st.sessions_24h || 0 },
+        { label: T.kSources24, value: st.sources_24h || 0 },
+        { label: T.kCommands24, value: st.commands_24h || 0 },
+        { label: T.kAuth24, value: st.auth_24h || 0 },
+        { label: T.kCredentials, value: st.credentials || 0 },
+      ])) + sectionBox(T.secIdentity, kvRows([
+        [T.lCategory, n.hp.category || T.blank],
+        [T.lPort, ':' + n.hp.port, 'code'],
+        [T.lProtocols, (n.hp.protocols || []).join(' · ') || T.blank],
+        [T.lStatus, T.running],
+        [T.lLastSession, fmtTime(st.last_session)],
+        [T.lDescription, n.hp.description || T.blank],
+      ])) + control + relatedSection(n)
+        + actionLinks([{ href: '/admin/honeypots', label: T.manageHp }, { href: '/admin/services', label: T.portLink }]);
     } else if (n.type === 'agent') {
-      body = `<div class="insp-section"><div class="insp-label">${esc(T.agentLabel)}</div><div class="insp-value"><code>${esc(n.agent.ip)}</code><br>${esc(n.agent.label || n.agent.id)}</div></div>
-        <div class="insp-links"><a class="insp-link" href="/admin/c2/agents">${esc(T.manageAgent)} ↗</a><a class="insp-link" href="/admin/c2/console">${esc(T.consoleLink)} ↗</a></div>`;
+      const st = n.agent.stats || {};
+      const brand = n.agent.kind === 'c2' ? 'C2 Agent' : 'Managed Host';
+      const os = [n.agent.os_name, n.agent.os_version].filter(Boolean).join(' ') || n.agent.platform || T.blank;
+      body = sectionBox(T.secOverview, kpiGrid([
+        { label: T.kTasksTotal, value: st.total || 0 },
+        { label: T.kTasksQueued, value: st.queued || 0 },
+        { label: T.kTasksDone, value: st.completed || 0 },
+        { label: T.lStatus, value: T.running, small: true },
+      ])) + sectionBox(T.secIdentity, kvRows([
+        [T.lAddress, n.agent.ip, 'code'],
+        [T.lCategory, brand],
+        [T.lHostname, n.agent.hostname || n.agent.label || T.blank],
+        [T.lUsername, n.agent.username || T.blank],
+        [T.lOS, os],
+        [T.lArch, n.agent.arch || n.agent.architecture || T.blank],
+        [T.lPrivileges, n.agent.privileges || T.blank],
+        [T.lPayload, n.agent.payload_type || T.blank],
+        [T.lEntryPortal, n.agent.system_domain || T.blank],
+        [T.lFirstSeen, fmtTime(n.agent.first_seen_at)],
+        [T.lLastSeen, fmtTime(n.agent.last_seen_at)],
+        [T.lPoll, n.agent.poll_interval ? `${n.agent.poll_interval}s` : T.blank],
+      ])) + ((n.agent.labels || []).length ? sectionBox(T.lTags, `<div class="insp-tags">${tagList(n.agent.labels)}</div>`) : '')
+        + relatedSection(n)
+        + actionLinks([{ href: '/admin/c2/agents', label: T.manageAgent }, { href: '/admin/c2/console', label: T.consoleLink }]);
     } else if (n.type === 'core') {
-      body = `<div class="insp-section"><div class="insp-label">${esc(T.coreLabel)}</div><div class="insp-value"><code>${esc(PLATFORM_IP)}</code><br>${esc(T.coreDesc)}</div></div>
-        <div class="insp-links"><a class="insp-link" href="/admin">${esc(T.manageCore)} ↗</a></div>`;
+      const st = DATA.internet_stats || {};
+      body = sectionBox(T.secOverview, kpiGrid([
+        { label: T.kEventsTotal, value: st.events_total || 0 },
+        { label: T.kEvents24, value: st.events_24h || 0 },
+        { label: T.kSources24, value: st.sources_24h || 0 },
+        { label: T.kHighRisk, value: st.high_risk_24h || 0, tone: 'risk' },
+      ])) + sectionBox(T.secIdentity, kvRows([
+        [T.lAddress, PLATFORM_IP, 'code'],
+        [T.lHoneypots, HONEYPOTS.length],
+        [T.lAgents, AGENTS.length],
+        [T.lEntryPortal, SYSTEMS.length],
+        [T.lLastEvent, fmtTime(st.last_event)],
+      ])) + relatedSection(n)
+        + actionLinks([{ href: '/admin', label: T.manageCore }, { href: '/admin/big-screen', label: T.bigScreen }]);
     } else {
-      body = `<div class="insp-section"><div class="insp-label">${esc(T.external)}</div><div class="insp-value">${esc(T.netDesc)}</div></div>`;
+      const st = DATA.internet_stats || {};
+      const recent = recentEventRows(DATA.recent_events && DATA.recent_events.slice(0, 5));
+      const sourceRows = (DATA.top_sources || []).map(function (s) {
+        return `<a class="insp-related-row" href="/admin/attack-sources/${esc(s.ip)}"><span class="dot" style="background:var(--topo-accent-rose)"></span><span class="nm">${esc(s.ip)}</span><span class="lb">${esc(s.hits)} · ${esc(T.kHits)}</span></a>`;
+      }).join('');
+      body = sectionBox(T.secOverview, kpiGrid([
+        { label: T.kEventsTotal, value: st.events_total || 0 },
+        { label: T.kEvents24, value: st.events_24h || 0 },
+        { label: T.kSourcesTotal, value: st.sources_total || 0 },
+        { label: T.kSources24, value: st.sources_24h || 0 },
+        { label: T.kHighRisk, value: st.high_risk_24h || 0, tone: 'risk' },
+      ])) + sectionBox(T.secIdentity, kvRows([
+        [T.lAddress, '0.0.0.0/0 · External'],
+        [T.lEntryPortal, SYSTEMS.length],
+        [T.lHoneypots, HONEYPOTS.length],
+        [T.lAgents, AGENTS.length],
+        [T.lLastEvent, fmtTime(st.last_event)],
+      ])) + sectionBox(T.secRecent, recent)
+        + (sourceRows ? sectionBox(T.secTopSources, `<div class="insp-related">${sourceRows}</div>`) : '')
+        + relatedSection(n)
+        + actionLinks([
+          { href: '/admin/attacks', label: T.attacks },
+          { href: '/admin/attack-sources', label: T.attackSources },
+          { href: '/admin/big-screen', label: T.bigScreen },
+        ]);
     }
     document.getElementById('inspBody').innerHTML = body;
+    document.querySelectorAll('#inspBody [data-jump-node]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        focusNode(btn.getAttribute('data-jump-node'));
+      });
+    });
     INSPECTOR.classList.remove('closed');
   }
   document.getElementById('inspClose').addEventListener('click', closeInspector);

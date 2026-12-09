@@ -6997,6 +6997,18 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
             "status": sys_item.status,
             "is_enabled": sys_item.is_enabled,
             "configs": configs,
+            "owner": sys_item.owner or "",
+            "deploy_mode": sys_item.deploy_mode or "",
+            "tls_mode": sys_item.tls_mode or "",
+            "failover_mode": sys_item.failover_mode or "",
+            "inject_policy": sys_item.inject_policy or "",
+            "decoy_policy": sys_item.decoy_policy or "",
+            "risk_policy": sys_item.risk_policy or "",
+            "notes": sys_item.notes or "",
+            "tags": sys_item.tags_json or [],
+            "created_at": sys_item.created_at.isoformat() if sys_item.created_at else "",
+            "updated_at": sys_item.updated_at.isoformat() if sys_item.updated_at else "",
+            "stats": {},
         })
     import json as _json
 
@@ -7064,6 +7076,16 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
             "system_domain": next(
                 (s.domain for s in systems if s.id == sid), None
             ),
+            "hostname": a.hostname or "",
+            "username": a.username or "",
+            "os_name": a.os_name or "",
+            "os_version": a.os_version or "",
+            "arch": a.arch or "",
+            "privileges": a.privileges or "",
+            "payload_type": a.payload_type or "",
+            "poll_interval": a.poll_interval,
+            "first_seen_at": a.first_seen_at.isoformat() if a.first_seen_at else "",
+            "last_seen_at": a.last_seen_at.isoformat() if a.last_seen_at else "",
         })
     # ManagedHost.status is advanced lazily on read paths; treat a fresh
     # heartbeat (<= 5 min) as online so the topology reflects reality.
@@ -7082,6 +7104,18 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
                 "ip": (h.external_ips or ["-"])[0],
                 "kind": "managed",
                 "system_id": None,
+                "db_id": h.id,
+                "display_name": h.display_name or "",
+                "hostname": h.hostname or "",
+                "username": h.username or "",
+                "platform": h.platform or "",
+                "architecture": h.architecture or "",
+                "os_version": h.os_version or "",
+                "internal_ips": h.internal_ips or [],
+                "external_ips": h.external_ips or [],
+                "capabilities": h.capabilities or {},
+                "labels": h.labels or [],
+                "last_seen_at": h.last_seen_at.isoformat() if h.last_seen_at else "",
             })
     online_agents = online_agents[:8]
     from app.services.honeypot_services import running_services
@@ -7095,6 +7129,9 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
             "category": s.category,
             "port": running_ports.get(s.service_key, s.default_port),
             "kind": "service",
+            "description": s.description or "",
+            "protocols": s.protocols_json or [],
+            "stats": {},
         }
         for s in db.scalars(
             select(ServiceCatalog).where(
@@ -7110,6 +7147,9 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
             "category": "docker",
             "port": d.proxy_port,
             "kind": "docker",
+            "description": "",
+            "protocols": [],
+            "stats": {},
         }
         for d in db.scalars(
             select(DockerHoneypot).where(DockerHoneypot.status == "running")
@@ -7122,6 +7162,158 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         or ""
     )
     platform_ip = platform_host.split(":", 1)[0].strip()
+
+    # ── drawer statistics ──────────────────────────────────────────────
+    from datetime import timedelta as _td
+
+    from sqlalchemy import or_ as _or
+
+    from app.models.c2_task import C2Task
+    from app.models.credential import CredentialObservation
+    from app.models.honeypot_session import HoneypotSession
+    from app.models.managed import ManagedTask
+
+    cutoff24 = now_utc - _td(hours=24)
+    for row in system_rows:
+        paths = [str(c["path"]) for c in row["configs"] if c.get("path")]
+        if paths:
+            cond = _or(*[Event.path.startswith(path) for path in paths])
+            hits, unique_sources, last_hit = db.execute(
+                select(
+                    func.count(Event.id),
+                    func.count(func.distinct(Event.source_ip)),
+                    func.max(Event.created_at),
+                ).where(cond)
+            ).one()
+            recent_rows = db.scalars(
+                select(Event).where(cond).order_by(desc(Event.created_at)).limit(3)
+            ).all()
+            row["stats"] = {
+                "hits": int(hits or 0),
+                "sources": int(unique_sources or 0),
+                "last_hit": last_hit.isoformat() if last_hit else "",
+                "recent": [
+                    {
+                        "source_ip": event.source_ip,
+                        "event_type": event.event_type,
+                        "path": event.path,
+                        "risk_score": event.risk_score,
+                        "created_at": event.created_at.isoformat() if event.created_at else "",
+                    }
+                    for event in recent_rows
+                ],
+            }
+        else:
+            row["stats"] = {"hits": 0, "sources": 0, "last_hit": "", "recent": []}
+
+    hp_session_stats: dict[str, dict] = {}
+    for service, sessions, sources, last_session, commands, auths in db.execute(
+        select(
+            HoneypotSession.service,
+            func.count(HoneypotSession.id),
+            func.count(func.distinct(HoneypotSession.source_ip)),
+            func.max(HoneypotSession.started_at),
+            func.coalesce(func.sum(HoneypotSession.command_count), 0),
+            func.coalesce(func.sum(HoneypotSession.auth_attempts), 0),
+        )
+        .where(HoneypotSession.started_at >= cutoff24)
+        .group_by(HoneypotSession.service)
+    ).all():
+        hp_session_stats[service or ""] = {
+            "sessions_24h": int(sessions or 0),
+            "sources_24h": int(sources or 0),
+            "commands_24h": int(commands or 0),
+            "auth_24h": int(auths or 0),
+            "last_session": last_session.isoformat() if last_session else "",
+        }
+    hp_credential_stats: dict[str, int] = {}
+    for service_name, count in db.execute(
+        select(CredentialObservation.service_name, func.count(CredentialObservation.id))
+        .group_by(CredentialObservation.service_name)
+    ).all():
+        key = str(service_name or "").split(":", 1)[0]
+        hp_credential_stats[key] = hp_credential_stats.get(key, 0) + int(count or 0)
+    for item in honeypots:
+        stats_row = hp_session_stats.get(str(item.get("key") or ""), {})
+        item["stats"] = {
+            "sessions_24h": stats_row.get("sessions_24h", 0),
+            "sources_24h": stats_row.get("sources_24h", 0),
+            "commands_24h": stats_row.get("commands_24h", 0),
+            "auth_24h": stats_row.get("auth_24h", 0),
+            "last_session": stats_row.get("last_session", ""),
+            "credentials": hp_credential_stats.get(str(item.get("key") or ""), 0),
+        }
+
+    c2_task_stats: dict[str, dict] = {}
+    for agent_id, status, count in db.execute(
+        select(C2Task.agent_id, C2Task.status, func.count(C2Task.id))
+        .group_by(C2Task.agent_id, C2Task.status)
+    ).all():
+        entry = c2_task_stats.setdefault(agent_id, {"total": 0, "completed": 0, "queued": 0, "failed": 0})
+        entry["total"] += int(count or 0)
+        if status == "completed":
+            entry["completed"] += int(count or 0)
+        elif status in ("queued", "leased", "running"):
+            entry["queued"] += int(count or 0)
+        elif status == "failed":
+            entry["failed"] += int(count or 0)
+    managed_task_stats: dict[int, dict] = {}
+    for host_id, status, count in db.execute(
+        select(ManagedTask.host_id, ManagedTask.status, func.count(ManagedTask.id))
+        .group_by(ManagedTask.host_id, ManagedTask.status)
+    ).all():
+        if host_id is None:
+            continue
+        entry = managed_task_stats.setdefault(int(host_id), {"total": 0, "completed": 0, "queued": 0, "failed": 0})
+        entry["total"] += int(count or 0)
+        if status == "completed":
+            entry["completed"] += int(count or 0)
+        elif status in ("queued", "leased", "running"):
+            entry["queued"] += int(count or 0)
+        elif status == "failed":
+            entry["failed"] += int(count or 0)
+    for agent in online_agents:
+        if agent.get("kind") == "c2":
+            agent["stats"] = c2_task_stats.get(agent["id"], {"total": 0, "completed": 0, "queued": 0, "failed": 0})
+        else:
+            agent["stats"] = managed_task_stats.get(agent.get("db_id"), {"total": 0, "completed": 0, "queued": 0, "failed": 0})
+
+    total_events = int(db.scalar(select(func.count(Event.id))) or 0)
+    events_24h = int(db.scalar(select(func.count(Event.id)).where(Event.created_at >= cutoff24)) or 0)
+    sources_total = int(db.scalar(select(func.count(func.distinct(Event.source_ip)))) or 0)
+    sources_24h = int(db.scalar(select(func.count(func.distinct(Event.source_ip))).where(Event.created_at >= cutoff24)) or 0)
+    high_risk_24h = int(db.scalar(select(func.count(Event.id)).where(
+        Event.created_at >= cutoff24, Event.risk_score >= 80
+    )) or 0)
+    last_event = db.scalar(select(func.max(Event.created_at)))
+    recent = db.scalars(select(Event).order_by(desc(Event.created_at)).limit(8)).all()
+    top_sources_rows = db.execute(
+        select(Event.source_ip, func.count(Event.id).label("hits"))
+        .where(Event.source_ip.isnot(None))
+        .group_by(Event.source_ip)
+        .order_by(desc("hits"))
+        .limit(5)
+    ).all()
+    recent_events = [
+        {
+            "source_ip": event.source_ip,
+            "event_type": event.event_type,
+            "path": event.path,
+            "risk_score": event.risk_score,
+            "created_at": event.created_at.isoformat() if event.created_at else "",
+        }
+        for event in recent
+    ]
+    top_sources = [{"ip": ip, "hits": int(hits or 0)} for ip, hits in top_sources_rows]
+    internet_stats = {
+        "events_total": total_events,
+        "events_24h": events_24h,
+        "sources_total": sources_total,
+        "sources_24h": sources_24h,
+        "high_risk_24h": high_risk_24h,
+        "last_event": last_event.isoformat() if last_event else "",
+    }
+
     canvas_data = {
         "platform_ip": platform_ip,
         "systems": [
@@ -7131,6 +7323,18 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
                 "domain": row["domain"],
                 "status": row["status"],
                 "enabled": row["is_enabled"],
+                "upstream_url": row["upstream_url"],
+                "owner": row["owner"],
+                "deploy_mode": row["deploy_mode"],
+                "tls_mode": row["tls_mode"],
+                "failover_mode": row["failover_mode"],
+                "inject_policy": row["inject_policy"],
+                "decoy_policy": row["decoy_policy"],
+                "risk_policy": row["risk_policy"],
+                "notes": row["notes"],
+                "tags": row["tags"],
+                "created_at": row["created_at"],
+                "stats": row["stats"],
                 "configs": [
                     {"id": c["id"], "type": c["type"], "name": c["name"], "path": c["path"]}
                     for c in row["configs"]
@@ -7141,6 +7345,9 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         "agents": online_agents,
         "honeypots": honeypots[:12],
         "layout": layout,
+        "internet_stats": internet_stats,
+        "recent_events": recent_events,
+        "top_sources": top_sources,
     }
     return _render(
         request,
