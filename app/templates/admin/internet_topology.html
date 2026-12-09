@@ -155,11 +155,11 @@
     background: radial-gradient(ellipse 90% 85% at 50% 50%, transparent 76%, rgba(15, 23, 42, .06) 100%); }
   #topo-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; background: transparent; }
   #topo-svg.panning { cursor: grabbing; }
-  #topo-svg .edge { fill: none; stroke: rgba(96, 165, 250, .42); stroke-width: 1.3; stroke-dasharray: 4 4; stroke-linecap: round; }
-  [data-theme="light"] #topo-svg .edge { stroke: rgba(37, 99, 235, .40); }
-  #topo-svg .edge.dim { stroke: var(--muted-foreground); stroke-opacity: .32; stroke-width: 1.15; stroke-dasharray: 3.5 4.5; }
-  #topo-svg .edge.edge-agent { stroke: rgba(244, 63, 94, .82); stroke-width: 1.35; stroke-dasharray: 5 4.5; animation: topo-dash 2s linear infinite; }
-  #topo-svg .edge-flow { fill: none; stroke: var(--theme-accent, #3b82f6); stroke-opacity: .92; stroke-width: 1.65;
+  #topo-svg .edge { fill: none; stroke: rgba(96, 165, 250, .58); stroke-width: 1.5; stroke-dasharray: 5 4.5; stroke-linecap: round; }
+  [data-theme="light"] #topo-svg .edge { stroke: rgba(37, 99, 235, .55); }
+  #topo-svg .edge.dim { stroke: var(--muted-foreground); stroke-opacity: .50; stroke-width: 1.35; stroke-dasharray: 4 5; }
+  #topo-svg .edge.edge-agent { stroke: rgba(244, 63, 94, .88); stroke-width: 1.55; stroke-dasharray: 5 4.5; animation: topo-dash 2s linear infinite; }
+  #topo-svg .edge-flow { fill: none; stroke: var(--theme-accent, #3b82f6); stroke-opacity: .98; stroke-width: 1.85;
     stroke-linecap: round; stroke-dasharray: 6 30; animation: topo-dash 1.9s linear infinite; }
   #topo-svg .edge-flow.edge-flow-agent { stroke: #f43f5e; stroke-dasharray: 5 24; }
   @keyframes topo-dash { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
@@ -579,7 +579,7 @@
       var count = (DATA.honeypots || []).length;
       var cols = count > 6 ? 3 : 2;
       var rows = Math.max(1, Math.ceil(count / cols));
-      var colStep = 160, rowStep = 94;
+      var colStep = 196, rowStep = 94;
       var baseX = CORE.cx + CORE.ox + 156;
       var baseY = CORE.cy + CORE.oy - (rows * rowStep - 16) / 2;
       var dx = baseX + (i % cols) * colStep;
@@ -659,13 +659,18 @@
       });
     }
     function orthPath(x1, y1, x2, y2) {
+      // Direction-aware orthogonal router. The old version always approached
+      // x2 from the right, which drew a visible backward hook whenever the
+      // target sat left of the source (core -> right-side honeypots).
       if (Math.abs(y2 - y1) < 3) return 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
-      var r = Math.min(14, Math.abs(y2 - y1) / 2);
+      if (Math.abs(x2 - x1) < 3) return 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
+      var r = Math.min(14, Math.abs(y2 - y1) / 2, Math.abs(x2 - x1) / 2);
       var mx = (x1 + x2) / 2;
-      var s = y2 > y1 ? 1 : -1;
+      var sx = x2 >= x1 ? 1 : -1;
+      var sy = y2 >= y1 ? 1 : -1;
       return 'M' + x1 + ' ' + y1 +
-        'L' + (mx - r) + ' ' + y1 + 'Q' + mx + ' ' + y1 + ' ' + mx + ' ' + (y1 + s * r) +
-        'L' + mx + ' ' + (y2 - s * r) + 'Q' + mx + ' ' + y2 + ' ' + (mx + r) + ' ' + y2 +
+        'L' + (mx - sx * r) + ' ' + y1 + 'Q' + mx + ' ' + y1 + ' ' + mx + ' ' + (y1 + sy * r) +
+        'L' + mx + ' ' + (y2 - sy * r) + 'Q' + mx + ' ' + y2 + ' ' + (mx + sx * r) + ' ' + y2 +
         'L' + x2 + ' ' + y2;
     }
     // Pick the side of each box that faces the other endpoint. Agents can be
@@ -705,6 +710,60 @@
       return orthPath(a.x, a.y, px, py);
     }
 
+    function honeypotTree() {
+      // Honeypots sit in a right-side grid; a direct fan from every card to
+      // one core point crosses cards and collapses into a knot. Build a
+      // compact orthogonal bus instead: core -> trunk -> top rail -> column
+      // channels -> card stubs. Saved scatter layouts fall back to direct
+      // links if no clean channel exists.
+      if (hpNodes.length < 2) return null;
+      var coreX = CORE.cx + CORE.ox + 52;
+      var coreY = CORE.cy + CORE.oy - 8;
+      var cols = [];
+      hpNodes.slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); })
+        .forEach(function (n) {
+          var col = null;
+          for (var i = 0; i < cols.length; i++) {
+            if (Math.abs(cols[i].x - n.x) < 6) { col = cols[i]; break; }
+          }
+          if (!col) { col = { x: n.x, nodes: [] }; cols.push(col); }
+          col.nodes.push(n);
+          col.x = Math.min(col.x, n.x);
+        });
+      if (cols.length > 5) return null;
+      cols.sort(function (a, b) { return a.x - b.x; });
+      var railY = Math.min.apply(null, hpNodes.map(function (n) { return n.y; })) - 24;
+      var channels = [];
+      for (var ci = 0; ci < cols.length; ci++) {
+        var col = cols[ci];
+        var colLeft = Math.min.apply(null, col.nodes.map(function (n) { return n.x; }));
+        var prevRight = ci === 0
+          ? coreX
+          : Math.max.apply(null, cols[ci - 1].nodes.map(function (n) { return n.x + n.w; }));
+        var channelX = ci === 0 ? colLeft - 28 : (prevRight + colLeft) / 2;
+        if (channelX <= coreX + 8 || channelX <= prevRight + 2 || channelX >= colLeft - 2) return null;
+        if (col.nodes.some(function (n) { return n.x <= channelX + 2; })) return null;
+        channels.push({
+          x: channelX,
+          maxY: Math.max.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          nodes: col.nodes,
+        });
+      }
+      var paths = [{ d: orthPath(channels[0].x, railY, coreX, coreY), flow: true }];
+      if (channels.length > 1) {
+        paths.push({ d: 'M' + channels[channels.length - 1].x + ' ' + railY +
+          'L' + channels[0].x + ' ' + railY, flow: true });
+      }
+      channels.forEach(function (ch) {
+        paths.push({ d: 'M' + ch.x + ' ' + ch.maxY + 'L' + ch.x + ' ' + railY, flow: true });
+        ch.nodes.forEach(function (n) {
+          var y = n.y + n.h / 2;
+          paths.push({ d: 'M' + n.x + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
+        });
+      });
+      return paths;
+    }
+
     function drawEdgesRaw() {
       // Edge pool: one slot per rendered link, base + optional flow path.
       // Inbound links (internet -> agent/honeypot) render dim without flow;
@@ -724,9 +783,18 @@
           p.flow.style.display = 'none';
         }
       }
-      sysNodes.forEach(function (n) {
-        emit(pathPointToBox(INT.cx + INT.ox + 52, INT.cy + INT.oy, n), false, true);
-        emit(pathBoxToPoint(n, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), false, true);
+      // Spread portal endpoints along the internet/core edges instead of
+      // stacking every line on one point; the fan stays readable with
+      // multiple asset nodes.
+      var orderedSys = sysNodes.slice().sort(function (a, b) { return a.y - b.y; });
+      var intX = INT.cx + INT.ox + 52, intY = INT.cy + INT.oy;
+      var coreX = CORE.cx + CORE.ox - 38, coreY = CORE.cy + CORE.oy;
+      orderedSys.forEach(function (n, si) {
+        var t = orderedSys.length > 1 ? si / (orderedSys.length - 1) : 0.5;
+        var sy = intY - 28 + 56 * t;
+        var ty = coreY - 24 + 48 * t;
+        emit(pathPointToBox(intX, sy, n), false, true);
+        emit(pathBoxToPoint(n, coreX, ty), false, true);
       });
       agentNodes.forEach(function (n) {
         var cyL = n.y + n.h / 2;
@@ -746,10 +814,15 @@
           emit(pathPointToBox(INT.cx + INT.ox + 52, INT.cy + INT.oy, n), true, false);
         }
       });
-      hpNodes.forEach(function (n) {
-        // services operated by the platform: links face the platform anchor
-        emit(pathBoxToPoint(n, CORE.cx + CORE.ox + 52, CORE.cy + CORE.oy - 8), false, true);
-      });
+      var hpTree = honeypotTree();
+      if (hpTree) {
+        hpTree.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
+      } else {
+        hpNodes.forEach(function (n) {
+          // fallback for custom layouts: face the platform anchor directly
+          emit(pathBoxToPoint(n, CORE.cx + CORE.ox + 52, CORE.cy + CORE.oy - 8), false, true);
+        });
+      }
       for (; i < edgePool.length; i++) {
         edgePool[i].base.style.display = 'none';
         edgePool[i].flow.style.display = 'none';
