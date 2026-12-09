@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, metric_card, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('CF', _('功能性伪装反制'), _('Developer API 伪装通道的运营配置：总开关、页脚展示、心跳节奏与注册限速。变更实时生效（≤5s），无需重启。'), ['Portal API', _('实时生效')],
-      actions='<button type="button" class="chip" id="pc-quick-toggle" data-enabled="{{ \'1\' if config.enabled else \'0\' }}" style="margin-right:8px">{{ \'停用通道\' if config.enabled else \'启用通道\' }}</button>'
+{{ page_header('CF', _('功能性伪装反制'), _('Developer API 伪装通道的运营配置：总开关、页脚展示、心跳节奏与注册限速。变更实时生效（≤5s），无需重启。'), actions='<button type="button" class="chip" id="pc-quick-toggle" data-enabled="{{ \'1\' if config.enabled else \'0\' }}" style="margin-right:8px">{{ \'停用通道\' if config.enabled else \'启用通道\' }}</button>'
               ~ '<button type="button" class="chip primary" data-modal-open="portal-config-modal">编辑配置</button>') }}
 
 {% if saved %}

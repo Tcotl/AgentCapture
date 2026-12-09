@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge, pagination with context %}
 {% block content %}
-{{ page_header('LG', _('登录日志'), _('审计后台用户登录成功、失败、来源地址与客户端信息，用于识别异常管理入口访问。'), [_('登录审计')]) }}
+{{ page_header('LG', _('登录日志'), _('审计后台用户登录成功、失败、来源地址与客户端信息，用于识别异常管理入口访问。')) }}
 
 <div class="cards">
   {{ metric_card(_('总数'), stats.total) }}

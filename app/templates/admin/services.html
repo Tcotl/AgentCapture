@@ -95,8 +95,7 @@
   }
 </style>
 
-{{ page_header('SV', title or _('端口服务蜜罐管理'), _('管理端口服务型蜜罐，支持 SSH / MySQL / Redis / FTP / ElasticSearch 真实协议仿真。'), [_('协议仿真'), _('端口'), _('凭据捕获'), _('反制剧本')],
-      actions='<button type="button" class="chip primary" data-modal-open="services-create-modal">' ~ _('＋ 新增端口服务蜜罐') ~ '</button>') }}
+{{ page_header('SV', title or _('端口服务蜜罐管理'), _('管理端口服务型蜜罐，支持 SSH / MySQL / Redis / FTP / ElasticSearch 真实协议仿真。'), actions='<button type="button" class="chip primary" data-modal-open="services-create-modal">' ~ _('＋ 新增端口服务蜜罐') ~ '</button>') }}
 
 <div class="panel" style="margin-bottom:14px;padding:12px 16px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap;text-align:left">
   <span class="muted" style="font-size:12.5px">{{ _( '操作一览 · 反制剧本：' ) }}</span>

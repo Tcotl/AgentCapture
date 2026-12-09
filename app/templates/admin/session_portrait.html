@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state with context %}
 {% block content %}
-{{ page_header('SP', _('会话画像 / ') ~ detail.session_id, _('以攻击者行为特征为中心组织视图：自动化程度、常见路径、风险标签、提交动作与时间节奏。'), [_('行为画像')]) }}
+{{ page_header('SP', _('会话画像 / ') ~ detail.session_id, _('以攻击者行为特征为中心组织视图：自动化程度、常见路径、风险标签、提交动作与时间节奏。')) }}
 <style>
   /* 超长路径/信号 token 允许在 pill 内部断行，防止溢出卡片边界 */
   .kv .pill { white-space: normal; overflow-wrap: anywhere; word-break: break-all; text-align: left; justify-content: flex-start; }

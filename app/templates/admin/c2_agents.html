@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('C2', _('对话式 C2 管理'), _('Agent 注册、在线监控、对话式任务下发与批量操作。超过 5 分钟无心跳自动标记离线。'), [_('Agent 注册'), _('批量操作')]) }}
+{{ page_header('C2', _('对话式 C2 管理'), _('Agent 注册、在线监控、对话式任务下发与批量操作。超过 5 分钟无心跳自动标记离线。')) }}
 
 <div class="cards">
   {{ metric_card(_('Agent 总数'), stats.total) }}

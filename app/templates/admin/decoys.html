@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, modal_dialog with context %}
 {% block content %}
-{{ page_header('DC', title or _('蜜饵管理'), _('按攻击链路拆分 API 路由蜜饵、文件蜜饵与凭证蜜饵；支持投放、绑定和触发审计。'), [_('API 路由'), _('文件蜜饵'), _('凭证蜜饵')],
-      actions='<button type="button" class="chip" data-modal-open="decoy-chain-modal">' ~ _('快捷部署') ~ '</button><button type="button" class="chip primary" data-modal-open="decoy-create-modal">＋ ' ~ _('新增蜜饵') ~ '</button>') }}
+{{ page_header('DC', title or _('蜜饵管理'), _('按攻击链路拆分 API 路由蜜饵、文件蜜饵与凭证蜜饵；支持投放、绑定和触发审计。'), actions='<button type="button" class="chip" data-modal-open="decoy-chain-modal">' ~ _('快捷部署') ~ '</button><button type="button" class="chip primary" data-modal-open="decoy-create-modal">＋ ' ~ _('新增蜜饵') ~ '</button>') }}
 
 <style>
 .dc-deck { display: flex; flex-direction: column; gap: 16px; }

@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('network', _('横向移动检测'), _('协议蜜罐产生的横向移动线索：会话命令里出现的内部目标、同一来源在多个蜜罐服务上的活动，以及跨服务复用的凭证。'), [_('内网横向'), _('凭证复用')]) }}
+{{ page_header('network', _('横向移动检测'), _('协议蜜罐产生的横向移动线索：会话命令里出现的内部目标、同一来源在多个蜜罐服务上的活动，以及跨服务复用的凭证。')) }}
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:20px">
   {{ metric_card(_('线索事件'), stats.events, 'danger') }}

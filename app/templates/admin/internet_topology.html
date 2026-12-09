@@ -4,7 +4,7 @@
 {% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>
 <style>body.topo-embed .page-header, body.topo-embed #topo-palette, .topo-embed #topo-inspector { display:none !important; } body.topo-embed #topo-canvas-wrap { height: 100vh !important; }</style>
 {% endif %}
-{{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：拖拽节点编排布局，从左侧组件面板把蜜饵拖到资产节点上即完成绑定，右侧检查器管理节点配置。'), [_('资产节点'), _('蜜饵配置')]) }}
+{{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：拖拽节点编排布局，从左侧组件面板把蜜饵拖到资产节点上即完成绑定，右侧检查器管理节点配置。')) }}
 
 <style>
   #topo-app { display: flex; gap: 14px; padding: 14px; align-items: stretch; }

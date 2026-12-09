@@ -5,7 +5,7 @@
 <a class="chip" href="/admin/honeypot-sessions">{{ _('← 返回列表') }}</a>
 <a class="chip" href="/admin/attack-sources/{{ row.source_ip|urlencode }}">{{ _('来源画像 →') }}</a>
 {%- endset %}
-{{ page_header('HS', _('会话回放 · ') ~ row.source_ip, _('按协议还原客户端交互：认证、命令/请求与服务器响应，按时间顺序重放。'), [_('回放'), replay.profile.label, row.username or 'unknown'],
+{{ page_header('HS', _('会话回放 · ') ~ row.source_ip, _('按协议还原客户端交互：认证、命令/请求与服务器响应，按时间顺序重放。'), [replay.profile.label, row.username or 'unknown'],
       actions=session_replay_actions) }}
 
 <div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">

@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('AL', _('告警配置'), _('以 SaaS 后台方式统一维护通知渠道、告警阈值与策略映射，让威胁事件能进入清晰的通知闭环。'), [_('通知配置'), _('告警策略')],
-      actions='<button type="button" class="chip primary" data-modal-open="channel-create-modal">' ~ _('＋ 新增通知配置') ~ '</button>') }}
+{{ page_header('AL', _('告警配置'), _('以 SaaS 后台方式统一维护通知渠道、告警阈值与策略映射，让威胁事件能进入清晰的通知闭环。'), actions='<button type="button" class="chip primary" data-modal-open="channel-create-modal">' ~ _('＋ 新增通知配置') ~ '</button>') }}
 
 {% if error %}
 <div class="panel page-banner error">

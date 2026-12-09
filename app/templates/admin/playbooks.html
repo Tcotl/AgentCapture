@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, badge, empty_state with context %}
 {% block content %}
-{{ page_header('PB', _('反制剧本'), _('一键应用成套的反制姿态：联动 Portal 收编、协议蜜罐启停与收编 Agent 任务下发。每步结果落执行历史审计。'), ['Playbooks', _('一键联动')]) }}
+{{ page_header('PB', _('反制剧本'), _('一键应用成套的反制姿态：联动 Portal 收编、协议蜜罐启停与收编 Agent 任务下发。每步结果落执行历史审计。')) }}
 
 {% if applied %}
 <div class="panel page-banner page-banner-success" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">

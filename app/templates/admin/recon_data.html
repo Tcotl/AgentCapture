@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
 {% block content %}
-{{ page_header('RC', _('JSONP反制成功记录'), _('展示 JSONP 探针回连、浏览器指纹与环境采样结果——探针被触发即代表反制链路成功命中。'), [_('反制成功')]) }}
+{{ page_header('RC', _('JSONP反制成功记录'), _('展示 JSONP 探针回连、浏览器指纹与环境采样结果——探针被触发即代表反制链路成功命中。')) }}
 
 <section class="panel">
   {{ section_header(_('画像记录'), _('按时间查看 JSONP 探针、WebRTC、Canvas、WebDriver 等攻击者线索')) }}

@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
 {% block content %}
-{{ page_header('PL', _('文件蜜饵下载记录'), _('展示文件蜜饵投放、下载和回调追踪记录，把投递链路与攻击来源关联起来。'), [_('下载记录')]) }}
+{{ page_header('PL', _('文件蜜饵下载记录'), _('展示文件蜜饵投放、下载和回调追踪记录，把投递链路与攻击来源关联起来。')) }}
 <style>
   /* 回调信息两行排布：动作/用户/主机一行，来源一行，避免各元素挤在一起 */
   .pl-cb { display:flex; flex-direction:column; gap:4px; min-width:0; }

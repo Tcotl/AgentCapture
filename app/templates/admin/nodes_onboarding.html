@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, badge, empty_state with context %}
 {% block content %}
-{{ page_header('ON', _('子节点接入'), _('把远程网段的子节点接入主控制台：注册节点 → 快捷接入 → 下发蜜罐导流。三步完成，全程心跳回连。'), [_('主控制台'), _('快捷接入'), _('心跳回连')]) }}
+{{ page_header('ON', _('子节点接入'), _('把远程网段的子节点接入主控制台：注册节点 → 快捷接入 → 下发蜜罐导流。三步完成，全程心跳回连。')) }}
 
 {% if created %}
 <div class="panel page-banner page-banner-success" style="margin-bottom:14px">

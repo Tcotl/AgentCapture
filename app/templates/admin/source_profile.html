@@ -112,8 +112,7 @@
 <a class="chip" href="/admin/attack-sources">{{ _('← 返回来源列表') }}</a>
 <a class="chip" href="/admin/attacks?source_ip={{ profile.source_ip|urlencode }}">{{ _('查看攻击流量') }}</a>
 {%- endset %}
-{{ page_header('IP', _('来源画像 / ') ~ profile.source_ip, _('从单个来源地址观察多会话、多路径、多站点行为，用于识别扫描器、自动化工具和重复攻击链。'), [_('来源画像')],
-      actions=sp_actions) }}
+{{ page_header('IP', _('来源画像 / ') ~ profile.source_ip, _('从单个来源地址观察多会话、多路径、多站点行为，用于识别扫描器、自动化工具和重复攻击链。'), actions=sp_actions) }}
 
 <div class="sp-deck">
   <section class="panel sp-hero">

@@ -82,7 +82,7 @@
   @media (max-width: 980px) { .ad-kv-grid { grid-template-columns: 1fr; } }
 </style>
 
-{{ page_header('AD', _('攻击详情 / ') ~ detail.session_id, _('按单个会话展开完整时间线，便于回溯入口、路径、请求头、载荷、风险信号与凭据尝试。'), [_('时间线'), _('会话详情')]) }}
+{{ page_header('AD', _('攻击详情 / ') ~ detail.session_id, _('按单个会话展开完整时间线，便于回溯入口、路径、请求头、载荷、风险信号与凭据尝试。')) }}
 <div class="cards">{{ metric_card(_('来源 IP'), detail.source_ip) }}{{ metric_card(_('事件数'), detail.event_count) }}{{ metric_card(_('最大风险'), detail.max_risk_score, risk_tone) }}{{ metric_card(_('持续时间'), dur_text) }}</div>
 
 <section class="panel ad-disposition" style="margin-bottom:16px">

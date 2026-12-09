@@ -12,8 +12,7 @@
   <button class="secondary btn-sm" type="submit">{{ _('筛选') }}</button>
 </form>
 {%- endset %}
-{{ page_header('HS', _('蜜罐会话回放'), _('SSH / Telnet / MySQL / Redis / FTP / HTTP / Modbus / SMB 等协议蜜罐的完整会话记录，按各自客户端交互回放。'), [_('会话'), _('回放')],
-      actions=session_filter_actions) }}
+{{ page_header('HS', _('蜜罐会话回放'), _('SSH / Telnet / MySQL / Redis / FTP / HTTP / Modbus / SMB 等协议蜜罐的完整会话记录，按各自客户端交互回放。'), actions=session_filter_actions) }}
 
 <div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">
   {{ metric_card(_('会话总数'), stats.total, 'info') }}

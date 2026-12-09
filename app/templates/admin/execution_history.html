@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, badge, pagination with context %}
 {% block content %}
-{{ page_header('EH', _('执行历史'), _('记录后台管理动作、节点调度、模板变更、API 测试与用户操作，作为平台审计入口。'), [_('管理审计')]) }}
+{{ page_header('EH', _('执行历史'), _('记录后台管理动作、节点调度、模板变更、API 测试与用户操作，作为平台审计入口。')) }}
 
 <section class="panel">
   {{ section_header(_('执行记录'), _('按时间排序展示用户、模块、动作、对象与详情'), '<a class="chip" href="' ~ export_href ~ '">' ~ _('导出 CSV') ~ '</a>') }}

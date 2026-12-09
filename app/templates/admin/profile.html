@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, badge, empty_state with context %}
 {% block content %}
-{{ page_header('PF', _('系统设置'), _('账号资料、密码与控制台安全路径。'), [_('账号设置'), _('安全路径')]) }}
+{{ page_header('PF', _('系统设置'), _('账号资料、密码与控制台安全路径。')) }}
 
 {% if saved %}
 <div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>

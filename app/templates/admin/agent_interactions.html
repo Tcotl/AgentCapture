@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state with context %}
 {% block content %}
-{{ page_header('AI', title or _('提示词注入触发记录'), _('聚合提示词注入触发、Agent 产品指纹识别、回显与阻断证据，帮助分析自动化渗透链路。'), [_('Agent 指纹'), _('提示词注入')]) }}
+{{ page_header('AI', title or _('提示词注入触发记录'), _('聚合提示词注入触发、Agent 产品指纹识别、回显与阻断证据，帮助分析自动化渗透链路。')) }}
 
 <section class="panel">
   {{ section_header(_('提示词注入与回显记录'), _('检测、注入、信息回显与阻断事件的时间序列表')) }}

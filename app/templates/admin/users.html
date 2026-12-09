@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('US', _('用户管理'), _('维护本地管理员、操作员账号、角色状态与密码重置。'), [_('本地用户')],
-      actions='<button type="button" class="chip primary" data-modal-open="users-create-modal">' ~ _('＋ 新增用户') ~ '</button>') }}
+{{ page_header('US', _('用户管理'), _('维护本地管理员、操作员账号、角色状态与密码重置。'), actions='<button type="button" class="chip primary" data-modal-open="users-create-modal">' ~ _('＋ 新增用户') ~ '</button>') }}
 
 <section class="panel">
   {{ section_header(_('用户列表'), _('查看账号状态与最后登录时间，并支持重置密码')) }}

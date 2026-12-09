@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('API', title or _('嵌入式蜜罐管理'), _('把你的业务系统接入嵌入式蜜罐：以反向代理、旁路镜像或回源方式纳入，默认放行、灰度注入蜜饵与信号采集、可一键回切。'), [_('无损接入'), _('默认放行'), _('灰度策略')],
-      actions='<button type="button" class="chip" data-modal-open="internet-doc-modal">' ~ _('接入文档') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="internet-create-modal">' ~ _('＋ 新增互联网系统') ~ '</button>') }}
+{{ page_header('API', title or _('嵌入式蜜罐管理'), _('把你的业务系统接入嵌入式蜜罐：以反向代理、旁路镜像或回源方式纳入，默认放行、灰度注入蜜饵与信号采集、可一键回切。'), actions='<button type="button" class="chip" data-modal-open="internet-doc-modal">' ~ _('接入文档') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="internet-create-modal">' ~ _('＋ 新增互联网系统') ~ '</button>') }}
 
 {% if request.query_params.get('added') %}
 <div class="panel page-banner page-banner-success" style="margin-bottom:14px">

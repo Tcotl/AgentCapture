@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, service_tags with context %}
 {% block content %}
-{{ page_header('ND', node.name ~ _(' / 节点详情'), _('查看该节点的运行摘要、最近心跳与待分发任务，作为单节点运维入口。'), [_('单节点视图')]) }}
+{{ page_header('ND', node.name ~ _(' / 节点详情'), _('查看该节点的运行摘要、最近心跳与待分发任务，作为单节点运维入口。')) }}
 <div class="grid-2">
   <section class="panel">
     {{ section_header(_('节点摘要'), _('当前运行状态与配置信息')) }}

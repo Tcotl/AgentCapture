@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, modal_dialog with context %}
 {% block content %}
-{{ page_header('TP', title or _('Web应用蜜罐管理'), _('只管理 Web 应用蜜罐的模板页面上传与节点部署，把仿真登录页、管理后台、业务入口等页面沉淀为可复用部署单元。'), [_('默认蜜罐'), _('Web 应用'), _('节点部署')],
-      actions='<button type="button" class="chip primary" data-modal-open="clone-modal">' ~ _('＋ 克隆站点') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="upload-modal">' ~ _('＋ 上传模板') ~ '</button>') }}
+{{ page_header('TP', title or _('Web应用蜜罐管理'), _('只管理 Web 应用蜜罐的模板页面上传与节点部署，把仿真登录页、管理后台、业务入口等页面沉淀为可复用部署单元。'), actions='<button type="button" class="chip primary" data-modal-open="clone-modal">' ~ _('＋ 克隆站点') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="upload-modal">' ~ _('＋ 上传模板') ~ '</button>') }}
 
 {% if hp_ok %}<div class="panel page-banner success" style="margin-bottom:14px">{{ hp_ok }}</div>{% endif %}
 {% if hp_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ hp_err }}</div>{% endif %}

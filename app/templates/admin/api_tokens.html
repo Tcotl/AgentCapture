@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, empty_state, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('AK', _('第三方数源接入'), _('接入第三方威胁情报数源（微步在线）与开放 API Key 管理，为来源研判提供外部数据支撑。'), [_('威胁数源'), 'API Key'],
-      actions='<button type="button" class="chip primary" data-modal-open="api-tokens-create-modal">' ~ _('＋ 快速接入数源') ~ '</button>') }}
+{{ page_header('AK', _('第三方数源接入'), _('接入第三方威胁情报数源（微步在线）与开放 API Key 管理，为来源研判提供外部数据支撑。'), actions='<button type="button" class="chip primary" data-modal-open="api-tokens-create-modal">' ~ _('＋ 快速接入数源') ~ '</button>') }}
 
 {% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>{% endif %}
 {% if intel_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ intel_err }}</div>{% endif %}

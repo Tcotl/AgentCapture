@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('SN', _('传感器网络'), _('员工 Agent 上的只读蜜标探针（Claude Code Hook 旗舰 / MCP 兜底）：扫描流经 Agent 上下文的内容，命中蜜罐水印即上报——蜜饵数据外泄的第二跳捕获。'), [_('只读传感'), _('企业内网')],
-      actions='') }}
+{{ page_header('SN', _('传感器网络'), _('员工 Agent 上的只读蜜标探针（Claude Code Hook 旗舰 / MCP 兜底）：扫描流经 Agent 上下文的内容，命中蜜罐水印即上报——蜜饵数据外泄的第二跳捕获。'), actions='') }}
 
 <div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">
   {{ metric_card(_('传感器'), stats.sensors, 'info') }}

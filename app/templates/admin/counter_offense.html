@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header with context %}
 {% block content %}
-{{ page_header('CF', _('反制面管理'), _('六个独立反制诱饵面——每个面拥有专属配置页：开关、参数编辑、命中统计与证据查看。关闭某面后其端点即刻返回 404（伪装为不存在），≤5s 生效。'), [_('六面独立'), _('实时生效')]) }}
+{{ page_header('CF', _('反制面管理'), _('六个独立反制诱饵面——每个面拥有专属配置页：开关、参数编辑、命中统计与证据查看。关闭某面后其端点即刻返回 404（伪装为不存在），≤5s 生效。')) }}
 
 {% if laterals %}
 <section class="panel" style="margin-bottom:16px; border-left:3px solid var(--danger,#fb7185)">

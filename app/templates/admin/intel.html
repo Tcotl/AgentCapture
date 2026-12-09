@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('IN', _('情报与白名单'), _('管理本地情报条目与白名单地址，抑制误报并辅助来源研判。'), [],
-      actions='<button type="button" class="chip primary" data-modal-open="intel-create-modal">' ~ _('＋ 新增情报 / 白名单') ~ '</button>') }}
+{{ page_header('IN', _('情报与白名单'), _('管理本地情报条目与白名单地址，抑制误报并辅助来源研判。'), actions='<button type="button" class="chip primary" data-modal-open="intel-create-modal">' ~ _('＋ 新增情报 / 白名单') ~ '</button>') }}
 
 {% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>{% endif %}
 <div class="cards">

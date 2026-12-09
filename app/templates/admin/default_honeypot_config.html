@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, badge with context %}
 {% block content %}
-{{ page_header('TP', _('默认 Web 蜜罐 · 配置'), _('48777 端口默认 Web 蜜罐的运行控制与诱饵面配置——修改即时生效（≤5s）。'), [_('运行控制'), _('诱饵面配置')]) }}
+{{ page_header('TP', _('默认 Web 蜜罐 · 配置'), _('48777 端口默认 Web 蜜罐的运行控制与诱饵面配置——修改即时生效（≤5s）。')) }}
 
 {% if hp_ok %}<div class="panel page-banner success" style="margin-bottom:14px">{{ hp_ok }}</div>{% endif %}
 {% if hp_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ hp_err }}</div>{% endif %}

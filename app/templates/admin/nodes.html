@@ -1,8 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, icon, service_tags, modal_dialog with context %}
 {% block content %}
-{{ page_header('ND', _('节点管理'), _('统一维护内置与远程节点、挂载模板、观察最近心跳，并为节点排入任务分发雏形。'), [_('心跳'), _('任务分发')],
-      actions='<button type="button" class="chip primary" data-modal-open="nodes-create-modal">' ~ _('＋ 新增节点') ~ '</button>') }}
+{{ page_header('ND', _('节点管理'), _('统一维护内置与远程节点、挂载模板、观察最近心跳，并为节点排入任务分发雏形。'), actions='<button type="button" class="chip primary" data-modal-open="nodes-create-modal">' ~ _('＋ 新增节点') ~ '</button>') }}
 
 <section class="panel node-topo-panel">
   {{ section_header(_('节点拓扑'), _('中心为主控制台，节点按区域编组。拖拽调整位置（自动保存）；青蓝 = 心跳活跃，琥珀 = 心跳超时，玫红 = 离线。点击节点查看详情。')) }}
