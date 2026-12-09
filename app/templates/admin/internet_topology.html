@@ -449,6 +449,9 @@
 <script>
   (function () {
     var DATA = JSON.parse(document.getElementById('topo-data').textContent);
+    var LAYOUT_VERSION = 2;
+    var PREV_LAYOUT = DATA.layout || {};
+    if (PREV_LAYOUT.__v !== LAYOUT_VERSION) DATA.layout = { __v: LAYOUT_VERSION };
     var svg = document.getElementById('topo-svg');
     var NS = 'http://www.w3.org/2000/svg';
     var W = 1640, H = 680;
@@ -523,9 +526,9 @@
     var hpCount = (DATA.honeypots || []).length;
     var hpCols = hpCount > 6 ? 3 : 2;
     var hpRows = Math.max(1, Math.ceil(hpCount / hpCols));
-    var hpTopApprox = H / 2 + CORE.oy - (hpRows * 94 - 16) / 2;
+    var hpTopApprox = H / 2 + CORE.oy - (hpRows * 94 - 16) / 2 + 140;
     var sysBaseX = 340;
-    var sysBaseY = hpTopApprox - SYS_H - 92;
+    var sysBaseY = hpTopApprox - SYS_H - 120;
     var sysNodes = sysOrder.map(function (sys, i) {
       var saved = DATA.layout[sys.id];
       return {
@@ -569,6 +572,10 @@
       else if (saved && typeof saved === 'object') {
         sx = saved.x; sy = saved.y; alias = saved.alias || '';
       }
+      if (!alias) {
+        var oldAlias = PREV_LAYOUT['hp:' + h.key];
+        if (oldAlias && typeof oldAlias === 'object') alias = oldAlias.alias || '';
+      }
       // With no portals, honeypots sit between the internet entry and the
       // platform. Once portals exist, keep the original right-side grid.
       var count = (DATA.honeypots || []).length;
@@ -576,7 +583,7 @@
       var rows = Math.max(1, Math.ceil(count / cols));
       var colStep = 210, rowStep = 94;
       var baseX = 340;
-      var baseY = CORE.cy + CORE.oy - (rows * rowStep - 16) / 2;
+      var baseY = CORE.cy + CORE.oy - (rows * rowStep - 16) / 2 + 140;
       var dx = baseX + (i % cols) * colStep;
       var dy = baseY + Math.floor(i / cols) * rowStep;
       return {
@@ -786,7 +793,14 @@
         });
       if (cols.length > 5) return null;
       cols.sort(function (a, b) { return a.x - b.x; });
-      var topY = Math.min.apply(null, hpNodes.map(function (n) { return n.y; })) - 22;
+      var rowTops = [];
+      hpNodes.forEach(function (n) {
+        if (rowTops.indexOf(n.y) < 0) rowTops.push(n.y);
+      });
+      rowTops.sort(function (a, b) { return a - b; });
+      var feedY = rowTops.length > 1
+        ? (rowTops[0] + 78 + rowTops[1]) / 2
+        : Math.min.apply(null, hpNodes.map(function (n) { return n.y + n.h / 2; }));
       var bottomY = Math.max.apply(null, hpNodes.map(function (n) { return n.y + n.h; })) + 22;
       var ingress = [], report = [];
       var inChannels = [], outChannels = [];
@@ -818,11 +832,13 @@
           nodes: col.nodes,
         });
       }
-      // ingress: internet -> trunk -> top rail -> column channels -> cards
-      ingress.push({ d: orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, inChannels[0].x, topY), flow: true });
-      ingress.push({ d: 'M' + inChannels[0].x + ' ' + topY + 'L' + inChannels[inChannels.length - 1].x + ' ' + topY, flow: true });
+      // ingress: internet -> trunk -> inter-row feeder -> column channels -> cards.
+      // The feeder runs through a gap between card rows, so the wire never
+      // rides along the zone's top border.
+      ingress.push({ d: orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, inChannels[0].x, feedY), flow: true });
+      ingress.push({ d: 'M' + inChannels[0].x + ' ' + feedY + 'L' + inChannels[inChannels.length - 1].x + ' ' + feedY, flow: true });
       inChannels.forEach(function (ch) {
-        ingress.push({ d: 'M' + ch.x + ' ' + topY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
+        ingress.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
         ch.nodes.forEach(function (n) {
           var y = n.y + n.h / 2;
           ingress.push({ d: 'M' + ch.x + ' ' + y + 'L' + n.x + ' ' + y, dim: true });
@@ -869,13 +885,19 @@
         var portalRailY = Math.min.apply(null, orderedSys.map(function (n) { return n.y; })) - 28;
         var portalOutY = Math.max.apply(null, orderedSys.map(function (n) { return n.y + n.h; })) + 26;
         var coreCx = CORE.cx + CORE.ox, coreTop = CORE.cy + CORE.oy - 40;
-        var branches = orderedSys.map(function (n) { return n.x + n.w / 2; });
-        var lastBranch = Math.max.apply(null, branches);
-        emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + portalRailY +
-          'L' + lastBranch + ' ' + portalRailY, false, true);
-        orderedSys.forEach(function (n) {
-          emit('M' + (n.x + n.w / 2) + ' ' + portalRailY + 'L' + (n.x + n.w / 2) + ' ' + n.y, false, true);
-        });
+        if (orderedSys.length === 1) {
+          // A single portal gets a direct internet edge to the container card;
+          // no rail needs to run above the portal zone.
+          emit(pathPointToBox(intX, intY, orderedSys[0]), false, true);
+        } else {
+          var branches = orderedSys.map(function (n) { return n.x + n.w / 2; });
+          var lastBranch = Math.max.apply(null, branches);
+          emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + portalRailY +
+            'L' + lastBranch + ' ' + portalRailY, false, true);
+          orderedSys.forEach(function (n) {
+            emit('M' + (n.x + n.w / 2) + ' ' + portalRailY + 'L' + (n.x + n.w / 2) + ' ' + n.y, false, true);
+          });
+        }
         var minRight = Math.min.apply(null, orderedSys.map(function (n) { return n.x + n.w; }));
         emit('M' + minRight + ' ' + portalOutY + 'L' + coreCx + ' ' + portalOutY, false, true);
         emit('M' + coreCx + ' ' + portalOutY + 'L' + coreCx + ' ' + coreTop, false, true);
@@ -1082,7 +1104,7 @@
 
     // ── online agent hosts (top row) ────────────────────────────────
     function collectLayout() {
-      var layout = {};
+      var layout = { __v: LAYOUT_VERSION };
       sysNodes.forEach(function (sn) { layout[sn.sys.id] = [Math.round(sn.x), Math.round(sn.y)]; });
       agentNodes.forEach(function (an) { layout['agent:' + an.a.id] = [Math.round(an.x), Math.round(an.y)]; });
       hpNodes.forEach(function (hn) {
@@ -1347,7 +1369,7 @@
       var cols = hpCount > 6 ? 3 : 2;
       var rows = Math.max(1, Math.ceil(hpCount / cols));
       var baseX = 340;
-      var baseY = CORE.cy - (rows * 94 - 16) / 2;
+      var baseY = CORE.cy - (rows * 94 - 16) / 2 + 140;
       hpNodes.forEach(function (n, i) {
         n.x = baseX + (i % cols) * 210;
         n.y = baseY + Math.floor(i / cols) * 94;
