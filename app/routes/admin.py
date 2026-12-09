@@ -9055,9 +9055,15 @@ def admin_big_screen(
             if alias:
                 hub_aliases.setdefault(alias, index)
 
+    platform_sub = " · ".join(
+        part for part in (
+            platform_geo.get("country"),
+            platform_geo.get("region_name") or platform_geo.get("city"),
+        ) if part
+    ) or platform_geo.get("region") or platform_host
     _add_hub(
         "蜜罐部署中心",
-        platform_geo.get("region") or platform_host,
+        platform_sub,
         platform_geo,
         "platform",
         (get_settings().site_id, "honeypot", "docker-local", platform_host, platform_ip),

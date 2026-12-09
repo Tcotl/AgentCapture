@@ -367,8 +367,14 @@
   .lm-link-label { fill: var(--bs-muted); font-size: 8.5px; }
   .bs-flatmap svg { width: 100%; height: 100%; display: block; }
   .fm-country { fill: var(--bs-hairline); stroke: var(--bs-line); stroke-width: 0.6; }
-  .fm-arc { fill: none; stroke-width: 1.4; stroke-dasharray: 6 8; animation: fmDash 2.6s linear infinite; }
-  @keyframes fmDash { to { stroke-dashoffset: -56; } }
+  .fm-arc { fill: none; stroke-width: 1.1; opacity: 0.38; }
+  .fm-arc-glow { fill: none; stroke-width: 7; opacity: 0.26; }
+  .fm-arc-flow {
+    fill: none; stroke-width: 2.4; stroke-linecap: round;
+    stroke-dasharray: 18 140;
+    animation: fmFlow 2.4s linear infinite;
+  }
+  @keyframes fmFlow { to { stroke-dashoffset: -158; } }
   .fm-point { filter: drop-shadow(0 0 4px currentColor); }
   .fm-ring { fill: none; stroke-width: 1; opacity: 0.8; }
   .bs-map-toolbar {
@@ -971,7 +977,7 @@
       points.push({
         lat, lng, hub, intensity,
         label: `${item.source_ip}${item.city ? ' · ' + item.city : ''} · ${formatNumber(item.count)} 次`,
-        color: intensity > 78 ? '#fb7185' : intensity > 44 ? '#f59e0b' : '#e8eef7',
+        color: intensity > 60 ? '#ef4444' : intensity > 25 ? '#f97316' : '#0284c7',
       });
     }
     const note = document.getElementById('bs-map-legend-note');
@@ -1167,10 +1173,11 @@
     hubs.forEach((hub) => {
       const key = `${hub.lat.toFixed(2)},${hub.lng.toFixed(2)}`;
       const group = groups[key] || (groups[key] = {
-        lat: hub.lat, lng: hub.lng, labels: [], colors: [],
+        lat: hub.lat, lng: hub.lng, labels: [], subs: [], colors: [],
       });
-      group.labels.push(hub.label + (hub.sub ? ' · ' + hub.sub : ''));
-      group.colors.push(hub.kind === 'embedded' ? '#fbbf24' : '#e8eef7');
+      group.labels.push(hub.label);
+      group.subs.push(hub.sub);
+      group.colors.push(hub.kind === 'embedded' ? '#fbbf24' : '#38bdf8');
     });
     const parts = [];
     sourcePoints().forEach((p, index) => {
@@ -1180,7 +1187,13 @@
       const lift = Math.max(30, Math.abs(sx - hx) * 0.22);
       const mx = (sx + hx) / 2;
       const my = Math.min(sy, hy) - lift;
-      parts.push(`<path class="fm-arc" stroke="${p.color}" d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}"/>`);
+      const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}`;
+      const duration = (2.3 + index * 0.16).toFixed(2);
+      const delay = (index * 0.3).toFixed(2);
+      parts.push(`<path class="fm-arc-glow" stroke="${p.color}" filter="url(#fmGlow)" d="${d}"/>`);
+      parts.push(`<path class="fm-arc" stroke="${p.color}" d="${d}"/>`);
+      parts.push(`<path class="fm-arc-flow" stroke="${p.color}" filter="url(#fmGlow)" style="animation-duration:${duration}s;animation-delay:-${delay}s" d="${d}"/>`);
+      parts.push(`<circle r="2.2" fill="${p.color}" filter="url(#fmGlow)" opacity="0.95"><animateMotion dur="${duration}s" begin="${delay}s" repeatCount="indefinite" path="${d}"/></circle>`);
       const r = 2.2 + p.intensity * 0.06;
       const begin = (index * 0.35).toFixed(2);
       parts.push(`<circle class="fm-point" style="color:${p.color}" fill="${p.color}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}"><title>${escHtml(p.label)}</title></circle>`);
@@ -1197,9 +1210,12 @@
         <animate attributeName="r" from="4" to="16" dur="1.8s" repeatCount="indefinite"/>
         <animate attributeName="opacity" from="0.9" to="0" dur="1.8s" repeatCount="indefinite"/>
       </circle>`);
-      group.labels.forEach((label, i) => {
-        parts.push(`<text x="${(hx + 6).toFixed(1)}" y="${(hy - 8 + i * 11).toFixed(1)}" font-size="9" font-family="monospace" style="fill:${group.colors[i] || color};paint-order:stroke;stroke:rgba(3,6,15,.85);stroke-width:2.5">${escHtml(label)}</text>`);
-      });
+      const anchor = hx > 620 ? 'end' : 'start';
+      const tx = hx + (anchor === 'end' ? -7 : 7);
+      const title = group.labels.join(' / ');
+      const sub = group.subs.filter(Boolean).join(' · ');
+      parts.push(`<text x="${tx.toFixed(1)}" y="${(hy - 9).toFixed(1)}" text-anchor="${anchor}" font-size="9" font-family="monospace" style="fill:${color};paint-order:stroke;stroke:rgba(3,6,15,.85);stroke-width:2.5">${escHtml(title)}</text>`);
+      if (sub) parts.push(`<text x="${tx.toFixed(1)}" y="${(hy + 2).toFixed(1)}" text-anchor="${anchor}" font-size="8.5" font-family="monospace" style="fill:var(--bs-muted);paint-order:stroke;stroke:rgba(3,6,15,.8);stroke-width:2.2">${escHtml(sub)}</text>`);
     });
     layer.innerHTML = parts.join('');
   }
