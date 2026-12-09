@@ -12,7 +12,7 @@
   <button class="secondary btn-sm" type="submit">{{ _('筛选') }}</button>
 </form>
 {%- endset %}
-{{ page_header('HS', _('蜜罐会话回放'), _('交互式协议蜜罐（SSH）的完整会话记录：认证尝试、逐条命令与输出，支持终端式回放。'), [_('会话'), _('回放')],
+{{ page_header('HS', _('蜜罐会话回放'), _('SSH / Telnet / MySQL / Redis / FTP / HTTP / Modbus / SMB 等协议蜜罐的完整会话记录，按各自客户端交互回放。'), [_('会话'), _('回放')],
       actions=session_filter_actions) }}
 
 <div class="grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">
@@ -23,7 +23,7 @@
 </div>
 
 <section class="panel">
-  {{ section_header(_('会话列表'), _('点击“回放”查看终端式逐命令回放；进行中的会话实时追加。')) }}
+  {{ section_header(_('会话列表'), _('点击“回放”查看对应协议的客户端交互；进行中的会话实时追加。')) }}
   <div class="table-wrap" style="margin-top:12px;">
     <table>
       <thead><tr><th>{{ _( '开始时间' ) }}</th><th>{{ _( '来源' ) }}</th><th>{{ _( '服务' ) }}</th><th>{{ _( '用户' ) }}</th><th>{{ _( '凭证' ) }}</th><th>{{ _( '认证尝试' ) }}</th><th>{{ _( '命令数' ) }}</th><th>{{ _( '时长' ) }}</th><th>{{ _( '状态' ) }}</th><th>{{ _( '操作' ) }}</th></tr></thead>
@@ -43,7 +43,7 @@
           <td><div class="actions-inline"><a class="chip" data-qv="{{ row.id }}">{{ _( '快览' ) }}</a><a class="chip" href="/admin/honeypot-sessions/{{ row.id }}">{{ _( '回放 →' ) }}</a></div></td>
         </tr>
         {% else %}
-        {{ empty_state(_('暂无蜜罐会话'), _('启动 SSH 端口服务蜜罐（需已安装 paramiko）后，攻击者的交互会话会出现在这里。'), 10, 'HS') }}
+        {{ empty_state(_('暂无蜜罐会话'), _('启动任一协议蜜罐后，攻击者的认证与交互会话会出现在这里。'), 10, 'HS') }}
         {% endfor %}
       </tbody>
     </table>
@@ -69,17 +69,36 @@
       fetch(url, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          var tr = (d.transcript || []).map(function (e) {
+          var group = d.replay && d.replay.profile ? d.replay.profile.group : (
+            { mysql: 'mysql', redis: 'redis', ftp: 'ftp', modbus: 'modbus',
+              elasticsearch: 'http', 'nginx-admin': 'http' }[d.service] || 'shell'
+          );
+          function promptFor(e) {
+            if (group === 'mysql') return 'mysql&gt; ';
+            if (group === 'redis') return esc(d.source_ip) + ':' + esc(d.port) + '&gt; ';
+            if (group === 'ftp') return 'ftp&gt; ';
+            if (group === 'modbus') return 'TX ';
+            if (group === 'http') return '&gt; ';
+            if (group === 'smb' || group === 'generic') return '&gt; ';
+            return esc(e.user || d.username || 'root') + '@honeypot:~$ ';
+          }
+          var events = (d.replay && d.replay.events) || (d.transcript || []);
+          var tr = events.map(function (e) {
             if (e.kind === 'auth') {
               return '<div class="ac-tl-row"><span class="badge ' + (e.accepted ? 'badge-success' : 'badge-danger') + '">AUTH · '
                 + esc(e.method || 'password') + ' · ' + esc(e.user || '?')
-                + (e.accepted ? ' · ok' : ' · denied') + '</span></div>';
+                + (e.accepted ? ' · ' + {{ _('通过') | tojson }} : ' · ' + {{ _('拒绝') | tojson }}) + '</span></div>';
             }
-            if (e.kind === 'cmd') {
-              return '<div class="hp-qv-cmd">' + esc(e.user || 'root') + '@honeypot:~$ ' + esc(e.cmd || '')
+            if (e.kind === 'command' || e.kind === 'cmd') {
+              return '<div class="hp-qv-cmd">' + promptFor(e) + esc(e.cmd || '')
                 + (e.out ? '<span class="hp-qv-out"><br>' + esc(String(e.out).slice(0, 260)) + '</span>' : '') + '</div>';
             }
-            if (e.kind === 'session_open') return '<div class="insp-empty">— session opened —</div>';
+            if (e.kind === 'out' || e.kind === 'server') {
+              return '<div class="hp-qv-out" style="white-space:pre-wrap">' + esc(e.out || '') + '</div>';
+            }
+            if (e.kind === 'session_open' || e.kind === 'open') return '<div class="insp-empty">— session opened —</div>';
+            if (e.kind === 'session_close' || e.kind === 'close') return '<div class="insp-empty">— session closed —</div>';
+            if (e.kind === 'note') return '<div class="insp-empty">— ' + esc(e.note || '') + ' —</div>';
             return '';
           }).join('');
           window.acDrawer({{ _('会话快览') | tojson }} + ' · ' + d.source_ip,
@@ -89,7 +108,7 @@
             + kv({{ _('状态') | tojson }}, d.status)
             + kv({{ _('开始') | tojson }}, d.started)
             + '</div>'
-            + '<div class="ac-sub">{{ _('交互记录') | tojson }}</div>'
+            + '<div class="ac-sub">{{ _('交互记录') }}</div>'
             + (tr || '<div class="insp-empty">{{ _('暂无交互记录') }}</div>'),
             replay.getAttribute('href'));
         })

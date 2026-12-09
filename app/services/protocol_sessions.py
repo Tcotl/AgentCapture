@@ -269,12 +269,19 @@ def export_pcap(transcript: list[dict], *, service: str, source_ip: str,
             payload = f"AUTH user={entry.get('user', '')} pass=********".encode()
             pkt = _tcp_packet(_CLIENT_IP, _SERVER_IP, sport, port, payload, seq_c)
             seq_c += len(payload)
-        elif kind == "cmd":
+        elif kind in ("cmd", "command"):
             payload = entry.get("cmd", "").encode("utf-8", errors="replace")
-            if not payload:
-                continue
-            pkt = _tcp_packet(_CLIENT_IP, _SERVER_IP, sport, port, payload, seq_c)
-            seq_c += len(payload)
+            if payload:
+                pkt = _tcp_packet(_CLIENT_IP, _SERVER_IP, sport, port, payload, seq_c)
+                seq_c += len(payload)
+                out += _pcap_record(pkt, ts)
+            output = entry.get("out")
+            if output:
+                payload = str(output).encode("utf-8", errors="replace")
+                pkt = _tcp_packet(_SERVER_IP, _CLIENT_IP, port, sport, payload, seq_s)
+                seq_s += len(payload)
+                out += _pcap_record(pkt, ts)
+            continue
         elif kind == "out":
             payload = entry.get("out", "").encode("utf-8", errors="replace")
             if not payload:

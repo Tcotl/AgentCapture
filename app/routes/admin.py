@@ -4993,6 +4993,9 @@ def admin_honeypot_session_detail(session_pk: int, request: Request, db: Session
     duration_s = (
         max(0, int((end - as_utc(row.started_at)).total_seconds())) if row.started_at else 0
     )
+    from app.services.session_replay import build_replay
+
+    replay = build_replay(row, transcript)
     return _render(
         request,
         "admin/honeypot_session.html",
@@ -5001,6 +5004,7 @@ def admin_honeypot_session_detail(session_pk: int, request: Request, db: Session
             "current_user": user,
             "row": row,
             "transcript": transcript,
+            "replay": replay,
             "duration_s": duration_s,
         },
     )
@@ -5015,8 +5019,10 @@ def honeypot_session_data_json(session_pk: int, request: Request, db: Session = 
     row = db.get(HoneypotSession, session_pk)
     if not row:
         raise HTTPException(status_code=404)
+    from app.services.session_replay import build_replay
     from app.services.timefmt import as_utc
 
+    replay = build_replay(row, list(row.transcript_json or []))
     end = as_utc(row.ended_at)
     return {
         "id": row.id,
@@ -5028,6 +5034,7 @@ def honeypot_session_data_json(session_pk: int, request: Request, db: Session = 
         "started": as_utc(row.started_at).strftime("%m-%d %H:%M:%S") if row.started_at else "",
         "ended": end.strftime("%m-%d %H:%M:%S") if end else "",
         "transcript": row.transcript_json or [],
+        "replay": replay,
     }
 
 

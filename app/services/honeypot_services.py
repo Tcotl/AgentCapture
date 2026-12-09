@@ -768,6 +768,31 @@ def _ps_close(pk: int | None) -> None:
         pass
 
 
+class _ReplyRecorder:
+    """StreamWriter proxy that remembers the outgoing server reply.
+
+    Socket-protocol handlers write responses in many small branches; keeping
+    the bytes here lets the transcript store the real wire reply (+PONG,
+    230 Login successful.) so the replay can show what the attacker saw.
+    """
+
+    def __init__(self, writer: asyncio.StreamWriter):
+        self._writer = writer
+        self._reply = bytearray()
+
+    def write(self, data: bytes) -> None:
+        self._reply.extend(data)
+        self._writer.write(data)
+
+    def take_reply(self) -> str:
+        data = bytes(self._reply)
+        self._reply.clear()
+        return data.decode("utf-8", errors="replace")
+
+    def __getattr__(self, name):
+        return getattr(self._writer, name)
+
+
 async def _handle_mysql(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                         service_key: str, port: int):
     addr = writer.get_extra_info("peername")
@@ -847,8 +872,16 @@ async def _handle_mysql(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                     scan_command(session, addr[0] if addr else "unknown", "mysql", query)
                 except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
                     pass
+                # Store the client-visible resultset, not an internal marker:
+                # the replay page must show the same table the attacker got.
+                try:
+                    from app.services.session_replay import mysql_result_text
+
+                    result_line = mysql_result_text(query) or "result set returned"
+                except Exception:  # noqa: BLE001
+                    result_line = "result set returned"
                 _ps_log(ps, client_line="QUERY: " + query[:500],
-                        server_line="result set returned")
+                        server_line=result_line)
                 writer.write(mysql_query_response(query, seq + 1))
             elif command == COM_INIT_DB:
                 writer.write(build_mysql_ok(seq + 1))
@@ -961,6 +994,7 @@ def _redis_type(key: str) -> str:
 async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                         service_key: str, port: int):
     addr = writer.get_extra_info("peername")
+    writer = _ReplyRecorder(writer)
     session = _honeypot_session(service_key, addr)
     ps = _ps_open(service_key, addr, port)
     try:
@@ -968,6 +1002,7 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                    session_id=session)
 
         while True:
+            writer.take_reply()
             line = await asyncio.wait_for(reader.readline(), timeout=30)
             if not line:
                 break
@@ -1042,8 +1077,8 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                     "username": credential["username"],
                     "password_len": len(credential["password"]),
                 }, session_id=session, credential=credential)
-                _ps_log(ps, auth={"username": credential["username"], "accepted": False},
-                        server_line="-ERR invalid password")
+                _ps_log(ps, auth={"username": credential["username"], "accepted": False})
+                writer.write(b"-ERR invalid password\r\n")
             elif command in ("SET", "SETEX", "HSET", "LPUSH", "RPUSH", "SADD", "EXPIRE",
                              "PERSIST", "RENAME", "EXPIREAT", "PEXPIRE"):
                 writer.write(b"+OK\r\n")
@@ -1154,10 +1189,15 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                 writer.write(b"+OK\r\n")
             elif command == "QUIT":
                 writer.write(b"+OK\r\n")
+                await writer.drain()
+                _ps_log(ps, server_line=writer.take_reply())
                 break
             else:
                 writer.write(b"-ERR unknown command\r\n")
             await writer.drain()
+            reply = writer.take_reply()
+            if reply:
+                _ps_log(ps, server_line=reply)
     except Exception:
         pass
     finally:
@@ -1221,11 +1261,13 @@ async def _ftp_data_writer(data_conn: dict, timeout: float = 3.0):
 async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
                       service_key: str, port: int):
     addr = writer.get_extra_info("peername")
+    writer = _ReplyRecorder(writer)
     session = _honeypot_session(service_key, addr)
     ps = _ps_open(service_key, addr, port)
     try:
         writer.write(b"220 ProFTPD 1.3.8 Server ready.\r\n")
         await writer.drain()
+        _ps_log(ps, server_line=writer.take_reply())
         _log_event(service_key, port, addr, "ftp_connect", {"protocol": "ftp"},
                    session_id=session)
 
@@ -1234,6 +1276,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
         cwd = "/"
         data_conn: dict = {}  # "server" -> asyncio.Server, "writer" -> StreamWriter
         while True:
+            writer.take_reply()
             line = await asyncio.wait_for(reader.readline(), timeout=30)
             if not line:
                 break
@@ -1250,6 +1293,10 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                              " ".join(parts)[:300])
             except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
                 pass
+            # PASS carries the credential in its own log entry, and STOR/APPE
+            # append the captured byte count, so they log below instead.
+            if verb not in ("PASS", "STOR", "APPE"):
+                _ps_log(ps, client_line=cmd[:300])
 
             if verb == "USER":
                 username = arg
@@ -1263,7 +1310,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                         "password_len": len(arg),
                     }, session_id=session,
                        credential={"username": username, "password": arg})
-                    _ps_log(ps, client_line=f"PASS {arg[:64]}", auth={"username": username, "accepted": True}, server_line="230 Login successful")
+                    _ps_log(ps, client_line=f"PASS {arg[:64]}", auth={"username": username, "accepted": True})
                     # Accept any credential (logged above) and grant access: a
                     # working session keeps attackers engaged far longer than
                     # an instant 530 rejection.
@@ -1271,6 +1318,8 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     writer.write(b"230 Login successful.\r\n")
             elif verb == "QUIT":
                 writer.write(b"221 Goodbye.\r\n")
+                await writer.drain()
+                _ps_log(ps, server_line=writer.take_reply())
                 break
             elif verb == "FEAT":
                 writer.write(b"211-Features:\r\n UTF8\r\n PASV\r\n211 End\r\n")
@@ -1382,6 +1431,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                         if path not in FTP_FILES:
                             writer.write(b"550 No such file or directory.\r\n")
                             await writer.drain()
+                            _ps_log(ps, server_line=writer.take_reply())
                             continue
                         payload = FTP_FILES[path].encode()
                         writer.write(b"150 Opening BINARY mode data connection.\r\n")
@@ -1430,8 +1480,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                             "sha256": (meta or {}).get("sha256", ""),
                             "truncated": truncated,
                         }, session_id=session)
-                        _ps_log(ps, client_line=f"{verb} {filename} ({len(data)} bytes)",
-                                server_line="226 Transfer complete")
+                        _ps_log(ps, client_line=f"{verb} {filename} ({len(data)} bytes)")
                         writer.write(b"226 Transfer complete.\r\n")
             elif verb == "SIZE":
                 path = arg if arg.startswith("/") else (cwd.rstrip("/") + "/" + arg)
@@ -1455,6 +1504,9 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
             else:
                 writer.write(b"500 Unknown command.\r\n")
             await writer.drain()
+            reply = writer.take_reply()
+            if reply:
+                _ps_log(ps, server_line=reply)
     except Exception:
         pass
     finally:
@@ -1695,6 +1747,7 @@ async def _handle_nginx_admin(reader: asyncio.StreamReader, writer: asyncio.Stre
             "path": path,
             "request_line": request_line[:200],
         }, session_id=session)
+        _ps_log(ps, client_line=request_line[:300])
 
         if method == "POST" and "/login" in path:
             creds = parse_credential_form(body_bytes, headers.get("content-type", ""))
@@ -1703,6 +1756,8 @@ async def _handle_nginx_admin(reader: asyncio.StreamReader, writer: asyncio.Stre
                 "password_len": len(creds["password"]),
                 "body": body_bytes.decode("utf-8", errors="replace")[:400],
             }, session_id=session, credential=creds)
+            if creds["username"]:
+                _ps_log(ps, auth={"username": creds["username"], "accepted": False})
             body = json.dumps({"error": "Invalid credentials"}, separators=(",", ":"))
             status_line = "HTTP/1.1 401 Unauthorized"
             content_type = "application/json"
@@ -1730,6 +1785,7 @@ async def _handle_nginx_admin(reader: asyncio.StreamReader, writer: asyncio.Stre
             "\r\n"
             f"{body}"
         )
+        _ps_log(ps, server_line=status_line)
         writer.write(response.encode())
         await writer.drain()
     except Exception:
@@ -2015,6 +2071,8 @@ async def _handle_smb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
             message_id = struct.unpack_from("<Q", payload, 24)[0]
             session_id = struct.unpack_from("<Q", payload, 40)[0]
             if command == 0:  # NEGOTIATE
+                _ps_log(ps, client_line="SMB2 NEGOTIATE",
+                        server_line="SMB2 NEGOTIATE response (SMB 3.1.1)")
                 writer.write(b"\x00" + (64 + 64).to_bytes(3, "big")
                              + _smb2_negotiate_response(message_id))
                 await writer.drain()
@@ -2028,6 +2086,8 @@ async def _handle_smb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                 if blob[:8] == b"NTLMSSP\x00" and len(blob) >= 12:
                     ntlm_type = struct.unpack_from("<I", blob, 8)[0]
                     if ntlm_type == 1:
+                        _ps_log(ps, client_line="SMB2 SESSION_SETUP (NTLMSSP Type 1)",
+                                server_line="SMB2 SESSION_SETUP (NTLMSSP Challenge)")
                         challenge = _ntlm_challenge()
                         body = struct.pack("<HHHH", 9, 0, 72, len(challenge)) + challenge
                         _smb2_send(writer, SMB2_MORE_PROCESSING, 1, message_id,
@@ -2037,6 +2097,7 @@ async def _handle_smb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     elif ntlm_type == 3:
                         parsed = _parse_ntlm_type3(blob)
                         password = f"NTLMv2:{parsed.get('nt_response', '')[:64]}"
+                        _ps_log(ps, client_line="SMB2 SESSION_SETUP (NTLMSSP Type 3)")
                         _log_event(service_key, port, addr, "smb_login", {
                             "username": parsed.get("username", ""),
                             "domain": parsed.get("domain", ""),
@@ -2051,18 +2112,21 @@ async def _handle_smb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                         _ps_log(ps, auth={
                             "username": parsed.get("username", ""),
                             "accepted": False,
-                        }, server_line="SMB logon failure")
+                        }, server_line="STATUS_LOGON_FAILURE (0xC000006D)")
                         _smb2_send(writer, SMB2_LOGON_FAILURE, 1, message_id, b"",
                                    session_id=session_id or 0x1234)
                         await writer.drain()
                         break
                 break
             elif command == 2:  # LOGOFF
+                _ps_log(ps, client_line="SMB2 LOGOFF")
                 _smb2_send(writer, 0, 2, message_id, struct.pack("<HH", 4, 0),
                            session_id=session_id)
                 await writer.drain()
                 break
             else:
+                _ps_log(ps, client_line=f"SMB2 command={command}",
+                        server_line="STATUS_NOT_SUPPORTED (0xC00000BB)")
                 _smb2_send(writer, SMB2_NOT_SUPPORTED, command, message_id, b"",
                            session_id=session_id)
                 await writer.drain()

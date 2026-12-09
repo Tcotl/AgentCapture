@@ -3063,7 +3063,8 @@ button.secondary.btn-danger-ghost:hover { background: rgba(251, 113, 133, 0.1) !
   max-height: 70vh;
   overflow-y: auto;
 }
-.hp-terminal pre { margin: 0 0 8px; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: inherit; }
+.hp-terminal pre { margin: 0 0 8px; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: inherit;
+  background: transparent; border: 0; border-radius: 0; padding: 0; overflow: visible; }
 .hp-term-host, .hp-term-meta { color: #64748b; }
 [data-theme="light"] .hp-terminal .hp-term-host,
 [data-theme="light"] .hp-terminal .hp-term-meta { color: #64748b; }
@@ -3076,6 +3077,23 @@ button.secondary.btn-danger-ghost:hover { background: rgba(251, 113, 133, 0.1) !
 .hp-term-out { color: #8fa3c2; }
 [data-theme="light"] .hp-terminal .hp-term-out,
 [data-theme="light"] .hp-terminal pre.hp-term-out { color: #475569; }
+.hp-term-line { margin: 2px 0; }
+.hp-replay-auth { margin: 10px 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hp-replay-system { margin: 10px 0; }
+.hp-replay-hint { margin: 12px 0 4px; color: #64748b; font-size: 12px; }
+.hp-term-result { color: #b7c7dd; }
+[data-theme="light"] .hp-terminal .hp-term-result { color: #334155; }
+.hp-term-dir { color: #64748b; font-weight: 700; }
+.hp-term-tag {
+  display: inline-block; padding: 0 6px; border-radius: 999px;
+  border: 1px solid #334155; color: #94a3b8;
+  font-size: 10px; line-height: 1.5; letter-spacing: .04em;
+}
+.hp-term-tag-tx { border-color: #14532d; color: #4ae07a; }
+.hp-term-tag-rx { border-color: #1e3a5f; color: #8fa3c2; }
+[data-theme="light"] .hp-terminal .hp-term-tag { border-color: #cbd5e1; color: #475569; }
+[data-theme="light"] .hp-terminal .hp-term-tag-tx { border-color: #86efac; color: #15803d; }
+[data-theme="light"] .hp-terminal .hp-term-tag-rx { border-color: #cbd5e1; color: #475569; }
 
 /* ---- number inputs: no spinners — operators type values directly ---- */
 input[type="number"]::-webkit-outer-spin-button,
@@ -3220,7 +3238,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   background: rgba(2, 6, 23, .5); padding: 5px 9px; border-radius: 7px; margin: 3px 0;
   word-break: break-all; }
 [data-theme="light"] .hp-qv-cmd { background: rgba(15, 23, 42, .05); }
-.hp-qv-out { color: var(--muted-foreground); font-size: 10.5px; }
+.hp-qv-out { color: var(--muted-foreground); font-size: 10.5px; white-space: pre-wrap; }
 
 /* ── deployment tour (部署向导) ──────────────────────────────────── */
 .tour-overlay { position: fixed; inset: 0; z-index: 96; pointer-events: none; }
