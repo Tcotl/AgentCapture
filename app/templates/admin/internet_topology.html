@@ -461,7 +461,10 @@
     // 4-column architecture: Internet (left) -> Portals + Agents (mid-left)
     // -> Platform Core (mid-right) -> Running Honeypots (right grid).
     var CORE = {
-      cx: hasSystems ? 910 : 560, cy: H / 2,
+      // No asset nodes yet: Internet -> honeypots -> platform, with the
+      // platform on the right. Once portals exist, the portal-centric
+      // layout keeps the core in the middle and honeypots to its right.
+      cx: 1120, cy: H / 2,
       ox: (DATA.layout.core || [0])[0] || 0, oy: (DATA.layout.core || [0, 0])[1] || 0,
     };
 
@@ -509,24 +512,27 @@
     });
 
     // ── world objects ──────────────────────────────────────────────
-    // Default layout: portals stack vertically in the centre, and each
-    // portal's agents sit on the side away from the other portal (top
-    // portal's agents above, bottom portal's agents below), so the capture
-    // edge is short and never crosses a card. Saved positions always win.
+    // Traffic order: Internet -> portal row -> honeypot grid -> core.
+    // Portals sit above the honeypot grid (agents above their portal), so
+    // honeypots stay on the left of the platform and every wire can stay
+    // outside card bodies. Saved positions always win.
     var sysOrder = DATA.systems.slice().sort(function (a, b) {
       return (b.domain || '').localeCompare(a.domain || '');
     });
-    var SYS_H = 82, SYS_GAP = 64;
-    var sysTotal = sysOrder.length * SYS_H + Math.max(0, sysOrder.length - 1) * SYS_GAP;
-    var sysBaseY = H / 2 - sysTotal / 2;
-    var sysBaseX = 436;
+    var SYS_W = 244, SYS_H = 82, SYS_GAP = 44;
+    var hpCount = (DATA.honeypots || []).length;
+    var hpCols = hpCount > 6 ? 3 : 2;
+    var hpRows = Math.max(1, Math.ceil(hpCount / hpCols));
+    var hpTopApprox = H / 2 + CORE.oy - (hpRows * 94 - 16) / 2;
+    var sysBaseX = 340;
+    var sysBaseY = hpTopApprox - SYS_H - 92;
     var sysNodes = sysOrder.map(function (sys, i) {
       var saved = DATA.layout[sys.id];
       return {
         sys: sys,
-        x: saved ? saved[0] : sysBaseX,
-        y: saved ? saved[1] : sysBaseY + i * (SYS_H + SYS_GAP),
-        w: 244, h: 82,
+        x: saved ? saved[0] : sysBaseX + i * (SYS_W + SYS_GAP),
+        y: saved ? saved[1] : sysBaseY,
+        w: SYS_W, h: SYS_H,
       };
     });
     var sysById = {};
@@ -536,7 +542,7 @@
       var key = a.system_id == null ? '__none__' : String(a.system_id);
       (agentGroups[key] = agentGroups[key] || []).push(a);
     });
-    // online C2 / managed agent hosts, grouped around their entry portal
+    // online C2 / managed agent hosts: agents of a portal sit directly above it
     var agentNodes = (DATA.agents || []).map(function (a, i) {
       var saved = DATA.layout['agent:' + a.id];
       if (saved && saved.length >= 2) {
@@ -553,18 +559,7 @@
       var sysCx = sys.x + sys.w / 2;
       var x = sysCx - ((count - 1) * spacing) / 2 - 92 + idx * spacing;
       x = Math.max(20, Math.min(W - 204, x));
-      var si = sysNodes.indexOf(sys);
-      var side = si <= 0 ? 'top' : (si >= sysNodes.length - 1 ? 'bottom' : 'middle');
-      var y;
-      if (side === 'top') {
-        y = sys.y - 58 - 44;
-      } else if (side === 'bottom') {
-        y = sys.y + sys.h + 44;
-      } else {
-        // middle portals: fan the agents to the right in a column
-        x = sys.x + sys.w + 34;
-        y = sys.y + 8 + idx * 64;
-      }
+      var y = sys.y - 58 - 44;
       return { a: a, x: x, y: y, w: 184, h: 58 };
     });
     var hpNodes = (DATA.honeypots || []).map(function (h, i) {
@@ -574,13 +569,13 @@
       else if (saved && typeof saved === 'object') {
         sx = saved.x; sy = saved.y; alias = saved.alias || '';
       }
-      // Place running honeypots in a tidy multi-column grid to the RIGHT of
-      // the platform core so they never overlap portals or capture edges.
+      // With no portals, honeypots sit between the internet entry and the
+      // platform. Once portals exist, keep the original right-side grid.
       var count = (DATA.honeypots || []).length;
       var cols = count > 6 ? 3 : 2;
       var rows = Math.max(1, Math.ceil(count / cols));
-      var colStep = 196, rowStep = 94;
-      var baseX = CORE.cx + CORE.ox + 156;
+      var colStep = 210, rowStep = 94;
+      var baseX = 340;
       var baseY = CORE.cy + CORE.oy - (rows * rowStep - 16) / 2;
       var dx = baseX + (i % cols) * colStep;
       var dy = baseY + Math.floor(i / cols) * rowStep;
@@ -589,6 +584,14 @@
         x: sx != null ? sx : dx, y: sy != null ? sy : dy, w: 146, h: 78,
       };
     });
+
+    if (hpNodes.length) {
+      // A platform offset saved under the old right-side layout can land the
+      // core inside the new left-side honeypot grid; clamp it to the right.
+      var hpRight = Math.max.apply(null, hpNodes.map(function (n) { return n.x + n.w; }));
+      var minCoreX = hpRight + 168;
+      if (CORE.cx + CORE.ox < minCoreX) CORE.ox = minCoreX - CORE.cx;
+    }
 
     var floorLayer = el('g', { style: 'pointer-events:none' });
     if (window.IsoTopo) {
@@ -764,6 +767,80 @@
       return paths;
     }
 
+    function dualHoneypotBuses() {
+      // No portals yet: place the honeypot grid between the internet entry
+      // and the platform. Two compact buses make the traffic direction
+      // explicit: Internet -> ingress rail -> honeypot, and honeypot ->
+      // report rail -> platform.
+      if (hpNodes.length < 2) return null;
+      var cols = [];
+      hpNodes.slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); })
+        .forEach(function (n) {
+          var col = null;
+          for (var i = 0; i < cols.length; i++) {
+            if (Math.abs(cols[i].x - n.x) < 6) { col = cols[i]; break; }
+          }
+          if (!col) { col = { x: n.x, nodes: [] }; cols.push(col); }
+          col.nodes.push(n);
+          col.x = Math.min(col.x, n.x);
+        });
+      if (cols.length > 5) return null;
+      cols.sort(function (a, b) { return a.x - b.x; });
+      var topY = Math.min.apply(null, hpNodes.map(function (n) { return n.y; })) - 22;
+      var bottomY = Math.max.apply(null, hpNodes.map(function (n) { return n.y + n.h; })) + 22;
+      var ingress = [], report = [];
+      var inChannels = [], outChannels = [];
+      for (var ci = 0; ci < cols.length; ci++) {
+        var col = cols[ci];
+        var colLeft = Math.min.apply(null, col.nodes.map(function (n) { return n.x; }));
+        var colRight = Math.max.apply(null, col.nodes.map(function (n) { return n.x + n.w; }));
+        var inX = colLeft - 20;
+        var outX = colRight + 20;
+        if (inX <= INT.cx + INT.ox + 60) return null;
+        if (ci > 0) {
+          var prevOut = outChannels[ci - 1].x;
+          if (inX - prevOut < 6) return null;
+        }
+        if (ci < cols.length - 1) {
+          var nextColLeft = Math.min.apply(null, cols[ci + 1].nodes.map(function (n) { return n.x; }));
+          if (nextColLeft - outX < 6) return null;
+        }
+        inChannels.push({
+          x: inX,
+          minY: Math.min.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          maxY: Math.max.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          nodes: col.nodes,
+        });
+        outChannels.push({
+          x: outX,
+          minY: Math.min.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          maxY: Math.max.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          nodes: col.nodes,
+        });
+      }
+      // ingress: internet -> trunk -> top rail -> column channels -> cards
+      ingress.push({ d: orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, inChannels[0].x, topY), flow: true });
+      ingress.push({ d: 'M' + inChannels[0].x + ' ' + topY + 'L' + inChannels[inChannels.length - 1].x + ' ' + topY, flow: true });
+      inChannels.forEach(function (ch) {
+        ingress.push({ d: 'M' + ch.x + ' ' + topY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
+        ch.nodes.forEach(function (n) {
+          var y = n.y + n.h / 2;
+          ingress.push({ d: 'M' + ch.x + ' ' + y + 'L' + n.x + ' ' + y, dim: true });
+        });
+      });
+      // report: cards -> column channels -> bottom rail -> platform
+      report.push({ d: 'M' + outChannels[0].x + ' ' + bottomY + 'L' + outChannels[outChannels.length - 1].x + ' ' + bottomY, flow: true });
+      report.push({ d: orthPath(outChannels[outChannels.length - 1].x, bottomY, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), flow: true });
+      outChannels.forEach(function (ch) {
+        report.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + bottomY, flow: true });
+        ch.nodes.forEach(function (n) {
+          var y = n.y + n.h / 2;
+          report.push({ d: 'M' + (n.x + n.w) + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
+        });
+      });
+      return { ingress: ingress, report: report };
+    }
+
     function drawEdgesRaw() {
       // Edge pool: one slot per rendered link, base + optional flow path.
       // Inbound links (internet -> agent/honeypot) render dim without flow;
@@ -783,44 +860,59 @@
           p.flow.style.display = 'none';
         }
       }
-      // Spread portal endpoints along the internet/core edges instead of
-      // stacking every line on one point; the fan stays readable with
-      // multiple asset nodes.
-      var orderedSys = sysNodes.slice().sort(function (a, b) { return a.y - b.y; });
+      // Portal row sits above the honeypot grid. Internet reaches the row
+      // through a rail above it; portal telemetry leaves through a rail below
+      // it and joins the platform, so neither wire crosses the honeypot cards.
+      var orderedSys = sysNodes.slice().sort(function (a, b) { return a.x - b.x; });
       var intX = INT.cx + INT.ox + 52, intY = INT.cy + INT.oy;
-      var coreX = CORE.cx + CORE.ox - 38, coreY = CORE.cy + CORE.oy;
-      orderedSys.forEach(function (n, si) {
-        var t = orderedSys.length > 1 ? si / (orderedSys.length - 1) : 0.5;
-        var sy = intY - 28 + 56 * t;
-        var ty = coreY - 24 + 48 * t;
-        emit(pathPointToBox(intX, sy, n), false, true);
-        emit(pathBoxToPoint(n, coreX, ty), false, true);
-      });
+      if (orderedSys.length) {
+        var portalRailY = Math.min.apply(null, orderedSys.map(function (n) { return n.y; })) - 28;
+        var portalOutY = Math.max.apply(null, orderedSys.map(function (n) { return n.y + n.h; })) + 26;
+        var coreCx = CORE.cx + CORE.ox, coreTop = CORE.cy + CORE.oy - 40;
+        var branches = orderedSys.map(function (n) { return n.x + n.w / 2; });
+        var lastBranch = Math.max.apply(null, branches);
+        emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + portalRailY +
+          'L' + lastBranch + ' ' + portalRailY, false, true);
+        orderedSys.forEach(function (n) {
+          emit('M' + (n.x + n.w / 2) + ' ' + portalRailY + 'L' + (n.x + n.w / 2) + ' ' + n.y, false, true);
+        });
+        var minRight = Math.min.apply(null, orderedSys.map(function (n) { return n.x + n.w; }));
+        emit('M' + minRight + ' ' + portalOutY + 'L' + coreCx + ' ' + portalOutY, false, true);
+        emit('M' + coreCx + ' ' + portalOutY + 'L' + coreCx + ' ' + coreTop, false, true);
+        orderedSys.forEach(function (n) {
+          emit('M' + (n.x + n.w) + ' ' + (n.y + n.h / 2) + 'L' + (n.x + n.w) + ' ' + portalOutY, false, true);
+        });
+      }
+      var linkedAgents = [], freeAgents = [];
       agentNodes.forEach(function (n) {
-        var cyL = n.y + n.h / 2;
         var sys = null;
         if (n.a.system_id != null) {
           for (var s = 0; s < sysNodes.length; s++) {
             if (sysNodes[s].sys.id === n.a.system_id) { sys = sysNodes[s]; break; }
           }
         }
-        if (sys) {
-          // recruited through this asset: red 上线 link from the system card.
-          // Anchors follow the relative position, so an agent dragged below
-          // the portal connects from the portal's bottom edge.
-          emit(pathBetween(sys, n), false, true, true);
-        } else {
-          // no portal attribution: the inbound internet line is the entry edge
-          emit(pathPointToBox(INT.cx + INT.ox + 52, INT.cy + INT.oy, n), true, false);
-        }
+        if (sys) linkedAgents.push({ n: n, sys: sys });
+        else freeAgents.push(n);
       });
-      var hpTree = honeypotTree();
-      if (hpTree) {
-        hpTree.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
+      linkedAgents.forEach(function (item) {
+        emit(pathBetween(item.sys, item.n), false, true, true);
+      });
+      if (freeAgents.length) {
+        var freeRailY = Math.min.apply(null, freeAgents.map(function (n) { return n.y; })) - 22;
+        var freeMax = Math.max.apply(null, freeAgents.map(function (n) { return n.x + n.w / 2; }));
+        emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + freeRailY + 'L' + freeMax + ' ' + freeRailY, true, false);
+        freeAgents.forEach(function (n) {
+          emit('M' + (n.x + n.w / 2) + ' ' + freeRailY + 'L' + (n.x + n.w / 2) + ' ' + n.y, true, false);
+        });
+      }
+      var hpBuses = dualHoneypotBuses();
+      if (hpBuses) {
+        hpBuses.ingress.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
+        hpBuses.report.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
       } else {
         hpNodes.forEach(function (n) {
-          // fallback for custom layouts: face the platform anchor directly
-          emit(pathBoxToPoint(n, CORE.cx + CORE.ox + 52, CORE.cy + CORE.oy - 8), false, true);
+          // custom scatter: connect directly to the platform edge
+          emit(pathBoxToPoint(n, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), false, true);
         });
       }
       for (; i < edgePool.length; i++) {
@@ -1174,7 +1266,7 @@
                   label + ' · ' + members.length + ' Agent', null);
       });
       // honeypot services zone
-      zonePanel(zoneBoxFor(hpNodes, 18, 36, 16), 'amber',
+      zonePanel(zoneBoxFor(hpNodes, 32, 36, 34), 'amber',
                 {{ _('蜜罐服务') | tojson }}, hpNodes.length);
       // portals zone
       zonePanel(zoneBoxFor(sysNodes, 18, 30, 8), 'slate',
@@ -1233,32 +1325,31 @@
       if (INT.holder) INT.holder.setAttribute('transform', 'translate(0,0)');
       if (CORE.holder) CORE.holder.setAttribute('transform', 'translate(0,0)');
       sysNodes.forEach(function (n, i) {
-        n.x = sysBaseX;
-        n.y = sysBaseY + i * (SYS_H + SYS_GAP);
+        n.x = sysBaseX + i * (SYS_W + SYS_GAP);
+        n.y = sysBaseY;
         if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       });
       agentNodes.forEach(function (n, i) {
         var sys = n.a.system_id == null ? null : sysById[String(n.a.system_id)];
         if (!sys) {
-          n.x = 436 + i * 196; n.y = 28;
+          n.x = 480 + i * 196; n.y = 12;
         } else {
           var group = agentGroups[String(n.a.system_id)] || [n.a];
           var idx = Math.max(0, group.indexOf(n.a));
           var count = Math.max(1, group.length);
           var sysCx = sys.x + sys.w / 2;
-          n.x = sysCx - ((count - 1) * 196) / 2 - 92 + idx * 196;
-          var si = sysNodes.indexOf(sys);
-          n.y = si <= 0 ? (sys.y - 58 - 44) : (sys.y + sys.h + 44);
+          n.x = Math.max(20, Math.min(W - 204, sysCx - ((count - 1) * 196) / 2 - 92 + idx * 196));
+          n.y = sys.y - 58 - 44;
         }
         if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       });
       var hpCount = hpNodes.length;
       var cols = hpCount > 6 ? 3 : 2;
       var rows = Math.max(1, Math.ceil(hpCount / cols));
-      var baseX = CORE.cx + 156;
+      var baseX = 340;
       var baseY = CORE.cy - (rows * 94 - 16) / 2;
       hpNodes.forEach(function (n, i) {
-        n.x = baseX + (i % cols) * 160;
+        n.x = baseX + (i % cols) * 210;
         n.y = baseY + Math.floor(i / cols) * 94;
         if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       });
