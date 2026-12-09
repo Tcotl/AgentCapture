@@ -1,7 +1,12 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, section_header, empty_state, badge with context %}
+{% from 'admin/_macros.html' import page_header, section_header, empty_state, badge, geo_badge with context %}
 {% block content %}
 {{ page_header('AP', _('攻击者档案 · ') ~ ip, _('该来源的完整行为档案与捕获证据。')) }}
+
+<section class="panel" style="margin-bottom:16px">
+  <div class="kv"><div class="key">{{ _('来源 IP') }}</div><div><code>{{ ip }}</code></div>
+  <div class="key">{{ _('来源地区') }}</div><div>{% if ip_info %}{{ geo_badge(ip_info) }}{% else %}<span class="text-muted">-</span>{% endif %}</div></div>
+</section>
 
 <section class="panel" style="margin-bottom:16px">
   {{ section_header(_('凭证捕获'), _('该来源提交过的全部账号密码（含蜜饵与协议蜜罐捕获）')) }}

@@ -1,5 +1,5 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
+{% from 'admin/_macros.html' import page_header, section_header, empty_state, geo_badge with context %}
 {% block content %}
 <style>
   .sp-deck { display: flex; flex-direction: column; gap: 16px; }
@@ -121,7 +121,7 @@
         <div class="sp-kicker">{{ _('来源地址') }}</div>
         <code class="sp-ip">{{ profile.source_ip }}</code>
         <div class="sp-badges">
-          {% if ip_info %}<span class="badge {{ 'badge-warning' if ip_info.internal else 'badge-info' }}">{{ ip_info.region }}</span>{% endif %}
+          {% if ip_info %}{{ geo_badge(ip_info) }}{% endif %}
           {% if is_isolated %}<span class="badge badge-danger">{{ _('已隔离') }}</span>{% endif %}
           {% if is_whitelisted %}<span class="badge badge-success">{{ _('白名单') }}</span>{% endif %}
         </div>

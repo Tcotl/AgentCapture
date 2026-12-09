@@ -1,5 +1,5 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, section_header, empty_state, pagination with context %}
+{% from 'admin/_macros.html' import page_header, section_header, empty_state, pagination, geo_badge with context %}
 {% block content %}
 <style>
   /* 数据密集页：解除 .content 全局 1720px 上限，让聚合表格随窗口铺满 */
@@ -234,7 +234,7 @@
                 <td>
                   <a class="at-ip" href="/admin/attack-sources/{{ item.source_ip }}">{{ item.source_ip or '-' }}</a>
                   {% set info = ip_info.get(item.source_ip) %}{% if info %}
-                  <div style="margin-top:3px"><span class="badge {% if info.internal %}badge-warning{% else %}badge-info{% endif %}" style="font-size:10px">{{ info.region }}</span></div>
+                  <div style="margin-top:3px">{{ geo_badge(info) }}</div>
                   {% endif %}
                   <span class="at-site">{{ item.site_id or '-' }}</span>
                 </td>

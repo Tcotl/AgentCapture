@@ -18,6 +18,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from app.services.country_flags import country_code_for_name, country_flag
+
 _CACHE_TTL_SECONDS = 24 * 3600.0
 _FAILED_TTL_SECONDS = 10 * 60.0
 _lock = threading.Lock()
@@ -52,18 +54,27 @@ def _internal_label(ip: ipaddress._BaseAddress) -> str:
     return "保留 / 特殊地址"
 
 
-def _region_payload(country: str, region: str, city: str, source: str) -> dict[str, Any] | None:
+def _region_payload(
+    country: str,
+    region: str,
+    city: str,
+    source: str,
+    country_code: str = "",
+) -> dict[str, Any] | None:
     country = (country or "").strip()
     region = (region or "").strip()
     city = (city or "").strip()
     parts = [part for part in ("公网", country, region) if part]
     if len(parts) <= 1:
         return None
+    code = (country_code or country_code_for_name(country)).strip().upper()
     return {
         "region": " · ".join(parts),
         "country": country,
         "region_name": region,
         "city": city,
+        "country_code": code,
+        "flag": country_flag(country, code),
         "source": source,
     }
 
@@ -92,17 +103,25 @@ def _free_region(ip_text: str) -> dict[str, Any] | None:
     data = _fetch_json(f"https://ipwho.is/{encoded}?lang=zh-CN")
     if data and data.get("success"):
         parsed = _region_payload(
-            data.get("country", ""), data.get("region", ""), data.get("city", ""), "ipwho"
+            data.get("country", ""),
+            data.get("region", ""),
+            data.get("city", ""),
+            "ipwho",
+            data.get("country_code", ""),
         )
         if parsed:
             return parsed
     data = _fetch_json(
         f"http://ip-api.com/json/{encoded}"
-        "?fields=status,country,regionName,city&lang=zh-CN"
+        "?fields=status,country,countryCode,regionName,city&lang=zh-CN"
     )
     if data and data.get("status") == "success":
         return _region_payload(
-            data.get("country", ""), data.get("regionName", ""), data.get("city", ""), "ip-api"
+            data.get("country", ""),
+            data.get("regionName", ""),
+            data.get("city", ""),
+            "ip-api",
+            data.get("countryCode", ""),
         )
     return None
 
@@ -117,11 +136,15 @@ def _public_region(ip_text: str) -> dict[str, Any]:
             location = (result.get("location") or "").strip()
             if location:
                 parts = location.split()
+                country = parts[0] if parts else ""
+                code = country_code_for_name(country)
                 return {
                     "region": f"公网 · {location}",
-                    "country": parts[0] if parts else "",
+                    "country": country,
                     "region_name": " ".join(parts[1:]),
                     "city": "",
+                    "country_code": code,
+                    "flag": country_flag(country, code),
                     "source": "threatbook",
                 }
     fallback = _free_region(ip_text)
@@ -132,6 +155,8 @@ def _public_region(ip_text: str) -> dict[str, Any]:
         "country": "",
         "region_name": "",
         "city": "",
+        "country_code": "",
+        "flag": "",
         "source": "none",
     }
 
@@ -139,14 +164,20 @@ def _public_region(ip_text: str) -> dict[str, Any]:
 def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
     ip_text = (ip_text or "").strip()
     if not ip_text or ip_text == "unknown":
-        return {"ip": ip_text, "kind": "unknown", "internal": False, "region": "未知", "source": "none"}
+        return {
+            "ip": ip_text, "kind": "unknown", "internal": False, "region": "未知",
+            "country": "", "region_name": "", "country_code": "", "flag": "", "source": "none",
+        }
     cached = _cache.get(ip_text)
     if cached and time.monotonic() - cached[0] < cached[2] and not refresh:
         return cached[1]
     try:
         ip = ipaddress.ip_address(ip_text)
     except ValueError:
-        result = {"ip": ip_text, "kind": "unknown", "internal": False, "region": "非 IP 值", "source": "none"}
+        result = {
+            "ip": ip_text, "kind": "unknown", "internal": False, "region": "非 IP 值",
+            "country": "", "region_name": "", "country_code": "", "flag": "", "source": "none",
+        }
         _store(ip_text, result)
         return result
 
@@ -156,6 +187,10 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
             "kind": "internal",
             "internal": True,
             "region": _internal_label(ip),
+            "country": "",
+            "region_name": "",
+            "country_code": "",
+            "flag": "",
             "source": "local",
         }
     else:
@@ -168,6 +203,8 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
             "country": info.get("country", ""),
             "region_name": info.get("region_name", ""),
             "city": info.get("city", ""),
+            "country_code": info.get("country_code", ""),
+            "flag": info.get("flag", ""),
             "source": info.get("source", "none"),
         }
     ttl = _FAILED_TTL_SECONDS if result.get("source") == "none" else _CACHE_TTL_SECONDS

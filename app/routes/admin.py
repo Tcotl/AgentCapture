@@ -9897,6 +9897,7 @@ def admin_attacker_profiles(
     from app.models.credential import CredentialObservation
     from app.services.counter_intel import attacker_tags
     from app.services.events import _parse_datetime_filter
+    from app.services.ip_geo import ip_info_map
 
     start = _parse_datetime_filter(date_from)
     end = _parse_datetime_filter(date_to, end_of_day=True)
@@ -9954,10 +9955,11 @@ def admin_attacker_profiles(
             "credentials": cred_count,
             "tags": attacker_tags(stats),
         })
+    ip_info = ip_info_map([p["ip"] for p in profiles])
     return _render(
         request,
         "admin/attacker_profiles.html",
-        {"title": "攻击者画像", "profiles": profiles, "user": user},
+        {"title": "攻击者画像", "profiles": profiles, "ip_info": ip_info, "user": user},
     )
 
 
@@ -9965,6 +9967,7 @@ def admin_attacker_profiles(
 def admin_attacker_profile_detail(ip: str, request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
     from app.models.credential import CredentialObservation
+    from app.services.ip_geo import classify_ip
 
     events = db.scalars(
         select(Event).where(Event.source_ip == ip).order_by(desc(Event.created_at)).limit(50)
@@ -9973,11 +9976,12 @@ def admin_attacker_profile_detail(ip: str, request: Request, db: Session = Depen
         select(CredentialObservation).where(CredentialObservation.source_ip == ip)
         .order_by(desc(CredentialObservation.created_at)).limit(50)
     ).all()
+    ip_info = classify_ip(ip)
     return _render(
         request,
         "admin/attacker_profile_detail.html",
-        {"title": f"攻击者画像 · {ip}", "ip": ip, "events": events, "creds": creds,
-         "user": user},
+        {"title": f"攻击者画像 · {ip}", "ip": ip, "ip_info": ip_info, "events": events,
+         "creds": creds, "user": user},
     )
 
 

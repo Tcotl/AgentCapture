@@ -108,6 +108,10 @@
 </div>
 {%- endmacro %}
 
+{% macro geo_badge(info) -%}
+{% if info %}<span class="badge geo-badge {{ 'badge-warning' if info.internal else 'badge-info' }}">{% if info.flag %}<span class="geo-flag" aria-hidden="true" style="font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-size:1.08em;line-height:1;vertical-align:-1px">{{ info.flag }}</span> {% endif %}{{ info.region }}</span>{% endif %}
+{%- endmacro %}
+
 {% macro pagination(page, per_page, total, base_url='') -%}
 {% set pages = ((total / per_page) | round(0, 'ceil')) | int %}
 {% if pages > 0 %}
