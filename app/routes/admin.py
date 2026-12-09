@@ -9010,7 +9010,41 @@ def admin_big_screen(
                 else item["last_seen"],
             }
         )
-    top_source_rows = aggregated_attack_sources(db, limit=8)
+    top_source_rows = aggregated_attack_sources(db, limit=50)
+    from app.models.c2_agent import C2Agent
+    from app.models.managed import ManagedHost
+    from app.services.events import _public_event_conditions
+
+    counter_ips = {
+        str(ip).strip()
+        for ip in db.scalars(select(C2Agent.source_ip).where(C2Agent.status == "active")).all()
+        if ip
+    }
+    for host in db.scalars(select(ManagedHost).where(ManagedHost.status == "online")).all():
+        counter_ips.update(
+            str(ip).strip() for ip in (host.external_ips or []) if str(ip).strip()
+        )
+    seen_ips = {item.get("source_ip") for item in top_source_rows}
+    public_conds = _public_event_conditions()
+    for ip in sorted(counter_ips - seen_ips):
+        count = int(
+            db.scalar(
+                select(func.count()).where(*public_conds, Event.source_ip == ip)
+            )
+            or 0
+        )
+        if not count:
+            continue
+        top_site = db.scalar(
+            select(Event.site_id)
+            .where(*public_conds, Event.source_ip == ip)
+            .group_by(Event.site_id)
+            .order_by(func.count().desc())
+            .limit(1)
+        ) or ""
+        top_source_rows.append({"source_ip": ip, "count": count, "top_site": top_site})
+    for item in top_source_rows:
+        item["countered"] = item.get("source_ip") in counter_ips
     source_geo = ip_info_map([item.get("source_ip") or "" for item in top_source_rows])
 
     def _resolve_host(value: str) -> str:
@@ -9110,7 +9144,11 @@ def admin_big_screen(
                           "city": mmdb.get("city") or extra.get("city", "")})
         site_key = (item.get("top_site") or "").strip().lower()
         hub_index = hub_aliases.get(site_key, 0)
-        top_sources.append({**item, **extra, "hub": hub_index if hubs else 0})
+        top_sources.append({
+            **item, **extra,
+            "hub": hub_index if hubs else 0,
+            "countered": bool(item.get("countered")),
+        })
 
     return _render(
         request,
