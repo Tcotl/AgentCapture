@@ -1296,11 +1296,6 @@
       if (nameInput) nameInput.focus();
     }
 
-    if (!sysNodes.length) {
-      var t = el('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', class: 'meta',
-        style: 'font-size:13px' });
-      t.textContent = {{ _('暂无资产节点——先在「互联网系统」中接入域名') | tojson }};
-    }
     apply();
   })();
   </script>
