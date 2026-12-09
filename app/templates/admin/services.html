@@ -78,6 +78,13 @@
     font-family: "Fira Code", ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
   }
+  .sv-port-form { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: nowrap; }
+  .sv-port-form input {
+    width: 82px; height: 32px; padding: 0 8px;
+    font-family: "Fira Code", ui-monospace, monospace; font-size: 12px;
+    text-align: center; box-sizing: border-box;
+  }
+  .sv-port-form button { width: auto; white-space: nowrap; }
 
   @media (max-width: 1180px) {
     .sv-readouts { gap: 18px; }
@@ -106,6 +113,11 @@
 {% if applied %}
 <div class="panel page-banner success">
   <div class="panel-header"><div><p style="color: var(--success, #34d399); margin: 0;">{{ applied }}</p></div></div>
+</div>
+{% endif %}
+{% if hp_ok %}
+<div class="panel page-banner success">
+  <div class="panel-header"><div><p style="color: var(--success, #34d399); margin: 0;">{{ hp_ok }}</p></div></div>
 </div>
 {% endif %}
 {% if error %}
@@ -155,7 +167,18 @@
               <td><strong>{{ item.name }}</strong></td>
               <td><span class="pill">{{ item.category }}</span></td>
               <td>{{ item.protocols_json|join(', ') }}</td>
-              <td class="sv-port-cell"><code>{{ item.default_port }}</code></td>
+              <td class="sv-port-cell">
+                {% if item.service_key == 'thinkphp' %}
+                  <code>{{ item.default_port }}</code>
+                  <span class="muted" style="display:block;font-size:10px">{{ _('部署端口') }}</span>
+                {% else %}
+                  <form method="post" action="/admin/services/{{ item.id }}/port" class="sv-port-form"
+                        data-confirm="{{ _('修改端口会重启该蜜罐服务，确认继续？') if item.service_key in running else _('确认修改监听端口？') }}">
+                    <input type="number" name="port" value="{{ running.get(item.service_key, item.default_port) }}" min="1" max="65535" aria-label="{{ _('监听端口') }}" required>
+                    <button type="submit" class="secondary btn-sm">{{ _('保存') }}</button>
+                  </form>
+                {% endif %}
+              </td>
               <td>
                 {% if item.service_key in running %}
                   {{ badge(_('运行中 :') ~ running[item.service_key], 'success') }}
@@ -228,7 +251,7 @@
     <label class="field-label"><span>service_key *</span><input name="service_key" placeholder="{{ _('如 ssh') }}" required></label>
     <label class="field-label"><span>{{ _( '显示名称 *' ) }}</span><input name="name" placeholder="{{ _('如 SSH') }}" required></label>
     <label class="field-label"><span>{{ _( '分类 *' ) }}</span><input name="category" placeholder="{{ _('如 remote-access') }}" required></label>
-    <label class="field-label"><span>{{ _( '默认端口 *' ) }}</span><input name="default_port" type="number" placeholder="{{ _('如 22') }}" required></label>
+    <label class="field-label"><span>{{ _( '监听端口 *' ) }}</span><input name="default_port" type="number" placeholder="{{ _('如 22') }}" required></label>
   </div>
   <p class="sv-form-eyebrow">{{ _( 'REG.CFG // 协议与描述' ) }}</p>
   <div class="grid-2">

@@ -4886,7 +4886,10 @@ def admin_services(request: Request, db: Session = Depends(get_db)):
     running = running_services()
     # Ground truth: the in-memory map is per-process — a stale worker from a
     # hot reload can hold the port while this process believes it stopped.
-    listening = {item.service_key: port_listening(item.default_port) for item in items}
+    listening = {
+        item.service_key: port_listening(running.get(item.service_key, item.default_port))
+        for item in items
+    }
     return _render(
         request,
         "admin/services.html",
@@ -4898,6 +4901,7 @@ def admin_services(request: Request, db: Session = Depends(get_db)):
             "listening": listening,
             "supported": supported_services(),
             "error": request.query_params.get("error", ""),
+            "hp_ok": request.query_params.get("hp_ok", ""),
             "playbooks": __import__("app.services.playbooks", fromlist=["get_playbooks"]).get_playbooks(),
             "applied": request.query_params.get("applied", ""),
         },
@@ -5204,6 +5208,104 @@ def start_honeypot_service(
     return _redirect(f"{back}{_qs(hp_ok=msg) if back != '/admin/services' else ''}")
 
 
+@router.post("/admin/services/{service_id}/port")
+def update_honeypot_service_port(
+    service_id: int,
+    request: Request,
+    port: int = Form(...),
+    next: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Change a protocol honeypot's listen port and keep the topology in sync.
+
+    The catalog row is the shared source of truth: the services table, the
+    deployment page and 接入拓扑 all read ``default_port``. A running service is
+    stopped and restarted on the new port; the old configuration is restored if
+    the new bind fails.
+    """
+    user = _require_admin(request, db)
+    item = db.get(ServiceCatalog, service_id)
+    if not item:
+        return _redirect("/admin/services")
+    idx = next.find("/admin")
+    back = next[idx:] if idx >= 0 else "/admin/services"
+
+    def fail(message: str):
+        key = "error" if back == "/admin/services" else "hp_err"
+        return _redirect(f"{back}{_qs(**{key: message})}")
+
+    if item.service_key == "thinkphp":
+        return fail("Web 蜜罐部署端口由部署配置管理，不能在此修改")
+    if port < 1 or port > 65535:
+        return fail("端口必须介于 1 和 65535 之间")
+
+    old_port = int(item.default_port or 0)
+    if port == old_port:
+        return _redirect(f"{back}{_qs(hp_ok='端口未变化')}")
+
+    conflict = db.scalar(
+        select(ServiceCatalog).where(
+            ServiceCatalog.id != item.id,
+            ServiceCatalog.default_port == port,
+        )
+    )
+    if conflict:
+        return fail(f"端口 {port} 已被 {conflict.name} 使用")
+
+    from app.services.honeypot_services import (
+        port_listening,
+        running_services,
+        start_service,
+        stop_service,
+        sync_services_status,
+    )
+
+    if port_listening(port):
+        return fail(f"端口 {port} 已被其他进程占用")
+
+    was_running = item.service_key in running_services()
+    if was_running:
+        stop_service(item.service_key)
+
+    item.default_port = port
+    db.add(item)
+    db.commit()
+
+    if was_running:
+        start_error = ""
+        try:
+            started = start_service(item.service_key, port)
+        except OSError as exc:
+            started = False
+            start_error = str(exc)
+        if not started:
+            # Never leave the service stranded on a port we could not bind.
+            item.default_port = old_port
+            db.add(item)
+            db.commit()
+            try:
+                start_service(item.service_key, old_port)
+            except OSError:
+                pass
+            sync_services_status(db)
+            detail = f"（{start_error}）" if start_error else ""
+            return fail(f"端口 {port} 启动失败，已恢复 :{old_port}{detail}")
+
+    sync_services_status(db)
+    item.status = "running" if item.service_key in running_services() else "stopped"
+    db.add(item)
+    db.commit()
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update-service-port",
+        module="services",
+        target_type="service",
+        target_ref=f"{item.service_key}:{old_port}->{port}",
+    )
+    return _redirect(f"{back}{_qs(hp_ok=f'{item.name} 监听端口已更新为 :{port}')}")
+
+
 @router.post("/admin/services/{service_id}/stop")
 def stop_honeypot_service(
     service_id: int,
@@ -5394,7 +5496,10 @@ def admin_honeypots(request: Request, db: Session = Depends(get_db)):
         "embedded_enabled": get_embedded_honeypot_enabled(),
         "protocol_items": protocol_items,
         "protocol_running_states": {
-            item.service_key: bool(running.get(item.service_key) or port_listening(item.default_port))
+            item.service_key: bool(
+                running.get(item.service_key)
+                or port_listening(running.get(item.service_key, item.default_port))
+            )
             for item in protocol_items
         },
         "hp_ok": qp.get("hp_ok", ""),
@@ -6930,13 +7035,16 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
                 "system_id": None,
             })
     online_agents = online_agents[:8]
+    from app.services.honeypot_services import running_services
+
+    running_ports = running_services()
     honeypots = [
         {
             "key": s.service_key,
             "name": s.name,
             "service_id": s.id,
             "category": s.category,
-            "port": s.default_port,
+            "port": running_ports.get(s.service_key, s.default_port),
             "kind": "service",
         }
         for s in db.scalars(
