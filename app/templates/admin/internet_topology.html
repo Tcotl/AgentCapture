@@ -689,6 +689,51 @@
     // Pick the side of each box that faces the other endpoint. Agents can be
     // dragged above/below/beside a portal; a fixed top/bottom anchor would
     // draw the line through the cards instead of from the facing side.
+    // Rounded orthogonal polyline for zone-to-zone routes. Corners are
+    // rounded with the same radius budget as orthPath so a multi-bend bus
+    // still reads as one wire and never shows a hard right-angle.
+    function roundedPolyline(points) {
+      var pts = [];
+      points.forEach(function (p) {
+        var last = pts[pts.length - 1];
+        if (!last || Math.abs(last.x - p.x) > 0.01 || Math.abs(last.y - p.y) > 0.01) pts.push({ x: p.x, y: p.y });
+      });
+      if (pts.length < 2) return '';
+      var d = 'M' + pts[0].x + ' ' + pts[0].y;
+      for (var i = 1; i < pts.length - 1; i += 1) {
+        var cur = pts[i], prev = pts[i - 1], next = pts[i + 1];
+        var lenIn = Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
+        var lenOut = Math.abs(next.x - cur.x) + Math.abs(next.y - cur.y);
+        var r = Math.min(14, lenIn / 2, lenOut / 2);
+        if (r < 1) { d += 'L' + cur.x + ' ' + cur.y; continue; }
+        var before = {
+          x: cur.x + (prev.x > cur.x ? r : prev.x < cur.x ? -r : 0),
+          y: cur.y + (prev.y > cur.y ? r : prev.y < cur.y ? -r : 0),
+        };
+        var after = {
+          x: cur.x + (next.x > cur.x ? r : next.x < cur.x ? -r : 0),
+          y: cur.y + (next.y > cur.y ? r : next.y < cur.y ? -r : 0),
+        };
+        d += 'L' + before.x + ' ' + before.y +
+          'Q' + cur.x + ' ' + cur.y + ' ' + after.x + ' ' + after.y;
+      }
+      var end = pts[pts.length - 1];
+      d += 'L' + end.x + ' ' + end.y;
+      return d;
+    }
+    // Flow-side rule: the zone's vertical range is the horizontal line. A
+    // source above the zone enters the icon's top edge; a source below enters
+    // its bottom edge. Only sources level with the zone use left/right sides.
+    function zoneSideAnchor(box, zone, py) {
+      if (!zone) return null;
+      var cx = box.x + box.w / 2;
+      if (py < zone.y) return { x: cx, y: box.y };
+      if (py > zone.y + zone.h) return { x: cx, y: box.y + box.h };
+      return null;
+    }
+    function anchorFromZone(box, zone, px, py) {
+      return zoneSideAnchor(box, zone, py) || boxAnchorToward(box, px, py);
+    }
     function boxAnchorToward(box, px, py) {
       var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
       var dx = px - cx, dy = py - cy;
@@ -728,6 +773,12 @@
     function iconCenterY(n) {
       var box = iconBox(n);
       return box.y + box.h / 2;
+    }
+    function coreZoneBox() {
+      return { x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 122, w: 196, h: 186 };
+    }
+    function sysZoneBox() {
+      return zoneBoxFor(sysNodes, 18, 30, 8);
     }
 
     function sideAnchor(box, side) {
@@ -889,14 +940,29 @@
       // and no right-side hook around the platform card.
       report.push({ d: 'M' + outChannels[0].x + ' ' + busY + 'L' + (hpZone.x + hpZone.w) + ' ' + busY, flow: true });
       var cb = coreIconBox();
-      var coreLeftX = cb.x, coreCenterY = cb.y + cb.h / 2, coreChannelX = cb.x - 74;
-      report.push({
-        d: 'M' + (hpZone.x + hpZone.w) + ' ' + busY +
-          'L' + coreChannelX + ' ' + busY +
-          'L' + coreChannelX + ' ' + coreCenterY +
-          'L' + coreLeftX + ' ' + coreCenterY,
-        flow: true,
-      });
+      var coreZone = coreZoneBox();
+      var reportSide = zoneSideAnchor(cb, coreZone, busY);
+      if (reportSide && (reportSide.y === cb.y || reportSide.y === cb.y + cb.h)) {
+        // Honeypot bus is below the platform zone: run under the panel and
+        // enter the platform icon from below, not through the left channel.
+        report.push({
+          d: roundedPolyline([
+            { x: hpZone.x + hpZone.w, y: busY },
+            { x: reportSide.x, y: busY },
+            reportSide,
+          ]),
+          flow: true,
+        });
+      } else {
+        var coreLeftX = cb.x, coreCenterY = cb.y + cb.h / 2, coreChannelX = cb.x - 74;
+        report.push({
+          d: 'M' + (hpZone.x + hpZone.w) + ' ' + busY +
+            'L' + coreChannelX + ' ' + busY +
+            'L' + coreChannelX + ' ' + coreCenterY +
+            'L' + coreLeftX + ' ' + coreCenterY,
+          flow: true,
+        });
+      }
       outChannels.forEach(function (ch) {
         report.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
         ch.nodes.forEach(function (n) {
@@ -951,18 +1017,57 @@
           });
         }
         var coreIcon = coreIconBox();
-        var minRight = Math.min.apply(null, orderedSys.map(function (n) {
-          var ib = iconBox(n); return ib.x + ib.w;
-        }));
-        var coreChannelX = CORE.cx + CORE.ox - 102;
+        var coreZone = coreZoneBox();
         var coreCenterY = coreIcon.y + coreIcon.h / 2;
-        emit('M' + minRight + ' ' + portalOutY + 'L' + coreChannelX + ' ' + portalOutY, false, true);
-        emit('M' + coreChannelX + ' ' + portalOutY + 'L' + coreChannelX + ' ' + coreCenterY, false, true);
-        emit('M' + coreChannelX + ' ' + coreCenterY + 'L' + coreIcon.x + ' ' + coreCenterY, false, true);
-        orderedSys.forEach(function (n) {
-          var ib = iconBox(n), y = ib.y + ib.h / 2;
-          emit('M' + (ib.x + ib.w) + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + portalOutY, false, true);
-        });
+        var sysZone = sysZoneBox();
+        var directPortal = false;
+        if (orderedSys.length === 1 && sysZone && coreZone.y > sysZone.y + sysZone.h) {
+          // Portal zone is above the platform zone: leave the portal from its
+          // bottom, stay in the gap between the two panels, then enter the
+          // platform icon from above instead of dropping down its left side.
+          var si = iconBox(orderedSys[0]);
+          var srcA = zoneSideAnchor(si, sysZone, coreCenterY);
+          var dstA = zoneSideAnchor(coreIcon, coreZone, si.y + si.h / 2);
+          if (srcA && dstA) {
+            var busY = Math.min(srcA.y + 8, coreZone.y - 4);
+            if (dstA.y === coreIcon.y) {
+              // Approach the platform icon from above, but stay outside the
+              // platform panel and pass through the card/icon gap so the wire
+              // never cuts through the platform card text.
+              var gutterX = coreZone.x - 8;
+              var collarY = coreIcon.y - 12;
+              emit(roundedPolyline([
+                srcA,
+                { x: srcA.x, y: busY },
+                { x: gutterX, y: busY },
+                { x: gutterX, y: collarY },
+                { x: dstA.x, y: collarY },
+                dstA,
+              ]), false, true);
+            } else {
+              emit(roundedPolyline([
+                srcA,
+                { x: srcA.x, y: busY },
+                { x: dstA.x, y: busY },
+                dstA,
+              ]), false, true);
+            }
+            directPortal = true;
+          }
+        }
+        if (!directPortal) {
+          var minRight = Math.min.apply(null, orderedSys.map(function (n) {
+            var ib = iconBox(n); return ib.x + ib.w;
+          }));
+          var coreChannelX = CORE.cx + CORE.ox - 102;
+          emit('M' + minRight + ' ' + portalOutY + 'L' + coreChannelX + ' ' + portalOutY, false, true);
+          emit('M' + coreChannelX + ' ' + portalOutY + 'L' + coreChannelX + ' ' + coreCenterY, false, true);
+          emit('M' + coreChannelX + ' ' + coreCenterY + 'L' + coreIcon.x + ' ' + coreCenterY, false, true);
+          orderedSys.forEach(function (n) {
+            var ib = iconBox(n), y = ib.y + ib.h / 2;
+            emit('M' + (ib.x + ib.w) + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + portalOutY, false, true);
+          });
+        }
       }
       var linkedAgents = [], freeAgents = [];
       agentNodes.forEach(function (n) {
@@ -1354,8 +1459,7 @@
       zonePanel({ x: INT.cx + INT.ox - 92, y: INT.cy + INT.oy - 108, w: 184, h: 170 },
                 'blue', {{ _('互联网入口') | tojson }}, null);
       // platform control zone — taller top so the title pill clears the card
-      zonePanel({ x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 122, w: 196, h: 186 },
-                'blue', {{ _('平台控制区') | tojson }}, null);
+      zonePanel(coreZoneBox(), 'blue', {{ _('平台控制区') | tojson }}, null);
       // recruited malicious hosts: one shared counter-control panel
       if (agentNodes.length) {
         zonePanel(zoneBoxFor(agentNodes, AGENT_ZONE_PAD_X, AGENT_ZONE_PAD_TOP, AGENT_ZONE_PAD_BOTTOM),
@@ -1365,8 +1469,9 @@
       zonePanel(zoneBoxFor(hpNodes, 32, 36, 34), 'amber',
                 {{ _('蜜罐服务') | tojson }}, hpNodes.length);
       // portals zone
-      zonePanel(zoneBoxFor(sysNodes, 18, 30, 8), 'slate',
-                {{ _('接入区 · 门户') | tojson }}, sysNodes.length);
+      if (sysNodes.length) {
+        zonePanel(sysZoneBox(), 'slate', {{ _('接入区 · 门户') | tojson }}, sysNodes.length);
+      }
     }
     function drawEdges() { drawEdgesRaw(); drawZones(); }
 
