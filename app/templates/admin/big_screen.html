@@ -1210,12 +1210,7 @@
         <animate attributeName="r" from="4" to="16" dur="1.8s" repeatCount="indefinite"/>
         <animate attributeName="opacity" from="0.9" to="0" dur="1.8s" repeatCount="indefinite"/>
       </circle>`);
-      const anchor = hx > 620 ? 'end' : 'start';
-      const tx = hx + (anchor === 'end' ? -7 : 7);
-      const title = group.labels.join(' / ');
-      const sub = group.subs.filter(Boolean).join(' · ');
-      parts.push(`<text x="${tx.toFixed(1)}" y="${(hy - 9).toFixed(1)}" text-anchor="${anchor}" font-size="9" font-family="monospace" style="fill:${color};paint-order:stroke;stroke:rgba(3,6,15,.85);stroke-width:2.5">${escHtml(title)}</text>`);
-      if (sub) parts.push(`<text x="${tx.toFixed(1)}" y="${(hy + 2).toFixed(1)}" text-anchor="${anchor}" font-size="8.5" font-family="monospace" style="fill:var(--bs-muted);paint-order:stroke;stroke:rgba(3,6,15,.8);stroke-width:2.2">${escHtml(sub)}</text>`);
+      // Hub labels stay in the hover title only; the map itself stays clean.
     });
     layer.innerHTML = parts.join('');
   }
