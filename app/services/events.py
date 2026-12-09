@@ -26,7 +26,7 @@ SAFE_HEADER_ALLOWLIST = {
     "sec-fetch-mode",
     "sec-fetch-site",
     "user-agent",
-    "x-agent-canary",
+    "x-request-id",
     "x-forwarded-for",
     "x-real-ip",
 }
@@ -842,16 +842,298 @@ def _all_public_events(db: Session):
     yield from db.scalars(stmt)
 
 
+def _naive_utc(value: datetime | None) -> datetime | None:
+    """SQLite stores timestamps naive-UTC; bind aware filter bounds as naive."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _public_event_conditions(
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> list:
+    """SQL equivalent of _all_public_events() + _event_matches_filters()."""
+    conds = [
+        ~Event.path.like("/admin%"),
+        ~Event.path.like("/api/admin%"),
+        exclude_local_sources(),
+    ]
+    if source_ip:
+        conds.append(Event.source_ip == source_ip)
+    if site_id:
+        conds.append(Event.site_id == site_id)
+    start = _naive_utc(_parse_datetime_filter(date_from))
+    end = _naive_utc(_parse_datetime_filter(date_to, end_of_day=True))
+    if start:
+        conds.append(Event.created_at >= start)
+    if end:
+        conds.append(Event.created_at < end)
+    return conds
+
+
+def _signal_counter(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    return list(value or [])
+
+
+def _fast_aggregated_attacks(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str,
+    date_from: str | None,
+    date_to: str | None,
+    source_ip: str | None,
+    site_id: str | None,
+) -> list[dict]:
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    rows = db.execute(
+        select(
+            Event.source_ip,
+            Event.site_id,
+            Event.session_id,
+            func.count().label("event_count"),
+            func.min(Event.created_at).label("first_seen"),
+            func.max(Event.created_at).label("last_seen"),
+            func.max(Event.risk_score).label("risk_score_max"),
+            func.max(Event.user_agent).label("user_agent"),
+        )
+        .where(*conds)
+        .group_by(Event.source_ip, Event.site_id, Event.session_id)
+        .order_by(func.count().desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    if not rows:
+        return []
+
+    group_filter = or_(*[
+        and_(
+            Event.source_ip == row.source_ip,
+            Event.site_id == row.site_id,
+            Event.session_id == row.session_id,
+        )
+        for row in rows
+    ])
+    detail_rows = db.execute(
+        select(
+            Event.source_ip,
+            Event.site_id,
+            Event.session_id,
+            Event.path,
+            Event.decision,
+            Event.signals_json,
+            func.count().label("event_count"),
+        )
+        .where(*conds, group_filter)
+        .group_by(
+            Event.source_ip, Event.site_id, Event.session_id,
+            Event.path, Event.decision, Event.signals_json,
+        )
+    ).all()
+    buckets: dict[tuple[str, str, str], dict] = {
+        (row.source_ip, row.site_id, row.session_id): {
+            "paths": Counter(), "decisions": Counter(), "signals": Counter(),
+        }
+        for row in rows
+    }
+    for detail in detail_rows:
+        key = (detail.source_ip, detail.site_id, detail.session_id)
+        bucket = buckets.get(key)
+        if not bucket:
+            continue
+        count = int(detail.event_count or 0)
+        bucket["paths"][detail.path or ""] += count
+        bucket["decisions"][detail.decision or "allow"] += count
+        for signal in _signal_counter(detail.signals_json):
+            bucket["signals"][signal] += count
+
+    items = []
+    for row in rows:
+        bucket = buckets[(row.source_ip, row.site_id, row.session_id)]
+        first_iso, last_iso, window_text = _display_window(row.first_seen, row.last_seen)
+        items.append({
+            "source_ip": row.source_ip,
+            "site_id": row.site_id,
+            "session_id": row.session_id,
+            "count": int(row.event_count or 0),
+            "first_seen": first_iso,
+            "last_seen": last_iso,
+            "window_display": window_text,
+            "session_display": _short_session(row.session_id),
+            "top_path": bucket["paths"].most_common(1)[0][0] if bucket["paths"] else "",
+            "top_decision": translate_decision(
+                bucket["decisions"].most_common(1)[0][0], lang=lang
+            ) if bucket["decisions"] else _("Allowed" if lang == "en" else "放行"),
+            "top_signals": [
+                translate_signal(item[0], lang=lang)
+                for item in bucket["signals"].most_common(3)
+            ],
+            "user_agent": row.user_agent or "",
+            "risk_score_max": int(row.risk_score_max or 0),
+        })
+    return items
+
+
+def _fast_aggregated_attack_sources(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str,
+    date_from: str | None,
+    date_to: str | None,
+    source_ip: str | None,
+    site_id: str | None,
+) -> list[dict]:
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    rows = db.execute(
+        select(
+            Event.source_ip,
+            func.count().label("event_count"),
+            func.min(Event.created_at).label("first_seen"),
+            func.max(Event.created_at).label("last_seen"),
+        )
+        .where(*conds)
+        .group_by(Event.source_ip)
+        .order_by(func.count().desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    if not rows:
+        return []
+
+    detail_rows = db.execute(
+        select(
+            Event.source_ip,
+            Event.site_id,
+            Event.session_id,
+            Event.path,
+            Event.decision,
+            Event.signals_json,
+            func.count().label("event_count"),
+        )
+        .where(*conds, Event.source_ip.in_([row.source_ip for row in rows]))
+        .group_by(
+            Event.source_ip, Event.site_id, Event.session_id,
+            Event.path, Event.decision, Event.signals_json,
+        )
+    ).all()
+    buckets: dict[str, dict] = {
+        row.source_ip: {
+            "sites": Counter(), "paths": Counter(), "decisions": Counter(),
+            "sessions": Counter(), "signals": Counter(),
+        }
+        for row in rows
+    }
+    for detail in detail_rows:
+        bucket = buckets.get(detail.source_ip)
+        if not bucket:
+            continue
+        count = int(detail.event_count or 0)
+        bucket["sites"][detail.site_id or ""] += count
+        bucket["paths"][detail.path or ""] += count
+        bucket["decisions"][detail.decision or "allow"] += count
+        bucket["sessions"][detail.session_id or ""] += count
+        for signal in _signal_counter(detail.signals_json):
+            bucket["signals"][signal] += count
+
+    items = []
+    for row in rows:
+        bucket = buckets[row.source_ip]
+        items.append({
+            "source_ip": row.source_ip,
+            "count": int(row.event_count or 0),
+            "first_seen": row.first_seen.isoformat(),
+            "last_seen": row.last_seen.isoformat(),
+            "top_site": bucket["sites"].most_common(1)[0][0] if bucket["sites"] else "",
+            "top_path": bucket["paths"].most_common(1)[0][0] if bucket["paths"] else "",
+            "top_decision": translate_decision(
+                bucket["decisions"].most_common(1)[0][0], lang=lang
+            ) if bucket["decisions"] else _("Allowed" if lang == "en" else "放行"),
+            "top_session": bucket["sessions"].most_common(1)[0][0] if bucket["sessions"] else "",
+            "top_signals": [
+                translate_signal(item[0], lang=lang)
+                for item in bucket["signals"].most_common(3)
+            ],
+        })
+    return items
+
+
+def attack_aggregate_totals(
+    db: Session,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    """Session/source/hit/peak totals without materialising every event."""
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    groups = (
+        select(
+            Event.source_ip,
+            Event.site_id,
+            Event.session_id,
+            func.count().label("event_count"),
+            func.max(Event.risk_score).label("risk_score"),
+        )
+        .where(*conds)
+        .group_by(Event.source_ip, Event.site_id, Event.session_id)
+        .subquery()
+    )
+    return {
+        "sessions": int(db.scalar(select(func.count()).select_from(groups)) or 0),
+        "sources": int(db.scalar(select(func.count(func.distinct(groups.c.source_ip)))) or 0),
+        "hits": int(db.scalar(select(func.coalesce(func.sum(groups.c.event_count), 0))) or 0),
+        "peak": int(db.scalar(select(func.coalesce(func.max(groups.c.risk_score), 0))) or 0),
+    }
+
+
+def attack_source_total(
+    db: Session,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> int:
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    return int(db.scalar(select(func.count(func.distinct(Event.source_ip))).where(*conds)) or 0)
+
+
 def aggregated_attacks(
     db: Session,
-    limit: int = 100,
+    limit: int | None = 100,
     *,
     lang: str = "zh",
     date_from: str | None = None,
     date_to: str | None = None,
     source_ip: str | None = None,
     site_id: str | None = None,
+    offset: int = 0,
 ) -> list[dict]:
+    if limit is not None:
+        return _fast_aggregated_attacks(
+            db, limit, offset, lang=lang, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        )
     events = (
         event
         for event in _all_public_events(db)
@@ -918,14 +1200,20 @@ def aggregated_attacks(
 
 def aggregated_attack_sources(
     db: Session,
-    limit: int = 100,
+    limit: int | None = 100,
     *,
     lang: str = "zh",
     date_from: str | None = None,
     date_to: str | None = None,
     source_ip: str | None = None,
     site_id: str | None = None,
+    offset: int = 0,
 ) -> list[dict]:
+    if limit is not None:
+        return _fast_aggregated_attack_sources(
+            db, limit, offset, lang=lang, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        )
     events = (
         event
         for event in _all_public_events(db)

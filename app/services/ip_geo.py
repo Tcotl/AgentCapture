@@ -92,6 +92,63 @@ def _fetch_json(url: str, timeout: float = 2.0) -> dict[str, Any] | None:
         return None
 
 
+def _post_json(url: str, payload: Any, timeout: float = 5.0) -> Any:
+    try:
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "AgentCapture/geo (+https://github.com/Tcotl/AgentCapture)",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read(262144)
+        return json.loads(body.decode("utf-8", errors="replace"))
+    except Exception:  # noqa: BLE001 — geolocation is best-effort
+        return None
+
+
+def _free_region_batch(ip_texts: list[str]) -> list[dict[str, Any] | None]:
+    """Resolve many public IPs with ip-api's batch endpoint (100/request).
+
+    The profile/attack tables can show 50-100 unique sources; resolving those
+    one by one (8 parallel workers, two providers, 2s each) took 10-15s on a
+    cold cache. ip-api accepts a JSON array and returns one row per address,
+    so a table page now costs a single request. Failures fall back to the
+    per-IP keyless providers in the caller.
+    """
+    results: list[dict[str, Any] | None] = [None] * len(ip_texts)
+    for offset in range(0, len(ip_texts), 100):
+        chunk = ip_texts[offset:offset + 100]
+        data = _post_json(
+            "http://ip-api.com/batch"
+            "?fields=status,message,query,country,countryCode,regionName,city&lang=zh-CN",
+            chunk,
+        )
+        if not isinstance(data, list):
+            continue
+        by_query = {
+            str(item.get("query") or ""): item
+            for item in data
+            if isinstance(item, dict)
+        }
+        for index, ip in enumerate(chunk):
+            item = by_query.get(ip)
+            if not item or item.get("status") != "success":
+                continue
+            parsed = _region_payload(
+                item.get("country", ""),
+                item.get("regionName", ""),
+                item.get("city", ""),
+                "ip-api",
+                item.get("countryCode", ""),
+            )
+            results[offset + index] = parsed
+    return results
+
+
 def _free_region(ip_text: str) -> dict[str, Any] | None:
     """Keyless public-IP geography fallback.
 
@@ -161,6 +218,21 @@ def _public_region(ip_text: str) -> dict[str, Any]:
     }
 
 
+def _public_result(ip_text: str, info: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "ip": ip_text,
+        "kind": "public",
+        "internal": False,
+        "region": info["region"],
+        "country": info.get("country", ""),
+        "region_name": info.get("region_name", ""),
+        "city": info.get("city", ""),
+        "country_code": info.get("country_code", ""),
+        "flag": info.get("flag", ""),
+        "source": info.get("source", "none"),
+    }
+
+
 def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
     ip_text = (ip_text or "").strip()
     if not ip_text or ip_text == "unknown":
@@ -194,19 +266,7 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
             "source": "local",
         }
     else:
-        info = _public_region(ip_text)
-        result = {
-            "ip": ip_text,
-            "kind": "public",
-            "internal": False,
-            "region": info["region"],
-            "country": info.get("country", ""),
-            "region_name": info.get("region_name", ""),
-            "city": info.get("city", ""),
-            "country_code": info.get("country_code", ""),
-            "flag": info.get("flag", ""),
-            "source": info.get("source", "none"),
-        }
+        result = _public_result(ip_text, _public_region(ip_text))
     ttl = _FAILED_TTL_SECONDS if result.get("source") == "none" else _CACHE_TTL_SECONDS
     _store(ip_text, result, ttl=ttl)
     return result
@@ -230,9 +290,47 @@ def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
         return {}
     if len(unique) == 1:
         return {unique[0]: classify_ip(unique[0])}
-    with ThreadPoolExecutor(max_workers=min(8, len(unique))) as pool:
-        results = list(pool.map(classify_ip, unique))
-    return dict(zip(unique, results))
+
+    results: dict[str, dict[str, Any]] = {}
+    pending: list[str] = []
+    now = time.monotonic()
+    for ip_text in unique:
+        cached = _cache.get(ip_text)
+        if cached and now - cached[0] < cached[2]:
+            results[ip_text] = cached[1]
+            continue
+        try:
+            ip = ipaddress.ip_address(ip_text)
+        except ValueError:
+            results[ip_text] = classify_ip(ip_text)
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            results[ip_text] = classify_ip(ip_text)
+            continue
+        pending.append(ip_text)
+
+    remaining = pending
+    if pending:
+        from app.services import threatbook
+
+        if len(pending) > 1 and not threatbook.is_enabled():
+            remaining = []
+            for ip_text, info in zip(pending, _free_region_batch(pending)):
+                if info:
+                    result = _public_result(ip_text, info)
+                    _store(ip_text, result)
+                    results[ip_text] = result
+                else:
+                    remaining.append(ip_text)
+
+    if remaining:
+        if len(remaining) == 1:
+            results[remaining[0]] = classify_ip(remaining[0])
+        else:
+            with ThreadPoolExecutor(max_workers=min(8, len(remaining))) as pool:
+                for ip_text, result in zip(remaining, pool.map(classify_ip, remaining)):
+                    results[ip_text] = result
+    return results
 
 
 def is_local_source_ip(ip_text: str) -> bool:

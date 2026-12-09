@@ -70,6 +70,8 @@ from app.services.dashboard import (
 from app.services.events import (
     aggregated_attack_sources,
     aggregated_attacks,
+    attack_aggregate_totals,
+    attack_source_total,
     credential_asset_context,
     format_dt,
     node_attack_context,
@@ -3922,24 +3924,30 @@ def admin_attacks(
     db: Session = Depends(get_db),
 ):
     user = _require_user(request, db)
-    all_items = aggregated_attacks(
+    totals = attack_aggregate_totals(
         db,
-        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
         site_id=site_id or None,
     )
-    total = len(all_items)
     per_page = max(10, min(per_page, 200))
-    pages = max(1, -(-total // per_page))
+    pages = max(1, -(-totals["sessions"] // per_page))
     page = max(1, min(page, pages))
-    items = all_items[(page - 1) * per_page : page * per_page]
+    items = aggregated_attacks(
+        db,
+        limit=per_page,
+        offset=(page - 1) * per_page,
+        date_from=date_from or None,
+        date_to=date_to or None,
+        source_ip=source_ip or None,
+        site_id=site_id or None,
+    )
     at_summary = {
-        "sessions": total,
-        "sources": len({item["source_ip"] for item in all_items}),
-        "hits": sum(item["count"] for item in all_items),
-        "peak": max((item["risk_score_max"] for item in all_items), default=0),
+        "sessions": totals["sessions"],
+        "sources": totals["sources"],
+        "hits": totals["hits"],
+        "peak": totals["peak"],
     }
     from app.services.ip_geo import ip_info_map
 
@@ -3975,7 +3983,7 @@ def admin_attacks(
             "pager": {
                 "page": page,
                 "per_page": per_page,
-                "total": total,
+                "total": totals["sessions"],
                 "base_url": "/admin/attacks" + (filter_qs or ""),
             },
         },
@@ -4223,19 +4231,25 @@ def admin_attack_sources(
     db: Session = Depends(get_db),
 ):
     user = _require_user(request, db)
-    all_items = aggregated_attack_sources(
+    total = attack_source_total(
         db,
-        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
         site_id=site_id or None,
     )
-    total = len(all_items)
     per_page = max(10, min(per_page, 200))
     pages = max(1, -(-total // per_page))
     page = max(1, min(page, pages))
-    items = all_items[(page - 1) * per_page : page * per_page]
+    items = aggregated_attack_sources(
+        db,
+        limit=per_page,
+        offset=(page - 1) * per_page,
+        date_from=date_from or None,
+        date_to=date_to or None,
+        source_ip=source_ip or None,
+        site_id=site_id or None,
+    )
     from app.services.ip_geo import ip_info_map
 
     ip_info = ip_info_map([item["source_ip"] for item in items])
