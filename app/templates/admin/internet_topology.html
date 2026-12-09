@@ -452,6 +452,7 @@
     var LAYOUT_VERSION = 2;
     var PREV_LAYOUT = DATA.layout || {};
     if (PREV_LAYOUT.__v !== LAYOUT_VERSION) DATA.layout = { __v: LAYOUT_VERSION };
+    var PLATFORM_IP = DATA.platform_ip || '127.0.0.1';
     var svg = document.getElementById('topo-svg');
     var NS = 'http://www.w3.org/2000/svg';
     var W = 1640, H = 680;
@@ -522,13 +523,13 @@
     var sysOrder = DATA.systems.slice().sort(function (a, b) {
       return (b.domain || '').localeCompare(a.domain || '');
     });
-    var SYS_W = 244, SYS_H = 82, SYS_GAP = 44;
+    var SYS_W = 190, SYS_H = 132, SYS_GAP = 40;
     var hpCount = (DATA.honeypots || []).length;
     var hpCols = hpCount > 6 ? 3 : 2;
     var hpRows = Math.max(1, Math.ceil(hpCount / hpCols));
     var hpTopApprox = H / 2 + CORE.oy - (hpRows * 94 - 16) / 2 + 140;
     var sysBaseX = 340;
-    var sysBaseY = hpTopApprox - SYS_H - 120;
+    var sysBaseY = hpTopApprox - SYS_H - 96;
     var sysNodes = sysOrder.map(function (sys, i) {
       var saved = DATA.layout[sys.id];
       return {
@@ -545,25 +546,26 @@
       var key = a.system_id == null ? '__none__' : String(a.system_id);
       (agentGroups[key] = agentGroups[key] || []).push(a);
     });
-    // online C2 / managed agent hosts: agents of a portal sit directly above it
+    // Online C2 / managed hosts share one sky-band row above the honeypot grid,
+    // to the right of the portal row. Cards sit above their icons now, so an
+    // agent stacked directly over a portal would either leave the canvas or
+    // need a wire through the portal card; beside the row keeps every edge on
+    // the node icons and leaves the entry rail visible.
+    var AGENT_BAND_Y = 52;
+    var AGENT_BAND_X = Math.max(700, sysNodes.reduce(function (m, n) {
+      return Math.max(m, n.x + n.w);
+    }, 0) + 40);
     var agentNodes = (DATA.agents || []).map(function (a, i) {
       var saved = DATA.layout['agent:' + a.id];
+      var linked = a.system_id != null && sysById[String(a.system_id)];
       if (saved && saved.length >= 2) {
-        return { a: a, x: saved[0], y: saved[1], w: 184, h: 58 };
+        // Unattributed agents keep a live entry rail above their card, so a
+        // dragged position still reserves headroom inside the canvas.
+        return { a: a, x: saved[0], y: linked ? saved[1] : Math.max(AGENT_BAND_Y, saved[1]),
+          w: 184, h: 108 };
       }
-      var sys = a.system_id == null ? null : sysById[String(a.system_id)];
-      if (!sys) {
-        return { a: a, x: 700 + i * 196, y: 12, w: 184, h: 58 };
-      }
-      var group = agentGroups[String(a.system_id)] || [a];
-      var idx = Math.max(0, group.indexOf(a));
-      var count = Math.max(1, group.length);
-      var spacing = 196;
-      var sysCx = sys.x + sys.w / 2;
-      var x = sysCx - ((count - 1) * spacing) / 2 - 92 + idx * spacing;
-      x = Math.max(20, Math.min(W - 204, x));
-      var y = sys.y - 58 - 44;
-      return { a: a, x: x, y: y, w: 184, h: 58 };
+      var x = Math.max(20, Math.min(W - 204, AGENT_BAND_X + i * 196));
+      return { a: a, x: x, y: AGENT_BAND_Y, w: 184, h: 108 };
     });
     var hpNodes = (DATA.honeypots || []).map(function (h, i) {
       var saved = DATA.layout['hp:' + h.key];
@@ -708,9 +710,25 @@
         : {x1: acx, y1: a.y, x2: bcx, y2: b.y + b.h};
     }
     function pathBetween(a, b) {
-      var p = anchorsBetween(a, b);
+      var p = anchorsBetween(iconBox(a), iconBox(b));
       return orthPath(p.x1, p.y1, p.x2, p.y2);
     }
+    function iconBox(n) {
+      var cy = n.y + n.h - (n.hp ? 14 : (n.a ? 16 : 18));
+      var cx = n.x + n.w / 2;
+      return { x: cx - 28, y: cy - 20, w: 56, h: 40 };
+    }
+    function intIconBox() {
+      return { x: INT.cx + INT.ox - 28, y: INT.cy + INT.oy + 14 - 20, w: 56, h: 40 };
+    }
+    function coreIconBox() {
+      return { x: CORE.cx + CORE.ox - 28, y: CORE.cy + CORE.oy + 16 - 20, w: 56, h: 40 };
+    }
+    function iconCenterY(n) {
+      var box = iconBox(n);
+      return box.y + box.h / 2;
+    }
+
     function pathPointToBox(px, py, box) {
       var a = boxAnchorToward(box, px, py);
       return orthPath(px, py, a.x, a.y);
@@ -821,37 +839,38 @@
         }
         inChannels.push({
           x: inX,
-          minY: Math.min.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
-          maxY: Math.max.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          minY: Math.min.apply(null, col.nodes.map(iconCenterY)),
+          maxY: Math.max.apply(null, col.nodes.map(iconCenterY)),
           nodes: col.nodes,
         });
         outChannels.push({
           x: outX,
-          minY: Math.min.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
-          maxY: Math.max.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
+          minY: Math.min.apply(null, col.nodes.map(iconCenterY)),
+          maxY: Math.max.apply(null, col.nodes.map(iconCenterY)),
           nodes: col.nodes,
         });
       }
       // ingress: internet -> trunk -> inter-row feeder -> column channels -> cards.
       // The feeder runs through a gap between card rows, so the wire never
       // rides along the zone's top border.
-      ingress.push({ d: orthPath(INT.cx + INT.ox + 52, INT.cy + INT.oy, inChannels[0].x, feedY), flow: true });
+      ingress.push({ d: orthPath(INT.cx + INT.ox + 28, INT.cy + INT.oy + 14, inChannels[0].x, feedY), flow: true });
       ingress.push({ d: 'M' + inChannels[0].x + ' ' + feedY + 'L' + inChannels[inChannels.length - 1].x + ' ' + feedY, flow: true });
       inChannels.forEach(function (ch) {
         ingress.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
         ch.nodes.forEach(function (n) {
-          var y = n.y + n.h / 2;
-          ingress.push({ d: 'M' + ch.x + ' ' + y + 'L' + n.x + ' ' + y, dim: true });
+          var ib = iconBox(n), y = ib.y + ib.h / 2;
+          ingress.push({ d: 'M' + ch.x + ' ' + y + 'L' + ib.x + ' ' + y, dim: true });
         });
       });
       // report: cards -> column channels -> bottom rail -> platform
       report.push({ d: 'M' + outChannels[0].x + ' ' + bottomY + 'L' + outChannels[outChannels.length - 1].x + ' ' + bottomY, flow: true });
-      report.push({ d: orthPath(outChannels[outChannels.length - 1].x, bottomY, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), flow: true });
+      var cb = coreIconBox();
+      report.push({ d: orthPath(outChannels[outChannels.length - 1].x, bottomY, cb.x + cb.w / 2, cb.y + cb.h), flow: true });
       outChannels.forEach(function (ch) {
         report.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + bottomY, flow: true });
         ch.nodes.forEach(function (n) {
-          var y = n.y + n.h / 2;
-          report.push({ d: 'M' + (n.x + n.w) + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
+          var ib = iconBox(n), y = ib.y + ib.h / 2;
+          report.push({ d: 'M' + (ib.x + ib.w) + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
         });
       });
       return { ingress: ingress, report: report };
@@ -880,29 +899,35 @@
       // through a rail above it; portal telemetry leaves through a rail below
       // it and joins the platform, so neither wire crosses the honeypot cards.
       var orderedSys = sysNodes.slice().sort(function (a, b) { return a.x - b.x; });
-      var intX = INT.cx + INT.ox + 52, intY = INT.cy + INT.oy;
+      var intX = INT.cx + INT.ox + 28, intY = INT.cy + INT.oy + 14;
       if (orderedSys.length) {
         var portalRailY = Math.min.apply(null, orderedSys.map(function (n) { return n.y; })) - 28;
-        var portalOutY = Math.max.apply(null, orderedSys.map(function (n) { return n.y + n.h; })) + 26;
-        var coreCx = CORE.cx + CORE.ox, coreTop = CORE.cy + CORE.oy - 40;
+        var portalOutY = Math.max.apply(null, orderedSys.map(iconCenterY)) + 36;
         if (orderedSys.length === 1) {
           // A single portal gets a direct internet edge to the container card;
           // no rail needs to run above the portal zone.
-          emit(pathPointToBox(intX, intY, orderedSys[0]), false, true);
+          emit(pathPointToBox(intX, intY, iconBox(orderedSys[0])), false, true);
         } else {
-          var branches = orderedSys.map(function (n) { return n.x + n.w / 2; });
+          var branches = orderedSys.map(function (n) { return n.x + n.w + 12; });
           var lastBranch = Math.max.apply(null, branches);
           emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + portalRailY +
             'L' + lastBranch + ' ' + portalRailY, false, true);
-          orderedSys.forEach(function (n) {
-            emit('M' + (n.x + n.w / 2) + ' ' + portalRailY + 'L' + (n.x + n.w / 2) + ' ' + n.y, false, true);
+          orderedSys.forEach(function (n, bi) {
+            var ib = iconBox(n), y = ib.y + ib.h / 2, chX = branches[bi];
+            emit('M' + chX + ' ' + portalRailY + 'L' + chX + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + y, false, true);
           });
         }
-        var minRight = Math.min.apply(null, orderedSys.map(function (n) { return n.x + n.w; }));
-        emit('M' + minRight + ' ' + portalOutY + 'L' + coreCx + ' ' + portalOutY, false, true);
-        emit('M' + coreCx + ' ' + portalOutY + 'L' + coreCx + ' ' + coreTop, false, true);
+        var coreIcon = coreIconBox();
+        var coreSideX = CORE.cx + CORE.ox + 110;
+        var minRight = Math.min.apply(null, orderedSys.map(function (n) {
+          var ib = iconBox(n); return ib.x + ib.w;
+        }));
+        emit('M' + minRight + ' ' + portalOutY + 'L' + coreSideX + ' ' + portalOutY, false, true);
+        emit('M' + coreSideX + ' ' + portalOutY + 'L' + coreSideX + ' ' + (coreIcon.y + coreIcon.h / 2), false, true);
+        emit('M' + coreSideX + ' ' + (coreIcon.y + coreIcon.h / 2) + 'L' + (coreIcon.x + coreIcon.w) + ' ' + (coreIcon.y + coreIcon.h / 2), false, true);
         orderedSys.forEach(function (n) {
-          emit('M' + (n.x + n.w) + ' ' + (n.y + n.h / 2) + 'L' + (n.x + n.w) + ' ' + portalOutY, false, true);
+          var ib = iconBox(n), y = ib.y + ib.h / 2;
+          emit('M' + (ib.x + ib.w) + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + portalOutY, false, true);
         });
       }
       var linkedAgents = [], freeAgents = [];
@@ -921,10 +946,12 @@
       });
       if (freeAgents.length) {
         var freeRailY = Math.min.apply(null, freeAgents.map(function (n) { return n.y; })) - 22;
-        var freeMax = Math.max.apply(null, freeAgents.map(function (n) { return n.x + n.w / 2; }));
+        var freeChannels = freeAgents.map(function (n) { return n.x + n.w + 14; });
+        var freeMax = Math.max.apply(null, freeChannels);
         emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + freeRailY + 'L' + freeMax + ' ' + freeRailY, true, false);
-        freeAgents.forEach(function (n) {
-          emit('M' + (n.x + n.w / 2) + ' ' + freeRailY + 'L' + (n.x + n.w / 2) + ' ' + n.y, true, false);
+        freeAgents.forEach(function (n, fi) {
+          var ib = iconBox(n), y = ib.y + ib.h / 2, chX = freeChannels[fi];
+          emit('M' + chX + ' ' + freeRailY + 'L' + chX + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + y, true, false);
         });
       }
       var hpBuses = dualHoneypotBuses();
@@ -932,9 +959,11 @@
         hpBuses.ingress.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
         hpBuses.report.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
       } else {
+        var fallbackCore = coreIconBox();
         hpNodes.forEach(function (n) {
-          // custom scatter: connect directly to the platform edge
-          emit(pathBoxToPoint(n, CORE.cx + CORE.ox - 38, CORE.cy + CORE.oy), false, true);
+          // custom scatter: connect directly to the platform icon
+          var ib = iconBox(n);
+          emit(pathBoxToPoint(ib, fallbackCore.x, fallbackCore.y + fallbackCore.h / 2), false, true);
         });
       }
       for (; i < edgePool.length; i++) {
@@ -996,9 +1025,9 @@
           prefix: 'tpiso', isHit: true, accent: 'var(--theme-accent, #3b82f6)', scale: 1.18,
         });
       }
-      var cardX = cx - 86, cardY = cy - 82, cardW = 172, cardH = 46;
+      var cardX = cx - 86, cardY = cy - 92, cardW = 172, cardH = 64;
       el('line', {
-        x1: cx, y1: cy - 18, x2: cx, y2: cardY + cardH + 2,
+        x1: cx, y1: cy - 4, x2: cx, y2: cardY + cardH + 2,
         stroke: 'var(--iso-tether)', 'stroke-width': 1,
       }, g);
       el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'var(--theme-accent, #3b82f6)' }, g);
@@ -1011,6 +1040,9 @@
       t.textContent = {{ _('AgentCapture 平台') | tojson }};
       var sub = el('text', { x: cardX + 12, y: cardY + 36, class: 'meta' }, g);
       sub.textContent = 'Control Plane · Core';
+      var ip = el('text', { x: cardX + 12, y: cardY + 52, class: 'meta',
+        style: 'fill:var(--foreground);font-size:9.5px' }, g);
+      ip.textContent = 'IP · ' + PLATFORM_IP;
       return g;
     }
 
@@ -1024,33 +1056,34 @@
       g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
       var dotColor = n.sys.enabled ? 'var(--success, #34d399)' : 'var(--warning, #f59e0b)';
+      var iconCx = n.w / 2, iconCy = n.h - 18;
       if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(g, 34, n.h - 24, n.sys.enabled ? 'gateway-cyan' : 'gateway-red', {
+        IsoTopo.drawPedestalNode(g, iconCx, iconCy, n.sys.enabled ? 'gateway-cyan' : 'gateway-red', {
           prefix: 'tpiso', isHit: false, accent: dotColor, scale: 0.88,
         });
       }
-      var cardX = 68, cardY = 10, cardW = n.w - 72, cardH = 62;
+      var cardX = 5, cardY = 2, cardW = n.w - 10, cardH = 58;
       el('line', {
-        x1: 52, y1: n.h - 32, x2: cardX, y2: cardY + cardH / 2,
+        x1: iconCx, y1: iconCy - 30, x2: iconCx, y2: cardY + cardH + 2,
         stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
       }, g);
-      el('circle', { cx: cardX, cy: cardY + cardH / 2, r: 1.6, fill: 'var(--theme-accent, #3b82f6)' }, g);
+      el('circle', { cx: iconCx, cy: cardY + cardH + 2, r: 1.6, fill: dotColor }, g);
       el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, g);
       el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: dotColor }, g);
       var name = el('text', { x: cardX + 21, y: cardY + 21, class: 'name' }, g);
-      name.textContent = n.sys.name.length > 13 ? n.sys.name.slice(0, 12) + '…' : n.sys.name;
-      var domain = el('text', { x: cardX + 12, y: cardY + 37, class: 'meta' }, g);
+      name.textContent = n.sys.name.length > 14 ? n.sys.name.slice(0, 13) + '…' : n.sys.name;
+      var domain = el('text', { x: cardX + 12, y: cardY + 38, class: 'meta' }, g);
       var domStr = n.sys.domain || '';
-      domain.textContent = domStr.length > 20 ? domStr.slice(0, 19) + '…' : domStr;
-      var st = el('text', { x: cardX + 12, y: cardY + 53, class: 'badge',
+      domain.textContent = domStr.length > 22 ? domStr.slice(0, 21) + '…' : domStr;
+      var st = el('text', { x: cardX + 12, y: cardY + 54, class: 'badge',
         style: 'fill:' + dotColor }, g);
       st.textContent = n.sys.enabled ? {{ _('运行中') | tojson }} : {{ _('已暂停') | tojson }};
       if (n.sys.configs.length) {
         var count = String(n.sys.configs.length);
         var bw = 28 + count.length * 7;
-        el('rect', { x: cardX + cardW - bw - 8, y: cardY + 41, width: bw, height: 16, rx: 4,
+        el('rect', { x: cardX + cardW - bw - 8, y: cardY + 40, width: bw, height: 16, rx: 4,
           style: 'fill:rgba(59,130,246,0.12);stroke:rgba(59,130,246,0.35);stroke-width:0.8' }, g);
-        var cnt = el('text', { x: cardX + cardW - 8 - bw / 2, y: cardY + 52, 'text-anchor': 'middle', class: 'cfg',
+        var cnt = el('text', { x: cardX + cardW - 8 - bw / 2, y: cardY + 51, 'text-anchor': 'middle', class: 'cfg',
           style: 'fill:var(--theme-accent, #3b82f6)' }, g);
         cnt.textContent = count + ' 配置';
       }
@@ -1167,6 +1200,11 @@
         // no bounds: nodes follow the pointer freely (pan to recover strays)
         n.x = drag.ox + dxw;
         n.y = drag.oy + dyw;
+        // Unattributed agents feed the internet entry rail: keep headroom
+        // above their card so the rail never leaves the canvas.
+        if (n.a && !(n.a.system_id != null && sysById[String(n.a.system_id)])) {
+          n.y = Math.max(AGENT_BAND_Y, n.y);
+        }
         renderGuides(snapGuides(n, n.w, n.h));
         g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
         drawEdges();
@@ -1190,14 +1228,15 @@
         title.textContent += ' · ' + {{ _('上线于') | tojson }} + ' ' + n.a.system_domain;
       }
       el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
+      var iconCx = n.w / 2, iconCy = n.h - 16;
       if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(g, 26, n.h - 16, 'iam-prism', {
+        IsoTopo.drawPedestalNode(g, iconCx, iconCy, 'iam-prism', {
           prefix: 'tpiso', isHit: true, accent: '#f43f5e', scale: 0.72,
         });
       }
-      var cardX = 52, cardY = 6, cardW = n.w - 54, cardH = 46;
+      var cardX = 5, cardY = 2, cardW = n.w - 10, cardH = 44;
       el('line', {
-        x1: 38, y1: n.h - 24, x2: cardX, y2: cardY + cardH / 2,
+        x1: iconCx, y1: iconCy - 28, x2: iconCx, y2: cardY + cardH + 2,
         stroke: 'rgba(220,120,148,0.55)', 'stroke-width': 1,
       }, g);
       el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 8 }, g);
@@ -1275,8 +1314,8 @@
       // internet boundary
       zonePanel({ x: INT.cx + INT.ox - 92, y: INT.cy + INT.oy - 108, w: 184, h: 170 },
                 'blue', {{ _('互联网入口') | tojson }}, null);
-      // platform control zone
-      zonePanel({ x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 110, w: 196, h: 174 },
+      // platform control zone — taller top so the title pill clears the card
+      zonePanel({ x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 122, w: 196, h: 186 },
                 'blue', {{ _('平台控制区') | tojson }}, null);
       // agent groups around their entry portal
       Object.keys(agentGroups).forEach(function (key) {
@@ -1351,18 +1390,12 @@
         n.y = sysBaseY;
         if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       });
+      var bandX = Math.max(700, sysNodes.reduce(function (m, n) {
+        return Math.max(m, n.x + n.w);
+      }, 0) + 40);
       agentNodes.forEach(function (n, i) {
-        var sys = n.a.system_id == null ? null : sysById[String(n.a.system_id)];
-        if (!sys) {
-          n.x = 700 + i * 196; n.y = 12;
-        } else {
-          var group = agentGroups[String(n.a.system_id)] || [n.a];
-          var idx = Math.max(0, group.indexOf(n.a));
-          var count = Math.max(1, group.length);
-          var sysCx = sys.x + sys.w / 2;
-          n.x = Math.max(20, Math.min(W - 204, sysCx - ((count - 1) * 196) / 2 - 92 + idx * 196));
-          n.y = sys.y - 58 - 44;
-        }
+        n.x = Math.max(20, Math.min(W - 204, bandX + i * 196));
+        n.y = AGENT_BAND_Y;
         if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
       });
       var hpCount = hpNodes.length;

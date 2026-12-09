@@ -7069,7 +7069,15 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
             select(DockerHoneypot).where(DockerHoneypot.status == "running")
         ).all()
     ]
+    platform_host = (
+        request.headers.get("x-forwarded-host")
+        or request.headers.get("host")
+        or request.url.hostname
+        or ""
+    )
+    platform_ip = platform_host.split(":", 1)[0].strip()
     canvas_data = {
+        "platform_ip": platform_ip,
         "systems": [
             {
                 "id": row["id"],
