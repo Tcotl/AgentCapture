@@ -253,7 +253,7 @@
   .pal-row b { margin-left:auto; font-family:"Fira Code",monospace; font-size:10.5px; font-weight:600; color:var(--muted-foreground); }
   #topo-stage .topo-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #topo-stage .topo-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
-  #topo-stage .topo-viewport.is-panning { cursor: grabbing; }
+  #topo-stage .topo-viewport.is-panning, #topo-stage .topo-viewport.is-orbiting { cursor: grabbing; }
   #topo-stage .topo-world { position: absolute; top: 0; left: 0; transform-origin: top left; will-change: transform; }
   #topo-stage .topo-world > svg {
     position: absolute; left: -1200px; top: -400px; width: 2400px; height: 1600px; overflow: visible;
@@ -282,6 +282,12 @@
   #topo-stage .hud-legend span { display: inline-flex; align-items: center; gap: 6px; }
   #topo-stage .hud-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   #topo-stage .hud-legend .line { width: 16px; height: 1.5px; border-radius: 0; }
+  #topo-stage .hud-view { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; }
+  #topo-stage .hud-view button { width: 28px; height: 28px; border-radius: 8px; border: 0;
+    background: transparent; color: var(--topo-text-soft); cursor: pointer; font-size: 14px; }
+  #topo-stage .hud-view button:hover { background: var(--topo-badge-bg); color: var(--topo-text-strong); }
+  #topo-stage #topoViewReadout { width: 78px; text-align: center; font: 10px ui-monospace, "SF Mono", monospace;
+    color: var(--topo-text-soft); white-space: nowrap; }
   #topo-stage .hud-zoom { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; }
   #topo-stage .hud-zoom button { width: 28px; height: 28px; border-radius: 8px; border: 0;
     background: transparent; color: var(--topo-text-soft); cursor: pointer; font-size: 15px; }
@@ -351,6 +357,14 @@
   #topo-stage .node-badge.warn { color: var(--topo-badge-warn-text); background: var(--topo-badge-warn-bg); border-color: var(--topo-badge-warn-border); }
   #topo-stage .node-badge.ok { color: var(--topo-badge-ok-text); background: var(--topo-badge-ok-bg); border-color: var(--topo-badge-ok-border); }
   #topo-stage .node-badge.hit { color: var(--topo-badge-hit-text); background: var(--topo-badge-hit-bg); font-weight: 600; }
+  #topo-stage.is-viewed .node-card { min-width:92px; max-width:104px; padding:4px 7px; }
+  #topo-stage.is-viewed .node-card .sub, #topo-stage.is-viewed .node-card .node-badge { display:none; }
+  #topo-stage.is-viewed .node-card .name { font-size:9.5px; gap:4px; }
+  #topo-stage.is-viewed .node-card .dot { width:5px; height:5px; flex-basis:5px; }
+  #topo-stage.is-viewed .node-card:hover { min-width:148px; max-width:224px; padding:6px 10px; }
+  #topo-stage.is-viewed .node-card:hover .sub, #topo-stage.is-viewed .node-card:hover .node-badge { display:block; }
+  #topo-stage.is-viewed .node-card:hover .name { font-size:12px; gap:6px; }
+
 
   #topo-stage .edge-pill { position: absolute; transform: translate(-50%, -50%); pointer-events: none;
     padding: 2px 7px; border-radius: 5px; font-size: 10px; line-height: 1.3; white-space: nowrap;
@@ -607,13 +621,23 @@
         <span><i style="background:var(--topo-accent-rose)"></i>{{ _('反制上线') }}</span>
         <span><i style="background:var(--topo-accent-amber)"></i>{{ _('平台控制') }}</span>
         <span><i class="line" style="background:var(--topo-edge-risk)"></i>{{ _('风险链路') }}</span>
-        <span style="color:var(--topo-text-faint)">{{ _('拖拽节点自由布局 · 滚轮缩放 · 点击查看详情') }}</span>
+        <span style="color:var(--topo-text-faint)">{{ _('拖拽节点自由布局 · Option/右键拖拽旋转视角 · 滚轮缩放') }}</span>
       </div>
-      <div class="hud-zoom hud-capsule">
-        <button id="topoZoomOut" type="button" title="{{ _('缩小') }}">−</button>
-        <span id="topoZoomPct">100%</span>
-        <button id="topoZoomIn" type="button" title="{{ _('放大') }}">+</button>
-        <button id="topoFit" type="button" title="{{ _('适配画布') }}">⛶</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="hud-view hud-capsule">
+          <button id="topoRotateLeft" type="button" title="{{ _('逆时针旋转') }}">↺</button>
+          <span id="topoViewReadout">0° · 100%</span>
+          <button id="topoRotateRight" type="button" title="{{ _('顺时针旋转') }}">↻</button>
+          <button id="topoTiltUp" type="button" title="{{ _('抬高视角') }}">⌃</button>
+          <button id="topoTiltDown" type="button" title="{{ _('降低视角') }}">⌄</button>
+          <button id="topoViewReset" type="button" title="{{ _('重置视角') }}">◎</button>
+        </div>
+        <div class="hud-zoom hud-capsule">
+          <button id="topoZoomOut" type="button" title="{{ _('缩小') }}">−</button>
+          <span id="topoZoomPct">100%</span>
+          <button id="topoZoomIn" type="button" title="{{ _('放大') }}">+</button>
+          <button id="topoFit" type="button" title="{{ _('适配画布') }}">⛶</button>
+        </div>
       </div>
     </footer>
 
@@ -813,6 +837,11 @@
     attacks: {{ _('攻击流量') | tojson }},
     attackSources: {{ _('攻击来源') | tojson }},
     bigScreen: {{ _('态势大屏') | tojson }},
+    rotateLeft: {{ _('逆时针旋转') | tojson }},
+    rotateRight: {{ _('顺时针旋转') | tojson }},
+    tiltUp: {{ _('抬高视角') | tojson }},
+    tiltDown: {{ _('降低视角') | tojson }},
+    viewReset: {{ _('重置视角') | tojson }},
   };
 
   function esc(value) {
@@ -821,11 +850,21 @@
     });
   }
 
+  const CAMERA = { yaw: 0, tilt: 1, cu: 5.5, cv: 5.35 };
   function gridToIso(u, v) {
-    return { x: (u - v) * SX, y: (u + v) * SY };
+    const du = u - CAMERA.cu, dv = v - CAMERA.cv;
+    const c = Math.cos(CAMERA.yaw), s = Math.sin(CAMERA.yaw);
+    const ru = du * c - dv * s;
+    const rv = du * s + dv * c;
+    return { x: (ru - rv) * SX, y: (ru + rv) * SY * CAMERA.tilt };
   }
   function isoToGrid(x, y) {
-    return { u: x / (2 * SX) + y / (2 * SY), v: -x / (2 * SX) + y / (2 * SY) };
+    const a = x / SX;
+    const b = y / (SY * CAMERA.tilt);
+    const du = (a + b) / 2;
+    const dv = (b - a) / 2;
+    const c = Math.cos(-CAMERA.yaw), s = Math.sin(-CAMERA.yaw);
+    return { u: du * c - dv * s, v: du * s + dv * c };
   }
 
   // =========================================================================
@@ -1379,7 +1418,7 @@
     return nodes.map(function (n) {
       const pos = gridToIso(n.u, n.v);
       const cls = `node-card ${n.type} ${n.hit ? 'is-hit' : ''}`;
-      return `<div class="${cls}" data-node-id="${esc(n.id)}" tabindex="0"
+      return `<div class="${cls}" data-node-id="${esc(n.id)}" tabindex="0" title="${esc(n.name)} · ${esc(n.subtitle)}"
         style="left:${pos.x.toFixed(1)}px;top:${(pos.y - n.stemHeight - 4).toFixed(1)}px;z-index:${n.hit ? 24 : 12};">
         <div class="row1">
           <span class="name"><span class="dot" style="background:${n.dot}"></span>${esc(n.name)}</span>
@@ -1418,7 +1457,7 @@
   // Interactions — free node drag in iso space, selection, spotlight
   // =========================================================================
   const state = { selected: null, hovered: null, search: '', drag: null, pan: null,
-    suppressClick: false, mode: 'graph', tx: 0, ty: 0, scale: 0.85 };
+    suppressClick: false, mode: 'graph', orbit: null, tx: 0, ty: 0, scale: 0.85 };
   let currentEdges = [];
 
   function applySearch() {
@@ -1585,6 +1624,16 @@
   }
 
   window.addEventListener('pointermove', function (ev) {
+    if (state.orbit) {
+      const dx = ev.clientX - state.orbit.x;
+      const dy = ev.clientY - state.orbit.y;
+      CAMERA.yaw = normalizeYaw(state.orbit.yaw + dx * 0.008);
+      CAMERA.tilt = clampTilt(state.orbit.tilt - dy * 0.0025);
+      syncCameraMode();
+      updateViewReadout();
+      renderGraph();
+      return;
+    }
     if (state.pan) {
       state.tx = state.pan.tx + (ev.clientX - state.pan.x);
       state.ty = state.pan.ty + (ev.clientY - state.pan.y);
@@ -1614,18 +1663,30 @@
       }
       state.drag = null;
     }
+    if (state.orbit) {
+      state.orbit = null;
+      fitView();
+      VIEWPORT.classList.remove('is-orbiting');
+    }
     if (state.pan) state.pan = null;
     VIEWPORT.classList.remove('is-panning');
   }
   window.addEventListener('pointerup', endPointer);
 
   VIEWPORT.addEventListener('pointerdown', function (ev) {
-    if (ev.button !== 0) return;
     if (ev.target.closest('.node-card') || ev.target.closest('[data-node-id]')) return;
     if (ev.target.closest('.hud-capsule') || ev.target.closest('#topoInspector')) return;
+    if (ev.button === 2 || ev.altKey) {
+      ev.preventDefault();
+      state.orbit = { x: ev.clientX, y: ev.clientY, yaw: CAMERA.yaw, tilt: CAMERA.tilt };
+      VIEWPORT.classList.add('is-orbiting');
+      return;
+    }
+    if (ev.button !== 0) return;
     state.pan = { x: ev.clientX, y: ev.clientY, tx: state.tx, ty: state.ty };
     VIEWPORT.classList.add('is-panning');
   });
+  VIEWPORT.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
   VIEWPORT.addEventListener('wheel', function (ev) {
     ev.preventDefault();
     const rect = VIEWPORT.getBoundingClientRect();
@@ -1640,6 +1701,32 @@
     GRID_PATTERN.setAttribute('patternTransform', `translate(${state.tx.toFixed(1)} ${state.ty.toFixed(1)}) scale(${state.scale.toFixed(4)})`);
     document.getElementById('topoZoomPct').textContent = Math.round(state.scale * 100) + '%';
   }
+  function normalizeYaw(value) {
+    const tau = Math.PI * 2;
+    return ((value % tau) + tau) % tau;
+  }
+  function clampTilt(value) {
+    return Math.min(1.45, Math.max(0.62, value));
+  }
+  function syncCameraMode() {
+    const custom = Math.abs(CAMERA.yaw) > 0.001 || Math.abs(CAMERA.tilt - 1) > 0.001;
+    STAGE.classList.toggle('is-viewed', custom);
+  }
+  function updateViewReadout() {
+    const el = document.getElementById('topoViewReadout');
+    if (!el) return;
+    const deg = Math.round((CAMERA.yaw * 180) / Math.PI);
+    el.textContent = `${deg}° · ${Math.round(CAMERA.tilt * 100)}%`;
+  }
+  function applyCamera(yaw, tilt, refit) {
+    CAMERA.yaw = normalizeYaw(yaw);
+    CAMERA.tilt = clampTilt(tilt);
+    syncCameraMode();
+    updateViewReadout();
+    renderGraph();
+    if (refit) fitView();
+  }
+
   function sceneBounds() {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function add(x, y) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
@@ -1948,6 +2035,23 @@
     const r = VIEWPORT.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.15);
   });
   document.getElementById('topoFit').addEventListener('click', fitView);
+  document.getElementById('topoRotateLeft').addEventListener('click', function () {
+    applyCamera(CAMERA.yaw - Math.PI / 12, CAMERA.tilt, true);
+  });
+  document.getElementById('topoRotateRight').addEventListener('click', function () {
+    applyCamera(CAMERA.yaw + Math.PI / 12, CAMERA.tilt, true);
+  });
+  document.getElementById('topoTiltUp').addEventListener('click', function () {
+    applyCamera(CAMERA.yaw, CAMERA.tilt + 0.1, true);
+  });
+  document.getElementById('topoTiltDown').addEventListener('click', function () {
+    applyCamera(CAMERA.yaw, CAMERA.tilt - 0.1, true);
+  });
+  document.getElementById('topoViewReset').addEventListener('click', function () {
+    applyCamera(0, 1, true);
+  });
+  syncCameraMode();
+  updateViewReadout();
   window.addEventListener('resize', fitView);
 
   document.querySelectorAll('.pal-block').forEach(function (block) {
