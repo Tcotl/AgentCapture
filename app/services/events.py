@@ -982,6 +982,20 @@ def aggregated_attack_sources(
     return items if limit is None else items[:limit]
 
 
+def clean_credential_text(value: object, limit: int = 256) -> str:
+    """Return printable credential text, or '' for protocol noise.
+
+    Telnet/SSH scanners routinely probe with TLS ClientHello or other binary
+    payloads; decoding those with ``errors="replace"`` produced usernames full
+    of control characters and U+FFFD in the credential tables. Keep the raw
+    event for forensics but never present or store such bytes as credentials.
+    """
+    text = str(value or "").strip()
+    if any(ord(ch) < 32 or ord(ch) == 127 or ch == "\ufffd" for ch in text):
+        return ""
+    return text[:limit]
+
+
 def create_credential_observation(
     db: Session,
     *,
@@ -993,7 +1007,11 @@ def create_credential_observation(
     path: str,
     session_id: str,
     source_label: str = "",
-) -> CredentialObservation:
+) -> CredentialObservation | None:
+    username = clean_credential_text(username, 128)
+    password = clean_credential_text(password, 256)
+    if not username and not password:
+        return None
     matches = sorted(
         {word for word in MONITORED_KEYWORDS if word in username.lower() or word in password.lower()}
     )
@@ -1061,13 +1079,33 @@ def session_events(db: Session, session_id: str) -> list[Event]:
     return list(db.scalars(stmt).all())
 
 
-def session_credentials(db: Session, session_id: str) -> list[CredentialObservation]:
+def session_credentials(db: Session, session_id: str) -> list[dict]:
     stmt = (
         select(CredentialObservation)
         .where(CredentialObservation.session_id == session_id)
         .order_by(CredentialObservation.created_at.asc())
     )
-    return list(db.scalars(stmt).all())
+    rows = []
+    for item in db.scalars(stmt).all():
+        username = clean_credential_text(item.username, 128)
+        password = clean_credential_text(item.password, 256)
+        if not username and not password:
+            continue
+        rows.append(
+            {
+                "created_at": item.created_at,
+                "source_ip": item.source_ip,
+                "node_name": item.node_name,
+                "service_name": item.service_name,
+                "username": username,
+                "password": password,
+                "path": item.path,
+                "session_id": item.session_id,
+                "source_label": item.source_label,
+                "matched_keywords_json": item.matched_keywords_json or [],
+            }
+        )
+    return rows
 
 
 def session_detail(db: Session, session_id: str) -> dict | None:
@@ -1209,10 +1247,14 @@ def source_profile(db: Session, source_ip: str) -> dict | None:
         .limit(8)
     ).all()
     for item in credential_rows:
+        username = clean_credential_text(item.username, 128)
+        password = clean_credential_text(item.password, 256)
+        if not username and not password:
+            continue
         credentials.append(
             {
-                "username": item.username,
-                "password": item.password,
+                "username": username,
+                "password": password,
                 "service_name": item.service_name,
                 "path": item.path,
                 "source_label": item.source_label,
@@ -1265,8 +1307,12 @@ def credential_asset_context(
             node_name=node_name,
         )
     ]
-    username_counter = Counter(item.username for item in creds if item.username)
-    password_counter = Counter(item.password for item in creds if item.password)
+    username_counter = Counter(
+        value for item in creds if (value := clean_credential_text(item.username, 128))
+    )
+    password_counter = Counter(
+        value for item in creds if (value := clean_credential_text(item.password, 256))
+    )
     keyword_counter = Counter(
         word for item in creds for word in (item.matched_keywords_json or []) if word
     )
@@ -1285,8 +1331,8 @@ def credential_asset_context(
                 "node_name": item.node_name,
                 "service_name": item.service_name,
                 "source_label": item.source_label,
-                "username": item.username,
-                "password": item.password,
+                "username": clean_credential_text(item.username, 128),
+                "password": clean_credential_text(item.password, 256),
                 "path": item.path,
                 "session_id": item.session_id,
                 "keywords": item.matched_keywords_json or [],

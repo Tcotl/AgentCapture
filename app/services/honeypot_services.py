@@ -362,6 +362,19 @@ def _log_event(service_key: str, port: int, addr: tuple, event_type: str,
         logger.warning("Honeypot event log failed (%s): %s", event_type, exc)
 
 
+def clean_login_field(raw: bytes, limit: int) -> str:
+    """Decode one line of login input, dropping binary protocol noise.
+
+    Scanners probe Telnet/SSH ports with TLS ClientHello and other binary
+    payloads. Treating that as a username produced control characters and
+    U+FFFD in the credential tables, so non-printable input is discarded.
+    """
+    text = raw.decode("utf-8", errors="replace").strip()
+    if any(ord(ch) < 32 or ord(ch) == 127 or ch == "\ufffd" for ch in text):
+        return ""
+    return text[:limit]
+
+
 def parse_credential_form(body: bytes, content_type: str = "") -> dict:
     """Extract username/password from a urlencoded or JSON form body.
 
@@ -1812,13 +1825,14 @@ async def _handle_telnet(reader: asyncio.StreamReader, writer: asyncio.StreamWri
                    session_id=session)
         _ps_log(ps, server_line="telnet login prompt")
         raw = await asyncio.wait_for(reader.readline(), timeout=30)
-        username = raw.decode("utf-8", errors="replace").strip()[:64]
+        username = clean_login_field(raw, 64)
         writer.write(b"Password: ")
         await writer.drain()
         raw = await asyncio.wait_for(reader.readline(), timeout=30)
-        password = raw.decode("utf-8", errors="replace").strip()[:256]
+        password = clean_login_field(raw, 256)
         _log_event(service_key, port, addr, "telnet_login", {
             "username": username, "password_len": len(password),
+            "binary_login": not username and not password,
         }, session_id=session, credential={"username": username, "password": password})
         _ps_log(ps, auth={"username": username, "accepted": True},
                 server_line="Login successful")
