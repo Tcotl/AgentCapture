@@ -8,9 +8,209 @@
   #topo-app { display: flex; gap: 14px; padding: 14px; align-items: stretch; }
   #topo-stage {
     position: relative; flex: 1 1 auto; min-width: 0; height: 820px; overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.10); border-radius: 12px;
-    background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%);
-    color: #e2e2e2; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+    border: 1px solid var(--topo-stage-border); border-radius: 12px;
+    background: var(--topo-stage-bg);
+    color: var(--topo-text); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+    --topo-stage-border: rgba(255,255,255,0.10);
+    --topo-stage-bg: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%);
+    --topo-text: #e2e2e2;
+    --topo-text-soft: #a3a3a3;
+    --topo-text-faint: #737373;
+    --topo-text-strong: #e5e5e5;
+    --topo-grid-line: rgba(255,255,255,0.048);
+    --topo-vignette: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8,8,8,0.34) 100%);
+    --topo-hud-bg: rgba(26,26,26,0.86);
+    --topo-hud-border: rgba(255,255,255,0.09);
+    --topo-hud-shadow: 0 6px 20px rgba(0,0,0,0.34);
+    --topo-well-bg: rgba(23,23,23,0.92);
+    --topo-well-border: rgba(255,255,255,0.075);
+    --topo-card-bg: rgba(27,27,27,0.86);
+    --topo-card-border: rgba(255,255,255,0.075);
+    --topo-card-shadow: 0 6px 18px rgba(0,0,0,0.42);
+    --topo-card-hover-border: rgba(255,255,255,0.64);
+    --topo-card-hover-shadow: 0 12px 26px rgba(0,0,0,0.52);
+    --topo-card-hit-bg: rgba(30,29,29,0.92);
+    --topo-card-hit-border: rgba(255,255,255,0.33);
+    --topo-card-agent-bg: rgba(32,21,25,0.92);
+    --topo-card-agent-border: rgba(222,110,138,0.42);
+    --topo-card-core-border: rgba(139,195,220,0.36);
+    --topo-card-internet-border: rgba(208,108,134,0.40);
+    --topo-card-name: #e6e6e6;
+    --topo-card-sub: #a3a3a3;
+    --topo-badge-bg: rgba(255,255,255,0.045);
+    --topo-badge-border: rgba(255,255,255,0.09);
+    --topo-badge-text: #b8b8b8;
+    --topo-badge-risk-bg: rgba(74,42,50,0.72);
+    --topo-badge-risk-border: rgba(206,116,140,0.28);
+    --topo-badge-risk-text: #d896a7;
+    --topo-badge-warn-bg: rgba(66,56,36,0.72);
+    --topo-badge-warn-border: rgba(204,174,110,0.28);
+    --topo-badge-warn-text: #d4bc8c;
+    --topo-badge-ok-bg: rgba(24,50,39,0.72);
+    --topo-badge-ok-border: rgba(80,180,130,0.28);
+    --topo-badge-ok-text: #9dd9b7;
+    --topo-badge-hit-bg: #d4d4d4;
+    --topo-badge-hit-text: #171717;
+    --topo-edge-risk: rgba(208,108,134,0.82);
+    --topo-edge-warn: rgba(216,184,114,0.78);
+    --topo-edge-neutral: rgba(255,255,255,0.18);
+    --topo-pill-bg: rgba(26,26,26,0.88);
+    --topo-pill-border: rgba(255,255,255,0.09);
+    --topo-pill-text: #a3a3a3;
+    --topo-pill-risk-bg: rgba(45,31,34,0.92);
+    --topo-pill-risk-border: rgba(214,118,144,0.34);
+    --topo-pill-risk-text: #d698a8;
+    --topo-pill-warn-bg: rgba(40,35,26,0.92);
+    --topo-pill-warn-border: rgba(212,184,118,0.28);
+    --topo-pill-warn-text: #cfb98b;
+    --topo-accent-rose: #dc7894;
+    --topo-accent-cyan: #8bc3dc;
+    --topo-accent-amber: #d6ba78;
+    --topo-icon-top: #2a2a2a;
+    --topo-icon-hi: #303030;
+    --topo-icon-left: #1e1e1e;
+    --topo-icon-right: #161616;
+    --topo-icon-deep: #121212;
+    --topo-icon-stroke: rgba(255,255,255,0.34);
+    --topo-icon-hi-stroke: rgba(255,255,255,0.44);
+    --topo-icon-sub: rgba(255,255,255,0.16);
+    --topo-ped-base-fill: rgba(255,255,255,0.015);
+    --topo-ped-base-stroke: rgba(255,255,255,0.09);
+    --topo-ped-hit-fill: rgba(255,255,255,0.03);
+    --topo-ped-hit-stroke: rgba(255,255,255,0.60);
+    --topo-ped-hit-inner: rgba(255,255,255,0.22);
+    --topo-hit-glow: #ffffff;
+    --topo-hit-glow-opacity: 0.13;
+    --topo-node-shadow: #000000;
+    --topo-node-shadow-opacity: 0.56;
+    --topo-tether: rgba(255,255,255,0.13);
+    --topo-tether-active: rgba(255,255,255,0.30);
+    --topo-tether-dot: rgba(255,255,255,0.28);
+    --topo-tether-dot-active: rgba(255,255,255,0.75);
+    --topo-insp-bg: rgba(26,26,26,0.92);
+    --topo-insp-border: rgba(255,255,255,0.09);
+    --topo-insp-shadow: 0 18px 52px rgba(0,0,0,0.48);
+    --topo-insp-section-bg: rgba(255,255,255,0.025);
+    --topo-insp-section-border: rgba(255,255,255,0.07);
+    --topo-insp-title: #ececec;
+    --topo-insp-meta: #9a9a9a;
+    --topo-insp-label: #8f8f8f;
+    --topo-insp-value: #d7d7d7;
+    --topo-insp-code: #b9d3df;
+    --topo-insp-row-bg: rgba(255,255,255,0.03);
+    --topo-insp-row-text: #bdbdbd;
+    --topo-insp-row-soft: #898989;
+    --topo-insp-input-bg: rgba(10,10,10,0.55);
+    --topo-insp-input-border: rgba(255,255,255,0.10);
+    --topo-insp-input-text: #dedede;
+    --topo-insp-link-text: #a9d2e4;
+    --topo-insp-link-border: rgba(139,195,220,0.26);
+    --topo-insp-link-bg: rgba(139,195,220,0.08);
+    --topo-insp-danger-text: #e3a7b7;
+    --topo-insp-danger-border: rgba(220,110,138,0.32);
+    --topo-insp-danger-bg: rgba(74,32,45,0.34);
+    --topo-zone-label-bg: rgba(10,12,16,0.74);
+  }
+  [data-theme="light"] #topo-stage {
+    --topo-stage-border: rgba(15,23,42,0.12);
+    --topo-stage-bg: radial-gradient(ellipse 75% 70% at 50% 48%, #ffffff 0%, #f4f6fa 68%, #ebeef5 100%);
+    --topo-text: #0f172a;
+    --topo-text-soft: #475569;
+    --topo-text-faint: #64748b;
+    --topo-text-strong: #0f172a;
+    --topo-grid-line: rgba(37,99,235,0.10);
+    --topo-vignette: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(15,23,42,0.10) 100%);
+    --topo-hud-bg: rgba(255,255,255,0.90);
+    --topo-hud-border: rgba(15,23,42,0.12);
+    --topo-hud-shadow: 0 6px 20px rgba(15,23,42,0.12);
+    --topo-well-bg: rgba(248,250,252,0.96);
+    --topo-well-border: rgba(15,23,42,0.12);
+    --topo-card-bg: rgba(255,255,255,0.94);
+    --topo-card-border: rgba(15,23,42,0.14);
+    --topo-card-shadow: 0 6px 18px rgba(15,23,42,0.12);
+    --topo-card-hover-border: rgba(37,99,235,0.45);
+    --topo-card-hover-shadow: 0 12px 26px rgba(15,23,42,0.18);
+    --topo-card-hit-bg: #ffffff;
+    --topo-card-hit-border: rgba(15,23,42,0.30);
+    --topo-card-agent-bg: rgba(255,241,242,0.96);
+    --topo-card-agent-border: rgba(190,18,60,0.24);
+    --topo-card-core-border: rgba(37,99,235,0.28);
+    --topo-card-internet-border: rgba(190,18,60,0.26);
+    --topo-card-name: #0f172a;
+    --topo-card-sub: #475569;
+    --topo-badge-bg: rgba(15,23,42,0.05);
+    --topo-badge-border: rgba(15,23,42,0.10);
+    --topo-badge-text: #475569;
+    --topo-badge-risk-bg: rgba(190,18,60,0.08);
+    --topo-badge-risk-border: rgba(190,18,60,0.22);
+    --topo-badge-risk-text: #be123c;
+    --topo-badge-warn-bg: rgba(180,120,20,0.10);
+    --topo-badge-warn-border: rgba(180,120,20,0.25);
+    --topo-badge-warn-text: #92400e;
+    --topo-badge-ok-bg: rgba(5,150,105,0.09);
+    --topo-badge-ok-border: rgba(5,150,105,0.22);
+    --topo-badge-ok-text: #047857;
+    --topo-badge-hit-bg: #0f172a;
+    --topo-badge-hit-text: #ffffff;
+    --topo-edge-risk: rgba(190,18,60,0.64);
+    --topo-edge-warn: rgba(180,120,20,0.70);
+    --topo-edge-neutral: rgba(37,99,235,0.30);
+    --topo-pill-bg: rgba(255,255,255,0.92);
+    --topo-pill-border: rgba(15,23,42,0.12);
+    --topo-pill-text: #475569;
+    --topo-pill-risk-bg: rgba(255,241,242,0.96);
+    --topo-pill-risk-border: rgba(190,18,60,0.22);
+    --topo-pill-risk-text: #be123c;
+    --topo-pill-warn-bg: rgba(255,251,235,0.96);
+    --topo-pill-warn-border: rgba(180,120,20,0.22);
+    --topo-pill-warn-text: #92400e;
+    --topo-accent-rose: #be123c;
+    --topo-accent-cyan: #0369a1;
+    --topo-accent-amber: #b45309;
+    --topo-icon-top: #f1f5f9;
+    --topo-icon-hi: #ffffff;
+    --topo-icon-left: #dbeafe;
+    --topo-icon-right: #bfdbfe;
+    --topo-icon-deep: #cbd5e1;
+    --topo-icon-stroke: #64748b;
+    --topo-icon-hi-stroke: #2563eb;
+    --topo-icon-sub: rgba(30,64,175,0.35);
+    --topo-ped-base-fill: rgba(37,99,235,0.05);
+    --topo-ped-base-stroke: rgba(15,23,42,0.16);
+    --topo-ped-hit-fill: rgba(255,255,255,0.35);
+    --topo-ped-hit-stroke: rgba(37,99,235,0.65);
+    --topo-ped-hit-inner: rgba(37,99,235,0.30);
+    --topo-hit-glow: #2563eb;
+    --topo-hit-glow-opacity: 0.12;
+    --topo-node-shadow: #0f172a;
+    --topo-node-shadow-opacity: 0.14;
+    --topo-tether: rgba(15,23,42,0.18);
+    --topo-tether-active: rgba(15,23,42,0.45);
+    --topo-tether-dot: rgba(15,23,42,0.28);
+    --topo-tether-dot-active: rgba(15,23,42,0.72);
+    --topo-insp-bg: rgba(255,255,255,0.96);
+    --topo-insp-border: rgba(15,23,42,0.12);
+    --topo-insp-shadow: 0 18px 52px rgba(15,23,42,0.18);
+    --topo-insp-section-bg: rgba(15,23,42,0.03);
+    --topo-insp-section-border: rgba(15,23,42,0.08);
+    --topo-insp-title: #0f172a;
+    --topo-insp-meta: #64748b;
+    --topo-insp-label: #64748b;
+    --topo-insp-value: #334155;
+    --topo-insp-code: #0369a1;
+    --topo-insp-row-bg: rgba(15,23,42,0.035);
+    --topo-insp-row-text: #334155;
+    --topo-insp-row-soft: #64748b;
+    --topo-insp-input-bg: #ffffff;
+    --topo-insp-input-border: rgba(15,23,42,0.14);
+    --topo-insp-input-text: #0f172a;
+    --topo-insp-link-text: #0369a1;
+    --topo-insp-link-border: rgba(37,99,235,0.24);
+    --topo-insp-link-bg: rgba(37,99,235,0.07);
+    --topo-insp-danger-text: #be123c;
+    --topo-insp-danger-border: rgba(190,18,60,0.24);
+    --topo-insp-danger-bg: rgba(190,18,60,0.07);
+    --topo-zone-label-bg: rgba(255,255,255,0.92);
   }
   #topo-palette { flex: 0 0 196px; width: 196px; display:flex; flex-direction:column; gap:8px;
     max-height: 820px; overflow-y:auto; scrollbar-width:thin; border:1px solid var(--border);
@@ -42,40 +242,59 @@
   #topo-stage .topo-world > svg {
     position: absolute; left: -1200px; top: -400px; width: 2400px; height: 1600px; overflow: visible;
   }
-  #topo-stage .topo-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 15;
-    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8,8,8,0.34) 100%); }
+  #topo-stage .topo-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 15; background: var(--topo-vignette); }
   #topo-stage .topo-hud { position: absolute; z-index: 30; pointer-events: none; }
-  #topo-stage .hud-capsule { pointer-events: auto; border: 1px solid rgba(255,255,255,0.09);
-    background: rgba(26,26,26,0.86); backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0,0,0,0.34); }
+  #topo-stage .hud-capsule { pointer-events: auto; border: 1px solid var(--topo-hud-border);
+    background: var(--topo-hud-bg); backdrop-filter: blur(12px); box-shadow: var(--topo-hud-shadow); }
   #topo-stage .hud-top { top: 12px; left: 12px; right: 12px; display: flex; align-items: flex-start;
     justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   #topo-stage .hud-dock { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 16px; }
   #topo-stage .hud-well { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
-    border-radius: 12px; border: 1px solid rgba(255,255,255,0.075); background: rgba(23,23,23,0.92); }
-  #topo-stage .hud-well svg { width: 14px; height: 14px; color: #9a9a9a; flex: 0 0 14px; }
+    border-radius: 12px; border: 1px solid var(--topo-well-border); background: var(--topo-well-bg); }
+  #topo-stage .hud-well svg { width: 14px; height: 14px; color: var(--topo-text-soft); flex: 0 0 14px; }
   #topo-stage .hud-well input { width: 220px; border: 0; outline: 0; background: transparent;
-    color: #e5e5e5; font-size: 13px; }
-  #topo-stage .hud-well input::placeholder { color: #737373; }
+    color: var(--topo-text-strong); font-size: 13px; }
+  #topo-stage .hud-well input::placeholder { color: var(--topo-text-faint); }
   #topo-stage .hud-count { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
-    border-radius: 12px; border: 1px solid rgba(255,255,255,0.075); background: rgba(23,23,23,0.92);
-    font-size: 12px; color: #a3a3a3; white-space: nowrap; }
-  #topo-stage .hud-count b { color: #e5e5e5; font-weight: 500; }
+    border-radius: 12px; border: 1px solid var(--topo-well-border); background: var(--topo-well-bg);
+    font-size: 12px; color: var(--topo-text-soft); white-space: nowrap; }
+  #topo-stage .hud-count b { color: var(--topo-text-strong); font-weight: 500; }
   #topo-stage .hud-bottom { left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center;
     justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   #topo-stage .hud-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-    padding: 7px 12px; border-radius: 12px; font-size: 11px; color: #a3a3a3; }
+    padding: 7px 12px; border-radius: 12px; font-size: 11px; color: var(--topo-text-soft); }
   #topo-stage .hud-legend span { display: inline-flex; align-items: center; gap: 6px; }
   #topo-stage .hud-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   #topo-stage .hud-legend .line { width: 16px; height: 1.5px; border-radius: 0; }
   #topo-stage .hud-zoom { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; }
   #topo-stage .hud-zoom button { width: 28px; height: 28px; border-radius: 8px; border: 0;
-    background: transparent; color: #d4d4d4; cursor: pointer; font-size: 15px; }
-  #topo-stage .hud-zoom button:hover { background: rgba(255,255,255,0.07); }
-  #topo-stage #topoZoomPct { width: 46px; text-align: center; font: 11px ui-monospace, "SF Mono", monospace; color: #c9c9c9; }
+    background: transparent; color: var(--topo-text-soft); cursor: pointer; font-size: 15px; }
+  #topo-stage .hud-zoom button:hover { background: var(--topo-badge-bg); }
+  #topo-stage #topoZoomPct { width: 46px; text-align: center; font: 11px ui-monospace, "SF Mono", monospace; color: var(--topo-text-soft); }
 
   #topo-stage #topoZonesLayer, #topo-stage #topoEdgesLayer, #topo-stage #topoNodesLayer, #topo-stage #topoTethersLayer { pointer-events: none; }
   #topo-stage #topoNodesLayer g[data-node-id] { pointer-events: all; cursor: pointer; }
   #topo-stage .topo-dimmable { transition: opacity 220ms cubic-bezier(0.22,1,0.36,1); }
+  #topo-stage .topo-grid-line { stroke: var(--topo-grid-line); }
+  #topo-stage .topo-zone-shape { fill: var(--topo-zone-fill); stroke: var(--topo-zone-stroke); stroke-width:1; stroke-dasharray:4 4; }
+  #topo-stage .topo-zone-corner { stroke: var(--topo-zone-corner); stroke-width:1.35; }
+  #topo-stage .topo-zone-label { fill: var(--topo-zone-label-bg); stroke: var(--topo-zone-stroke); stroke-width:0.8; }
+  #topo-stage .topo-zone-text { fill: var(--topo-zone-text); font-size:12px; font-weight:500; }
+  #topo-stage [data-zone="zone-portal"] { --topo-zone-fill:rgba(111,166,191,0.09); --topo-zone-stroke:rgba(139,195,220,0.24); --topo-zone-corner:rgba(139,195,220,0.48); --topo-zone-text:rgba(182,206,218,0.58); }
+  #topo-stage [data-zone="zone-hp"] { --topo-zone-fill:rgba(255,255,255,0.055); --topo-zone-stroke:rgba(255,255,255,0.14); --topo-zone-corner:rgba(255,255,255,0.34); --topo-zone-text:rgba(195,195,195,0.54); }
+  #topo-stage [data-zone="zone-agent"] { --topo-zone-fill:rgba(196,107,125,0.08); --topo-zone-stroke:rgba(212,120,144,0.24); --topo-zone-corner:rgba(212,120,144,0.48); --topo-zone-text:rgba(216,174,184,0.58); }
+  #topo-stage [data-zone="zone-core"] { --topo-zone-fill:rgba(201,165,104,0.10); --topo-zone-stroke:rgba(214,182,120,0.25); --topo-zone-corner:rgba(214,182,120,0.50); --topo-zone-text:rgba(214,198,166,0.58); }
+  [data-theme="light"] #topo-stage [data-zone="zone-portal"] { --topo-zone-fill:rgba(59,130,246,0.06); --topo-zone-stroke:rgba(37,99,235,0.24); --topo-zone-corner:rgba(37,99,235,0.55); --topo-zone-text:#1d4ed8; }
+  [data-theme="light"] #topo-stage [data-zone="zone-hp"] { --topo-zone-fill:rgba(100,116,139,0.06); --topo-zone-stroke:rgba(71,85,105,0.20); --topo-zone-corner:rgba(71,85,105,0.40); --topo-zone-text:#334155; }
+  [data-theme="light"] #topo-stage [data-zone="zone-agent"] { --topo-zone-fill:rgba(190,18,60,0.055); --topo-zone-stroke:rgba(190,18,60,0.22); --topo-zone-corner:rgba(190,18,60,0.50); --topo-zone-text:#be123c; }
+  [data-theme="light"] #topo-stage [data-zone="zone-core"] { --topo-zone-fill:rgba(180,120,20,0.065); --topo-zone-stroke:rgba(180,120,20,0.22); --topo-zone-corner:rgba(180,120,20,0.50); --topo-zone-text:#92400e; }
+  #topo-stage .topo-edge { fill:none; stroke-width:1.25; stroke-linecap:round; }
+  #topo-stage .topo-edge.risk { stroke:var(--topo-edge-risk); }
+  #topo-stage .topo-edge.warning { stroke:var(--topo-edge-warn); }
+  #topo-stage .topo-edge.neutral { stroke-width:1.05; stroke:var(--topo-edge-neutral); }
+  #topo-stage .topo-ped-hit { fill:var(--topo-ped-hit-fill); stroke:var(--topo-ped-hit-stroke); stroke-width:1.2; }
+  #topo-stage .topo-ped-hit-inner { fill:none; stroke:var(--topo-ped-hit-inner); stroke-width:0.8; }
+  #topo-stage .topo-ped-base { fill:var(--topo-ped-base-fill); stroke:var(--topo-ped-base-stroke); stroke-width:0.8; }
   #topo-stage .topo-dimmed { opacity: 0.14 !important; }
   #topo-stage .topo-node { transition: opacity 220ms ease, transform 220ms ease; }
   #topo-stage .topo-node:hover .iso-icon-lift { transform: translateY(-3px); }
@@ -88,82 +307,82 @@
 
   #topo-stage .node-card { position: absolute; transform: translate(-50%, -100%);
     min-width: 148px; max-width: 224px; padding: 6px 10px 7px; border-radius: 10px;
-    background: rgba(27,27,27,0.86); border: 1px solid rgba(255,255,255,0.075);
-    box-shadow: 0 6px 18px rgba(0,0,0,0.42); backdrop-filter: blur(8px);
+    background: var(--topo-card-bg); border: 1px solid var(--topo-card-border);
+    box-shadow: var(--topo-card-shadow); backdrop-filter: blur(8px);
     pointer-events: auto; cursor: pointer; white-space: nowrap; user-select: none;
     transition: opacity 220ms ease, transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
   #topo-stage .node-card:hover, #topo-stage .node-card.is-selected {
-    transform: translate(-50%, calc(-100% - 3px)); border-color: rgba(255,255,255,0.64);
-    box-shadow: 0 12px 26px rgba(0,0,0,0.52); z-index: 60 !important; }
-  #topo-stage .node-card.is-hit { background: rgba(30,29,29,0.92); border-color: rgba(255,255,255,0.33); }
-  #topo-stage .node-card.agent { border-color: rgba(222,110,138,0.42); background: rgba(32,21,25,0.92); }
-  #topo-stage .node-card.core { border-color: rgba(139,195,220,0.36); }
+    transform: translate(-50%, calc(-100% - 3px)); border-color: var(--topo-card-hover-border);
+    box-shadow: var(--topo-card-hover-shadow); z-index: 60 !important; }
+  #topo-stage .node-card.is-hit { background: var(--topo-card-hit-bg); border-color: var(--topo-card-hit-border); }
+  #topo-stage .node-card.agent { border-color: var(--topo-card-agent-border); background: var(--topo-card-agent-bg); }
+  #topo-stage .node-card.core { border-color: var(--topo-card-core-border); }
   #topo-stage .node-card.hp { min-width: 136px; max-width: 172px; padding: 5px 8px 6px; }
-  #topo-stage .node-card.internet { border-color: rgba(208,108,134,0.40); }
+  #topo-stage .node-card.internet { border-color: var(--topo-card-internet-border); }
   #topo-stage .node-card .row1 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   #topo-stage .node-card .row2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
   #topo-stage .node-card .name { display: flex; align-items: center; gap: 6px; min-width: 0;
-    font: 500 12px ui-monospace, "SF Mono", monospace; color: #e6e6e6; letter-spacing: -0.01em;
+    font: 500 12px ui-monospace, "SF Mono", monospace; color: var(--topo-card-name); letter-spacing: -0.01em;
     overflow: hidden; text-overflow: ellipsis; }
   #topo-stage .node-card.hp .name { font-size: 11px; }
   #topo-stage .node-card .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
-  #topo-stage .node-card .sub { color: #a3a3a3; font: 11px ui-monospace, "SF Mono", monospace;
+  #topo-stage .node-card .sub { color: var(--topo-card-sub); font: 11px ui-monospace, "SF Mono", monospace;
     overflow: hidden; text-overflow: ellipsis; }
   #topo-stage .node-card.hp .sub { font-size: 10px; }
   #topo-stage .node-badge { flex: 0 0 auto; font-size: 10px; line-height: 1; padding: 3px 5px;
-    border-radius: 4px; border: 1px solid rgba(255,255,255,0.09); color: #b8b8b8; background: rgba(255,255,255,0.045); }
-  #topo-stage .node-badge.risk { color: #d896a7; background: rgba(74,42,50,0.72); border-color: rgba(206,116,140,0.28); }
-  #topo-stage .node-badge.warn { color: #d4bc8c; background: rgba(66,56,36,0.72); border-color: rgba(204,174,110,0.28); }
-  #topo-stage .node-badge.ok { color: #9dd9b7; background: rgba(24,50,39,0.72); border-color: rgba(80,180,130,0.28); }
-  #topo-stage .node-badge.hit { color: #171717; background: #d4d4d4; font-weight: 600; }
+    border-radius: 4px; border: 1px solid var(--topo-badge-border); color: var(--topo-badge-text); background: var(--topo-badge-bg); }
+  #topo-stage .node-badge.risk { color: var(--topo-badge-risk-text); background: var(--topo-badge-risk-bg); border-color: var(--topo-badge-risk-border); }
+  #topo-stage .node-badge.warn { color: var(--topo-badge-warn-text); background: var(--topo-badge-warn-bg); border-color: var(--topo-badge-warn-border); }
+  #topo-stage .node-badge.ok { color: var(--topo-badge-ok-text); background: var(--topo-badge-ok-bg); border-color: var(--topo-badge-ok-border); }
+  #topo-stage .node-badge.hit { color: var(--topo-badge-hit-text); background: var(--topo-badge-hit-bg); font-weight: 600; }
 
   #topo-stage .edge-pill { position: absolute; transform: translate(-50%, -50%); pointer-events: none;
     padding: 2px 7px; border-radius: 5px; font-size: 10px; line-height: 1.3; white-space: nowrap;
-    background: rgba(26,26,26,0.88); border: 1px solid rgba(255,255,255,0.09); color: #a3a3a3;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.38); }
-  #topo-stage .edge-pill.risk { color: #d698a8; border-color: rgba(214,118,144,0.34); background: rgba(45,31,34,0.92); }
-  #topo-stage .edge-pill.warning { color: #cfb98b; border-color: rgba(212,184,118,0.28); background: rgba(40,35,26,0.92); }
+    background: var(--topo-pill-bg); border: 1px solid var(--topo-pill-border); color: var(--topo-pill-text);
+    box-shadow: var(--topo-hud-shadow); }
+  #topo-stage .edge-pill.risk { color: var(--topo-pill-risk-text); border-color: var(--topo-pill-risk-border); background: var(--topo-pill-risk-bg); }
+  #topo-stage .edge-pill.warning { color: var(--topo-pill-warn-text); border-color: var(--topo-pill-warn-border); background: var(--topo-pill-warn-bg); }
 
   #topo-stage #topoInspector { position: absolute; top: 58px; right: 12px; bottom: 12px; width: min(360px, calc(100% - 24px));
     z-index: 50; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px;
-    border: 1px solid rgba(255,255,255,0.09); background: rgba(26,26,26,0.92); backdrop-filter: blur(14px);
-    box-shadow: 0 18px 52px rgba(0,0,0,0.48); transition: transform .24s cubic-bezier(.22,1,.36,1), opacity .18s ease; }
+    border: 1px solid var(--topo-insp-border); background: var(--topo-insp-bg); backdrop-filter: blur(14px);
+    box-shadow: var(--topo-insp-shadow); transition: transform .24s cubic-bezier(.22,1,.36,1), opacity .18s ease; }
   #topo-stage #topoInspector.closed { transform: translateX(108%); opacity: 0; pointer-events: none; }
-  #topo-stage #topoInspector .insp-head { padding: 13px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); display:flex; gap:10px; align-items:flex-start; }
+  #topo-stage #topoInspector .insp-head { padding: 13px 14px; border-bottom: 1px solid var(--topo-insp-section-border); display:flex; gap:10px; align-items:flex-start; }
   #topo-stage #topoInspector .insp-head .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: 0 0 8px; }
   #topo-stage #topoInspector .insp-title { min-width:0; }
-  #topo-stage #topoInspector .insp-title h3 { margin: 0; color: #ececec; font: 600 13px ui-monospace, "SF Mono", monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #topo-stage #topoInspector .insp-title p { margin: 5px 0 0; color:#9a9a9a; font: 11px ui-monospace, "SF Mono", monospace; }
-  #topo-stage #topoInspector .insp-close { margin-left:auto; border:0; background:transparent; color:#a3a3a3; cursor:pointer; font-size:18px; line-height:1; padding:2px 4px; }
+  #topo-stage #topoInspector .insp-title h3 { margin: 0; color: var(--topo-insp-title); font: 600 13px ui-monospace, "SF Mono", monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage #topoInspector .insp-title p { margin: 5px 0 0; color:var(--topo-insp-meta); font: 11px ui-monospace, "SF Mono", monospace; }
+  #topo-stage #topoInspector .insp-close { margin-left:auto; border:0; background:transparent; color:var(--topo-insp-meta); cursor:pointer; font-size:18px; line-height:1; padding:2px 4px; }
   #topo-stage #topoInspector .insp-body { padding: 14px; overflow-y: auto; display:flex; flex-direction:column; gap:12px; font-size:12px; }
-  #topo-stage .insp-section { border:1px solid rgba(255,255,255,0.07); background:rgba(255,255,255,0.025); border-radius:12px; padding:11px 12px; }
-  #topo-stage .insp-label { color:#8f8f8f; font-size:10px; letter-spacing:.08em; text-transform:uppercase; margin-bottom:4px; }
-  #topo-stage .insp-value { color:#d7d7d7; line-height:1.65; overflow-wrap:anywhere; }
-  #topo-stage .insp-value code { color:#b9d3df; font:11px ui-monospace, monospace; }
+  #topo-stage .insp-section { border:1px solid var(--topo-insp-section-border); background:var(--topo-insp-section-bg); border-radius:12px; padding:11px 12px; }
+  #topo-stage .insp-label { color:var(--topo-insp-label); font-size:10px; letter-spacing:.08em; text-transform:uppercase; margin-bottom:4px; }
+  #topo-stage .insp-value { color:var(--topo-insp-value); line-height:1.65; overflow-wrap:anywhere; }
+  #topo-stage .insp-value code { color:var(--topo-insp-code); font:11px ui-monospace, monospace; }
   #topo-stage .insp-list { display:flex; flex-direction:column; gap:6px; }
-  #topo-stage .insp-list-row { display:flex; justify-content:space-between; gap:8px; padding:5px 7px; border-radius:7px; background:rgba(255,255,255,0.03); color:#bdbdbd; font-size:11px; }
-  #topo-stage .insp-list-row span:last-child { color:#898989; }
-  #topo-stage .insp-cfg-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 7px; border-radius:7px; background:rgba(255,255,255,0.03); color:#bdbdbd; font-size:11px; }
+  #topo-stage .insp-list-row { display:flex; justify-content:space-between; gap:8px; padding:5px 7px; border-radius:7px; background:var(--topo-insp-row-bg); color:var(--topo-insp-row-text); font-size:11px; }
+  #topo-stage .insp-list-row span:last-child { color:var(--topo-insp-row-soft); }
+  #topo-stage .insp-cfg-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 7px; border-radius:7px; background:var(--topo-insp-row-bg); color:var(--topo-insp-row-text); font-size:11px; }
   #topo-stage .insp-cfg-row .inf { min-width:0; display:flex; flex-direction:column; gap:2px; }
-  #topo-stage .insp-cfg-row .inf b { color:#d8d8d8; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #topo-stage .insp-cfg-row .inf code { color:#9fc9db; font:10px ui-monospace, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage .insp-cfg-row .inf b { color:var(--topo-insp-value); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage .insp-cfg-row .inf code { color:var(--topo-insp-code); font:10px ui-monospace, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #topo-stage .insp-cfg-row form { margin:0; }
-  #topo-stage .insp-x { border:0; background:transparent; color:#a3a3a3; cursor:pointer; padding:2px 4px; border-radius:5px; }
-  #topo-stage .insp-x:hover { background:rgba(255,255,255,0.07); color:#f0f0f0; }
+  #topo-stage .insp-x { border:0; background:transparent; color:var(--topo-insp-meta); cursor:pointer; padding:2px 4px; border-radius:5px; }
+  #topo-stage .insp-x:hover { background:var(--topo-badge-bg); color:var(--topo-insp-title); }
   #topo-stage .insp-form { display:flex; flex-direction:column; gap:7px; }
-  #topo-stage .insp-form label { display:flex; flex-direction:column; gap:3px; color:#9a9a9a; font-size:10px; }
+  #topo-stage .insp-form label { display:flex; flex-direction:column; gap:3px; color:var(--topo-insp-meta); font-size:10px; }
   #topo-stage .insp-form input, #topo-stage .insp-form select { width:100%; height:28px; border-radius:6px;
-    border:1px solid rgba(255,255,255,0.10); background:rgba(10,10,10,0.55); color:#dedede; padding:0 7px; font-size:11px; outline:none; }
-  #topo-stage .insp-form input:focus, #topo-stage .insp-form select:focus { border-color:rgba(139,195,220,0.5); }
-  #topo-stage .insp-form button { align-self:flex-start; border:1px solid rgba(139,195,220,0.30);
-    background:rgba(139,195,220,0.10); color:#b9e2f0; border-radius:7px; padding:6px 10px; font-size:11px; cursor:pointer; }
-  #topo-stage .insp-danger { border:1px solid rgba(220,110,138,0.32); background:rgba(74,32,45,0.34); color:#e3a7b7;
+    border:1px solid var(--topo-insp-input-border); background:var(--topo-insp-input-bg); color:var(--topo-insp-input-text); padding:0 7px; font-size:11px; outline:none; }
+  #topo-stage .insp-form input:focus, #topo-stage .insp-form select:focus { border-color:var(--topo-insp-link-border); }
+  #topo-stage .insp-form button { align-self:flex-start; border:1px solid var(--topo-insp-link-border);
+    background:var(--topo-insp-link-bg); color:var(--topo-insp-link-text); border-radius:7px; padding:6px 10px; font-size:11px; cursor:pointer; }
+  #topo-stage .insp-danger { border:1px solid var(--topo-insp-danger-border); background:var(--topo-insp-danger-bg); color:var(--topo-insp-danger-text);
     border-radius:7px; padding:7px 10px; font-size:11px; cursor:pointer; }
-  #topo-stage .insp-danger:hover { border-color:rgba(220,110,138,0.56); color:#f4c3cf; }
+  #topo-stage .insp-danger:hover { border-color:var(--topo-insp-danger-border); color:var(--topo-insp-danger-text); }
   #topo-stage .insp-links { display:flex; flex-wrap:wrap; gap:7px; }
   #topo-stage .insp-link { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; border-radius:8px;
-    border:1px solid rgba(139,195,220,0.26); background:rgba(139,195,220,0.08); color:#a9d2e4; text-decoration:none; font-size:11px; }
-  #topo-stage .insp-link:hover { border-color:rgba(139,195,220,0.48); color:#d5eff8; }
+    border:1px solid var(--topo-insp-link-border); background:var(--topo-insp-link-bg); color:var(--topo-insp-link-text); text-decoration:none; font-size:11px; }
+  #topo-stage .insp-link:hover { border-color:var(--topo-card-hover-border); color:var(--topo-insp-title); }
 
   @media (max-width: 1180px) {
     #topo-app { flex-direction: column; }
@@ -239,7 +458,7 @@
     <svg id="topoGridSvg" class="topo-grid" aria-hidden="true">
       <defs>
         <pattern id="topoIsoGrid" width="68" height="34" patternUnits="userSpaceOnUse">
-          <path d="M 0 0 L 68 34 M 68 0 L 0 34" fill="none" stroke="rgba(255,255,255,0.048)" stroke-width="0.9" />
+          <path class="topo-grid-line" d="M 0 0 L 68 34 M 68 0 L 0 34" fill="none" stroke-width="0.9" />
         </pattern>
       </defs>
       <rect id="topoGridRect" width="100%" height="100%" fill="url(#topoIsoGrid)" />
@@ -270,13 +489,13 @@
               <stop offset="100%" stop-color="#9e7d47" stop-opacity="0.045" />
             </linearGradient>
             <radialGradient id="topoHitGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.13" />
-              <stop offset="60%" stop-color="#ffffff" stop-opacity="0.04" />
-              <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+              <stop offset="0%" style="stop-color:var(--topo-hit-glow);stop-opacity:var(--topo-hit-glow-opacity)" />
+              <stop offset="60%" style="stop-color:var(--topo-hit-glow);stop-opacity:0.04" />
+              <stop offset="100%" style="stop-color:var(--topo-hit-glow);stop-opacity:0" />
             </radialGradient>
             <radialGradient id="topoNodeShadow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#000000" stop-opacity="0.56" />
-              <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+              <stop offset="0%" style="stop-color:var(--topo-node-shadow);stop-opacity:var(--topo-node-shadow-opacity)" />
+              <stop offset="100%" style="stop-color:var(--topo-node-shadow);stop-opacity:0" />
             </radialGradient>
           </defs>
           <g id="topoZonesLayer"></g>
@@ -299,21 +518,21 @@
         </div>
         <div class="hud-count" id="topoCounts"></div>
       </div>
-      <div class="hud-capsule" style="padding:7px 10px;border-radius:12px;font-size:11px;color:#a3a3a3;display:flex;align-items:center;gap:9px">
-        <span style="width:6px;height:6px;border-radius:50%;background:#e4e4e4"></span>
+      <div class="hud-capsule" style="padding:7px 10px;border-radius:12px;font-size:11px;color:var(--topo-text-soft);display:flex;align-items:center;gap:9px">
+        <span style="width:6px;height:6px;border-radius:50%;background:var(--topo-text-strong)"></span>
         <span id="topoSummary"></span>
       </div>
     </header>
 
     <footer class="topo-hud hud-bottom">
       <div class="hud-legend hud-capsule">
-        <span><i style="background:#8bc3dc"></i>{{ _('互联网入口') }}</span>
-        <span><i style="background:#e4e4e4"></i>{{ _('接入门户') }}</span>
-        <span><i style="background:#d6ba78"></i>{{ _('蜜罐服务') }}</span>
-        <span><i style="background:#dc7894"></i>{{ _('反制上线') }}</span>
-        <span><i style="background:#c9a568"></i>{{ _('平台控制') }}</span>
-        <span><i class="line" style="background:#cf6d87"></i>{{ _('风险链路') }}</span>
-        <span style="color:#737373">{{ _('拖拽节点自由布局 · 滚轮缩放 · 点击查看详情') }}</span>
+        <span><i style="background:var(--topo-accent-cyan)"></i>{{ _('互联网入口') }}</span>
+        <span><i style="background:var(--topo-text-strong)"></i>{{ _('接入门户') }}</span>
+        <span><i style="background:var(--topo-accent-amber)"></i>{{ _('蜜罐服务') }}</span>
+        <span><i style="background:var(--topo-accent-rose)"></i>{{ _('反制上线') }}</span>
+        <span><i style="background:var(--topo-accent-amber)"></i>{{ _('平台控制') }}</span>
+        <span><i class="line" style="background:var(--topo-edge-risk)"></i>{{ _('风险链路') }}</span>
+        <span style="color:var(--topo-text-faint)">{{ _('拖拽节点自由布局 · 滚轮缩放 · 点击查看详情') }}</span>
       </div>
       <div class="hud-zoom hud-capsule">
         <button id="topoZoomOut" type="button" title="{{ _('缩小') }}">−</button>
@@ -508,7 +727,7 @@
   const internetGrid = savedPair('int', [1.0, 0.9], false);
   NODES.push({
     id: 'internet', type: 'internet', name: T.internet, subtitle: '0.0.0.0/0 · External',
-    dot: '#dc7894', u: internetGrid[0], v: internetGrid[1], stemHeight: 38,
+    dot: 'var(--topo-accent-rose)', u: internetGrid[0], v: internetGrid[1], stemHeight: 38,
     zone: 'zone-portal', icon: 'gateway-red', badge: T.external, badgeType: 'risk', hit: true,
     detail: { kind: '外部攻击入口', desc: '公网流量从这里进入接入拓扑，经门户与蜜罐面分流。' },
   });
@@ -518,7 +737,7 @@
     const p = savedPair(String(s.id), fallback, false);
     NODES.push({
       id: 'sys:' + String(s.id), type: 'portal', name: s.name, subtitle: s.domain,
-      dot: '#8bc3dc', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-portal', icon: 'gateway-cyan',
+      dot: 'var(--topo-accent-cyan)', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-portal', icon: 'gateway-cyan',
       badge: s.enabled ? T.running : T.stopped, badgeType: s.enabled ? 'ok' : 'risk', hit: s.enabled,
       system: s, detail: { kind: '互联网接入门户', domain: s.domain, configs: s.configs || [], enabled: s.enabled },
     });
@@ -529,7 +748,7 @@
     const p = savedPair('hp:' + String(h.key), fallback, true);
     NODES.push({
       id: 'hp:' + String(h.key), type: 'hp', name: h.name, subtitle: ':' + h.port + ' · ' + T.running,
-      dot: '#d6ba78', u: p[0], v: p[1], stemHeight: 36, zone: 'zone-hp',
+      dot: 'var(--topo-accent-amber)', u: p[0], v: p[1], stemHeight: 36, zone: 'zone-hp',
       icon: hpIcon(h.key, h.category), badge: null, badgeType: null, hit: false,
       hp: h, detail: { kind: '蜜罐服务', port: h.port, category: h.category, serviceId: h.service_id },
     });
@@ -540,7 +759,7 @@
     const p = savedPair('agent:' + String(a.id), fallback, false);
     NODES.push({
       id: 'agent:' + String(a.id), type: 'agent', name: a.label, subtitle: a.ip,
-      dot: '#dc7894', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-agent', icon: 'iam-prism',
+      dot: 'var(--topo-accent-rose)', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-agent', icon: 'iam-prism',
       badge: T.agentBadge, badgeType: 'risk', hit: true,
       agent: a, detail: { kind: a.kind === 'c2' ? 'C2 Agent' : 'Managed Beacon', ip: a.ip, systemId: a.system_id },
     });
@@ -549,7 +768,7 @@
   const coreGrid = savedPair('core', [8.5, 8.4], false);
   NODES.push({
     id: 'core', type: 'core', name: T.platform, subtitle: T.control + ' · ' + PLATFORM_IP,
-    dot: '#8bc3dc', u: coreGrid[0], v: coreGrid[1], stemHeight: 42, zone: 'zone-core', icon: 'k8s-worker',
+    dot: 'var(--topo-accent-cyan)', u: coreGrid[0], v: coreGrid[1], stemHeight: 42, zone: 'zone-core', icon: 'k8s-worker',
     badge: T.coreBadge, badgeType: 'ok', hit: true,
     detail: { kind: '平台控制面', ip: PLATFORM_IP, desc: '托管门户接入、蜜罐采集与反制 Agent 数据。' },
   });
@@ -561,22 +780,22 @@
   // Icons — the reference 2.5D hardware set.
   // =========================================================================
   function renderIsoIcon(kind) {
-    const topFill = '#2a2a2a';
-    const leftFill = '#1e1e1e';
-    const rightFill = '#161616';
-    const stroke = 'rgba(255,255,255,0.34)';
-    const subStroke = 'rgba(255,255,255,0.16)';
+    const topFill = 'var(--topo-icon-top)';
+    const leftFill = 'var(--topo-icon-left)';
+    const rightFill = 'var(--topo-icon-right)';
+    const stroke = 'var(--topo-icon-stroke)';
+    const subStroke = 'var(--topo-icon-sub)';
     switch (kind) {
       case 'gateway-red':
       case 'gateway-cyan': {
-        const led = kind === 'gateway-red' ? '#dc7894' : '#8bc3dc';
+        const led = kind === 'gateway-red' ? 'var(--topo-accent-rose)' : 'var(--topo-accent-cyan)';
         return `<g class="iso-icon-lift">
           <polygon points="0,-16 24,-4 0,8 -24,-4" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
           <polygon points="-24,-4 0,8 0,18 -24,6" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
           <polygon points="24,-4 0,8 0,18 24,6" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
           <path d="M -7,-4 L 7,-4 M 0,-8 L 0,0" stroke="${led}" stroke-width="1.6" stroke-linecap="round"/>
           <circle cx="-13" cy="5" r="1.4" fill="${led}"/>
-          <circle cx="-8" cy="7.5" r="1.2" fill="rgba(255,255,255,0.26)"/>
+          <circle cx="-8" cy="7.5" r="1.2" fill="var(--topo-icon-sub)"/>
         </g>`;
       }
       case 'k8s-worker':
@@ -584,23 +803,23 @@
           <polygon points="0,-10 20,0 0,10 -20,0" fill="${topFill}" stroke="${stroke}" stroke-width="0.95"/>
           <polygon points="-20,0 0,10 0,20 -20,10" fill="${leftFill}" stroke="${stroke}" stroke-width="0.95"/>
           <polygon points="20,0 0,10 0,20 20,10" fill="${rightFill}" stroke="${stroke}" stroke-width="0.95"/>
-          <polygon points="0,-24 18,-15 0,-6 -18,-15" fill="#303030" stroke="rgba(255,255,255,0.44)" stroke-width="1"/>
+          <polygon points="0,-24 18,-15 0,-6 -18,-15" fill="var(--topo-icon-hi)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1"/>
           <polygon points="-18,-15 0,-6 0,4 -18,-5" fill="${leftFill}" stroke="${stroke}" stroke-width="0.95"/>
           <polygon points="18,-15 0,-6 0,4 18,-5" fill="${rightFill}" stroke="${stroke}" stroke-width="0.95"/>
           <line x1="-13" y1="-6" x2="-4" y2="-1.5" stroke="${subStroke}" stroke-width="1"/>
           <line x1="-13" y1="6" x2="-4" y2="10.5" stroke="${subStroke}" stroke-width="1"/>
-          <circle cx="9" cy="-4" r="1.6" fill="#dc7894"/>
-          <circle cx="13" cy="-6" r="1.2" fill="rgba(255,255,255,0.38)"/>
+          <circle cx="9" cy="-4" r="1.6" fill="var(--topo-accent-rose)"/>
+          <circle cx="13" cy="-6" r="1.2" fill="var(--topo-icon-sub)"/>
         </g>`;
       case 'api-tower':
         return `<g class="iso-icon-lift">
-          <polygon points="0,-26 14,-19 0,-12 -14,-19" fill="#303030" stroke="rgba(255,255,255,0.40)" stroke-width="1"/>
+          <polygon points="0,-26 14,-19 0,-12 -14,-19" fill="var(--topo-icon-hi)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1"/>
           <polygon points="-14,-19 0,-12 0,14 -14,7" fill="${leftFill}" stroke="${stroke}" stroke-width="0.95"/>
           <polygon points="14,-19 0,-12 0,14 14,7" fill="${rightFill}" stroke="${stroke}" stroke-width="0.95"/>
           <line x1="-10" y1="-10" x2="-3" y2="-6.5" stroke="${subStroke}" stroke-width="1"/>
           <line x1="-10" y1="-4" x2="-3" y2="-0.5" stroke="${subStroke}" stroke-width="1"/>
           <line x1="-10" y1="2" x2="-3" y2="5.5" stroke="${subStroke}" stroke-width="1"/>
-          <circle cx="0" cy="-19" r="2" fill="#d6ba78"/>
+          <circle cx="0" cy="-19" r="2" fill="var(--topo-accent-amber)"/>
         </g>`;
       case 'ci-runner':
         return `<g class="iso-icon-lift">
@@ -609,34 +828,34 @@
           <polygon points="17,-9.5 0,-1 0,15 17,6.5" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
           <line x1="-11" y1="0" x2="-3" y2="4" stroke="${subStroke}" stroke-width="1.1"/>
           <line x1="-11" y1="5" x2="-3" y2="9" stroke="${subStroke}" stroke-width="1.1"/>
-          <circle cx="7" cy="5" r="1.8" fill="#8bc3dc"/>
+          <circle cx="7" cy="5" r="1.8" fill="var(--topo-accent-cyan)"/>
         </g>`;
       case 'acl-slab':
         return `<g class="iso-icon-lift">
-          <polygon points="-14,-18 10,-6 16,-9 -8,-21" fill="#323232" stroke="rgba(255,255,255,0.44)" stroke-width="1"/>
-          <polygon points="-14,-18 10,-6 10,16 -14,4" fill="${leftFill}" stroke="rgba(255,255,255,0.38)" stroke-width="1"/>
+          <polygon points="-14,-18 10,-6 16,-9 -8,-21" fill="var(--topo-icon-hi)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1"/>
+          <polygon points="-14,-18 10,-6 10,16 -14,4" fill="${leftFill}" stroke="var(--topo-icon-hi-stroke)" stroke-width="1"/>
           <polygon points="10,-6 16,-9 16,13 10,16" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
           <line x1="-9" y1="-9" x2="5" y2="-2" stroke="${subStroke}" stroke-width="1.2"/>
           <line x1="-9" y1="-3" x2="5" y2="4" stroke="${subStroke}" stroke-width="1.2"/>
-          <circle cx="-2" cy="4" r="2.1" fill="#d6ba78"/>
+          <circle cx="-2" cy="4" r="2.1" fill="var(--topo-accent-amber)"/>
         </g>`;
       case 'database':
         return `<g class="iso-icon-lift">
-          <polygon points="0,-22 18,-13 0,-4 -18,-13" fill="#2e2e2e" stroke="rgba(255,255,255,0.42)" stroke-width="1"/>
+          <polygon points="0,-22 18,-13 0,-4 -18,-13" fill="var(--topo-icon-top)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1"/>
           <polygon points="-18,-13 0,-4 0,15 -18,6" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
           <polygon points="18,-13 0,-4 0,15 18,6" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
           <path d="M -18,-6 L 0,3 L 18,-6" fill="none" stroke="${subStroke}" stroke-width="1"/>
           <path d="M -18,0 L 0,9 L 18,0" fill="none" stroke="${subStroke}" stroke-width="1"/>
-          <circle cx="-11" cy="-3" r="1.5" fill="#d6ba78"/>
-          <circle cx="-11" cy="3" r="1.5" fill="#dc7894"/>
+          <circle cx="-11" cy="-3" r="1.5" fill="var(--topo-accent-amber)"/>
+          <circle cx="-11" cy="3" r="1.5" fill="var(--topo-accent-rose)"/>
         </g>`;
       case 'iam-prism':
         return `<g class="iso-icon-lift">
-          <polygon points="0,-16 14,-9 0,-2 -14,-9" fill="#323232" stroke="rgba(255,255,255,0.52)" stroke-width="1.1"/>
+          <polygon points="0,-16 14,-9 0,-2 -14,-9" fill="var(--topo-icon-hi)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1.1"/>
           <polygon points="-14,-9 0,-2 0,10 -14,3" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
           <polygon points="14,-9 0,-2 0,10 14,3" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
-          <polygon points="0,-28 7,-21 0,-15 -7,-21" fill="#242424" stroke="rgba(255,255,255,0.68)" stroke-width="1.1"/>
-          <circle cx="0" cy="-21" r="1.9" fill="#dc7894"/>
+          <polygon points="0,-28 7,-21 0,-15 -7,-21" fill="var(--topo-icon-deep)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1.1"/>
+          <circle cx="0" cy="-21" r="1.9" fill="var(--topo-accent-rose)"/>
         </g>`;
       default:
         return `<g class="iso-icon-lift"><polygon points="0,-14 18,0 0,14 -18,0" fill="${topFill}" stroke="${stroke}" stroke-width="1"/></g>`;
@@ -705,27 +924,27 @@
         [gridToIso(z.u1 + tick, z.v2), pLeft, gridToIso(z.u1, z.v2 - tick)],
       ];
       const cornerPaths = corners.map(([a, b, c]) =>
-        `<polyline points="${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y}" fill="none" stroke="${z.corner}" stroke-width="1.35"/>`).join('');
+        `<polyline class="topo-zone-corner" points="${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y}" fill="none"/>`).join('');
       let label = '';
       if (z.labelEdge === 'top-right') {
         const mid = gridToIso((z.u1 + z.u2) / 2, z.v1 - 0.16);
         label = `<g transform="matrix(0.894,0.447,-0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
-          <rect x="-90" y="-10" width="180" height="20" rx="3" fill="rgba(10,12,16,0.74)" stroke="${z.stroke}" stroke-width="0.8"/>
-          <text x="0" y="4" text-anchor="middle" fill="${z.textColor}" font-size="12" font-weight="500">${esc(z.label)} · ${z.id === 'zone-portal' ? SYSTEMS.length : ''}</text></g>`;
+          <rect class="topo-zone-label" x="-90" y="-10" width="180" height="20" rx="3"/>
+          <text class="topo-zone-text" x="0" y="4" text-anchor="middle">${esc(z.label)} · ${z.id === 'zone-portal' ? SYSTEMS.length : ''}</text></g>`;
       } else if (z.labelEdge === 'bottom-left') {
         const mid = gridToIso((z.u1 + z.u2) / 2, z.v2 + 0.22);
         const count = z.id === 'zone-hp' ? HONEYPOTS.length : '';
         label = `<g transform="matrix(0.894,0.447,-0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
-          <rect x="-108" y="-10" width="216" height="20" rx="3" fill="rgba(10,12,16,0.74)" stroke="${z.stroke}" stroke-width="0.8"/>
-          <text x="0" y="4" text-anchor="middle" fill="${z.textColor}" font-size="12" font-weight="500">${esc(z.label)}${count !== '' ? ' · ' + count : ''}</text></g>`;
+          <rect class="topo-zone-label" x="-108" y="-10" width="216" height="20" rx="3"/>
+          <text class="topo-zone-text" x="0" y="4" text-anchor="middle">${esc(z.label)}${count !== '' ? ' · ' + count : ''}</text></g>`;
       } else {
         const mid = gridToIso(z.u2 + 0.22, (z.v1 + z.v2) / 2);
         label = `<g transform="matrix(0.894,-0.447,0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
-          <rect x="-86" y="-10" width="172" height="20" rx="3" fill="rgba(10,12,16,0.74)" stroke="${z.stroke}" stroke-width="0.8"/>
-          <text x="0" y="4" text-anchor="middle" fill="${z.textColor}" font-size="12" font-weight="500">${esc(z.label)} · ${AGENTS.length}</text></g>`;
+          <rect class="topo-zone-label" x="-86" y="-10" width="172" height="20" rx="3"/>
+          <text class="topo-zone-text" x="0" y="4" text-anchor="middle">${esc(z.label)} · ${AGENTS.length}</text></g>`;
       }
       html += `<g data-zone="${z.id}">
-        <polygon points="${pts}" fill="${z.fill}" stroke="${z.stroke}" stroke-width="1" stroke-dasharray="4 4"/>
+        <polygon class="topo-zone-shape" points="${pts}"/>
         ${cornerPaths}${label}
       </g>`;
     }
@@ -788,9 +1007,10 @@
       const pts = grid.map(p => gridToIso(p.u, p.v));
       const d = buildRoundedPath(pts, 15);
       const labelMid = e.label ? polylineMidpoint(pts, e.labelT || 0.5) : null;
+      const edgeClass = e.kind === 'risk' ? 'topo-edge risk edge-risk-flow'
+        : e.kind === 'neutral' ? 'topo-edge neutral edge-neutral-dash' : 'topo-edge warning';
       html += `<g class="topo-dimmable" data-edge-id="${esc(e.id)}" data-source="${esc(e.source)}" data-target="${esc(e.target)}">
-        <path d="${d}" fill="none" stroke="${e.kind === 'risk' ? 'rgba(208,108,134,0.82)' : e.kind === 'warning' ? 'rgba(216,184,114,0.78)' : 'rgba(255,255,255,0.18)'}"
-          stroke-width="${e.kind === 'neutral' ? 1.05 : 1.25}" stroke-linecap="round"${e.kind === 'neutral' ? ' class="edge-neutral-dash"' : e.kind === 'risk' ? ' class="edge-risk-flow"' : ''}/>
+        <path class="${edgeClass}" d="${d}"/>
       </g>`;
       if (labelMid) {
         labels += `<div class="edge-pill ${e.kind} topo-dimmable" data-edge-pill="${esc(e.id)}" data-source="${esc(e.source)}" data-target="${esc(e.target)}"
@@ -808,12 +1028,12 @@
     if (n.hit) {
       return `<g class="hit-ring-pulse">
         <ellipse cx="0" cy="6" rx="44" ry="22" fill="url(#topoHitGlow)"/>
-        <polygon points="0,-19 34,0 0,19 -34,0" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.60)" stroke-width="1.2" filter="url(#topoGlowSoft)"/>
-        <polygon points="0,-13 24,0 0,13 -24,0" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="0.8"/>
+        <polygon class="topo-ped-hit" points="0,-19 34,0 0,19 -34,0" filter="url(#topoGlowSoft)"/>
+        <polygon class="topo-ped-hit-inner" points="0,-13 24,0 0,13 -24,0"/>
       </g>`;
     }
     return `<ellipse cx="0" cy="7" rx="30" ry="15" fill="url(#topoNodeShadow)"/>
-      <polygon points="0,-14 26,0 0,14 -26,0" fill="rgba(255,255,255,0.015)" stroke="rgba(255,255,255,0.09)" stroke-width="0.8"/>`;
+      <polygon class="topo-ped-base" points="0,-14 26,0 0,14 -26,0"/>`;
   }
 
   function cardBadge(n) {
@@ -847,8 +1067,8 @@
       const cardY = pos.y - n.stemHeight;
       tethers += `<g class="topo-dimmable" data-tether-id="${esc(n.id)}">
         <line x1="${pos.x.toFixed(1)}" y1="${(pos.y - 18).toFixed(1)}" x2="${pos.x.toFixed(1)}" y2="${cardY.toFixed(1)}"
-          stroke="${n.hit ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.13)'}" stroke-width="1" stroke-dasharray="${n.hit ? '' : '2 2'}"/>
-        <circle cx="${pos.x.toFixed(1)}" cy="${cardY.toFixed(1)}" r="1.8" fill="${n.hit ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.28)'}"/>
+          stroke="${n.hit ? 'var(--topo-tether-active)' : 'var(--topo-tether)'}" stroke-width="1" stroke-dasharray="${n.hit ? '' : '2 2'}"/>
+        <circle cx="${pos.x.toFixed(1)}" cy="${cardY.toFixed(1)}" r="1.8" fill="${n.hit ? 'var(--topo-tether-dot-active)' : 'var(--topo-tether-dot)'}"/>
       </g>`;
     }
     NODES_LAYER.innerHTML = nodesSvg;
