@@ -26,6 +26,7 @@ EN = {
     "社交信息": "Social Apps",
     "关键数据": "Key Data",
     "上线 Agent": "Online Agents",
+    "拓扑内容": "Topology content",
     "运行中蜜罐": "Running Honeypots",
     "上线 Agent 主机": "Online Agent Hosts",
     "蜜罐服务": "Honeypot Services",
