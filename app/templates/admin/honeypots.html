@@ -56,7 +56,7 @@
   {{ section_header(_('诱饵面部署'), _('在本蜜罐上部署/下线各个诱饵面——配置内容在各面的「配置」页独立维护，这里只决定部署哪一个。下线后对应端点即刻返回 404（≤5s 生效）。')) }}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{{ _( '诱饵面' ) }}</th><th>{{ _( '入口路径' ) }}</th><th>{{ _( '24h 命中' ) }}</th><th>{{ _( '说明' ) }}</th><th style="text-align:center">{{ _( '部署状态' ) }}</th><th style="text-align:right">{{ _( '配置' ) }}</th></tr></thead>
+      <thead><tr><th>{{ _( '诱饵面' ) }}</th><th>{{ _( '入口路径' ) }}</th><th>{{ _( '24h 命中' ) }}</th><th>{{ _( '说明' ) }}</th><th>{{ _( '部署状态' ) }}</th><th>{{ _( '配置' ) }}</th></tr></thead>
       <tbody>
         {% for f in web_faces %}
         <tr>
@@ -64,7 +64,7 @@
           <td><code style="font-size:11.5px">{{ f.paths }}</code></td>
           <td>{{ f.hits_24h }}</td>
           <td class="muted" style="font-size:12px">{{ f.note }}</td>
-          <td style="text-align:center">
+          <td>
             <form method="post" action="/admin/honeypots/face" style="margin:0;display:inline-flex;align-items:center;gap:8px">
               <input type="hidden" name="key" value="{{ f.key }}">
               <input type="hidden" name="enabled" value="{{ '0' if f.enabled else '1' }}">
@@ -77,7 +77,7 @@
               {% endif %}
             </form>
           </td>
-          <td style="text-align:right"><a class="chip btn-sm" href="{{ f.config_url }}" style="cursor:pointer;text-decoration:none">{{ _( '配置' ) }}</a></td>
+          <td><a class="chip btn-sm" href="{{ f.config_url }}" style="cursor:pointer;text-decoration:none">{{ _( '配置' ) }}</a></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -117,27 +117,27 @@
   {{ section_header(_('嵌入式资产部署'), _('可嵌入到业务站点的蜜饵资产——内容在各管理页独立配置，部署状态随各页操作即时生效。')) }}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{{ _( '资产' ) }}</th><th>{{ _( '说明' ) }}</th><th style="text-align:right">{{ _( '配置 / 投放' ) }}</th></tr></thead>
+      <thead><tr><th>{{ _( '资产' ) }}</th><th>{{ _( '说明' ) }}</th><th>{{ _( '配置 / 投放' ) }}</th></tr></thead>
       <tbody>
         <tr>
           <td><strong style="font-size:13px">{{ _( '蜜饵投放链路' ) }}</strong></td>
           <td class="muted" style="font-size:12px">{{ _( 'API 路由蜜饵 / 凭证蜜饵 / 文件蜜饵，可绑定成完整攻击链；逐个部署' ) }}</td>
-          <td style="text-align:right"><a class="chip btn-sm" href="/admin/decoy-management" style="cursor:pointer;text-decoration:none">{{ _( '蜜饵管理' ) }}</a></td>
+          <td><a class="chip btn-sm" href="/admin/decoy-management" style="cursor:pointer;text-decoration:none">{{ _( '蜜饵管理' ) }}</a></td>
         </tr>
         <tr>
           <td><strong style="font-size:13px">{{ _( 'Jsonp 画像探针' ) }}</strong></td>
           <td class="muted" style="font-size:12px">{{ _( '浏览器指纹采集与回调反制，模板独立维护' ) }}</td>
-          <td style="text-align:right"><a class="chip btn-sm" href="/admin/jsonp-templates" style="cursor:pointer;text-decoration:none">{{ _( 'Jsonp 模版管理' ) }}</a></td>
+          <td><a class="chip btn-sm" href="/admin/jsonp-templates" style="cursor:pointer;text-decoration:none">{{ _( 'Jsonp 模版管理' ) }}</a></td>
         </tr>
         <tr>
           <td><strong style="font-size:13px">{{ _( '提示词注入' ) }}</strong></td>
           <td class="muted" style="font-size:12px">{{ _( '针对 AI Agent 的隐藏指令注入，逐模板启用' ) }}</td>
-          <td style="text-align:right"><a class="chip btn-sm" href="/admin/prompt-injection" style="cursor:pointer;text-decoration:none">{{ _( '提示词注入管理' ) }}</a></td>
+          <td><a class="chip btn-sm" href="/admin/prompt-injection" style="cursor:pointer;text-decoration:none">{{ _( '提示词注入管理' ) }}</a></td>
         </tr>
         <tr>
           <td><strong style="font-size:13px">{{ _( '投放片段生成' ) }}</strong></td>
           <td class="muted" style="font-size:12px">{{ _( 'JS 探针 / Nginx 引流 / SQL / manifest 投放代码' ) }}</td>
-          <td style="text-align:right"><a class="chip btn-sm" href="/admin/decoy-management" style="cursor:pointer;text-decoration:none">{{ _( '获取片段' ) }}</a></td>
+          <td><a class="chip btn-sm" href="/admin/decoy-management" style="cursor:pointer;text-decoration:none">{{ _( '获取片段' ) }}</a></td>
         </tr>
       </tbody>
     </table>
@@ -150,14 +150,14 @@
   {{ section_header(_('端口服务蜜罐'), _('开假端口收连接——协议级仿真服务逐项部署，status 为运行中的服务随系统重启自动恢复。'), '<a class="chip primary" href="/admin/services">' ~ _('前往端口服务蜜罐管理') ~ '</a>') }}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{{ _( '服务' ) }}</th><th>{{ _( '端口' ) }}</th><th style="text-align:center">{{ _( '部署状态' ) }}</th></tr></thead>
+      <thead><tr><th>{{ _( '服务' ) }}</th><th>{{ _( '端口' ) }}</th><th>{{ _( '部署状态' ) }}</th></tr></thead>
       <tbody>
         {% for item in protocol_items %}
         {% set up = protocol_running_states.get(item.service_key) %}
         <tr>
           <td><strong style="font-size:13px">{{ item.name }}</strong></td>
           <td><code style="font-size:11.5px">:{{ item.default_port }}</code></td>
-          <td style="text-align:center">
+          <td>
             {% if up %}<span class="badge badge-success">{{ _( '部署中' ) }}</span>{% else %}<span class="badge badge-warning">{{ _( '未部署' ) }}</span>{% endif %}
           </td>
         </tr>

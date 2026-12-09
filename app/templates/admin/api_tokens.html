@@ -11,7 +11,7 @@
   {{ section_header(_('已接入数源'), _('第三方威胁情报数源及其接入状态——点「＋ 快速接入数源」选择数源模板并填写 Key；配置在弹窗内完成，不在首页展开。')) }}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{{ _('数源') }}</th><th>{{ _('类别') }}</th><th>{{ _('说明') }}</th><th>{{ _('状态') }}</th><th style="text-align:right">{{ _('操作') }}</th></tr></thead>
+      <thead><tr><th>{{ _('数源') }}</th><th>{{ _('类别') }}</th><th>{{ _('说明') }}</th><th>{{ _('状态') }}</th><th>{{ _('操作') }}</th></tr></thead>
       <tbody>
         {% for p in providers %}
         <tr>
@@ -27,7 +27,7 @@
             <span class="badge">{{ _('未接入') }}</span>
             {% endif %}
           </td>
-          <td style="text-align:right;white-space:nowrap">
+          <td style="white-space:nowrap">
             <a class="chip btn-sm" href="https://{{ p.meta.docs_url.split('//')[1] }}" target="_blank" rel="noopener" style="cursor:pointer;text-decoration:none">{{ _( '文档' ) }}</a>
             <button type="button" class="primary btn-sm" data-modal-open="api-tokens-create-modal" data-provider="{{ p.meta.key }}" style="cursor:pointer">{{ _( '接入 / 配置' ) }}</button>
           </td>

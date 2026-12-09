@@ -66,7 +66,7 @@
       <colgroup>
         <col style="width: 20%"><col style="width: 30%"><col style="width: 32%"><col style="width: 18%">
       </colgroup>
-      <thead><tr><th>{{ _('模版') }}</th><th>{{ _('说明') }}</th><th>{{ _('工具清单') }}</th><th style="text-align:right">{{ _('操作') }}</th></tr></thead>
+      <thead><tr><th>{{ _('模版') }}</th><th>{{ _('说明') }}</th><th>{{ _('工具清单') }}</th><th>{{ _('操作') }}</th></tr></thead>
       <tbody>
       {% for tkey, tpl in mcp_templates.items() %}
       <tr {% if active_template == tkey %}style="background:rgba(52,211,153,.05)"{% endif %}>
@@ -88,7 +88,7 @@
             {% endfor %}
           </div>
         </td>
-        <td style="text-align:right">
+        <td>
           {% if active_template == tkey %}
           <button class="secondary btn-sm" disabled>{{ _('当前生效') }}</button>
           {% else %}
