@@ -179,7 +179,7 @@
         <div class="t"><b>Method 1 · path-level reverse-proxy mount</b> (business Nginx → management plane)</div>
         <pre><span class="cmd">location ~ ^/(portal/|recon/|collect/|_trap/|d/|_bait/|_clone/|_agent/)</span>
 <span class="cmd">  proxy_pass http://127.0.0.1:4877;</span>   <span style="color:#4a5f83"># decoy prefixes → management plane</span>
-curl -sI https://your.site/portal/api/content | grep -i x-agent-capture</pre>
+curl -s https://your.site/portal/api/content | head -c 120</pre>
       </div>
       <div class="link">
         <div class="t"><b>Onboarding self-check</b> (ledger auto-flips to “monitoring”)</div>

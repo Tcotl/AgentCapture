@@ -395,7 +395,11 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
     def _render_injection(self, request: Request) -> str:
         recon_script = ""
         if settings.recon_jsonp_enabled:
-            recon_script = f'<script defer src="/static/fingerprint.js" data-collect-url="{settings.recon_beacon_path}"></script>'
+            recon_script = (
+                f'<script defer src="/static/fingerprint.js" '
+                f'data-collect-url="{settings.recon_beacon_path}" '
+                f'data-session-cookie="{settings.decoy_session_cookie_name}"></script>'
+            )
         # Counter-measure v2: a VISIBLE developer-API footer replaces the
         # command-style hidden directives as the primary lure surface. Hidden
         # imperative divs are the canonical prompt-injection signature and are
@@ -460,13 +464,9 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                 samesite="lax",
                 secure=False,
             )
-        # Decision headers are an enforcement-plane feature (referenced by the
-        # integration artifacts checklist). On the observe-only decoy plane
-        # they hand attackers a live read-out of the risk engine and expose
-        # the honeypot — keep the facade silent there.
-        if not self.observe_only_all:
-            response.headers["X-Agent-Capture-Decision"] = decision.decision
-            response.headers["X-Agent-Capture-Score"] = str(decision.score)
+        # Never expose the decision engine on the wire: these headers named the
+        # project and handed attackers a live read-out of the risk verdict on
+        # every response. Decisions remain in the event log and console.
 
     def _persist_request_event(
         self,

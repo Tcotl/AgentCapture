@@ -179,7 +179,7 @@
         <div class="t"><b>方式一 · 路径级反代挂载</b>（业务 Nginx → 管理面）</div>
         <pre><span class="cmd">location ~ ^/(portal/|recon/|collect/|_trap/|d/|_bait/|_clone/|_agent/)</span>
 <span class="cmd">  proxy_pass http://127.0.0.1:4877;</span>   <span style="color:#4a5f83"># 欺骗前缀 → 管理面</span>
-curl -sI https://your.site/portal/api/content | grep -i x-agent-capture</pre>
+curl -s https://your.site/portal/api/content | head -c 120</pre>
       </div>
       <div class="link">
         <div class="t"><b>接入自检</b>（台账自动翻为「监测中」）</div>

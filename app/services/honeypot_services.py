@@ -723,7 +723,7 @@ def _mysql_tls_context() -> "ssl.SSLContext":
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = issuer = x509.Name(
-        [x509.NameAttribute(NameOID.COMMON_NAME, "mysql-honeypot")]
+        [x509.NameAttribute(NameOID.COMMON_NAME, "db-prod-01")]
     )
     cert = (
         x509.CertificateBuilder()
@@ -1575,7 +1575,7 @@ def _es_response(method: str, path: str, body: bytes) -> tuple[int, str, str]:
     query = path.split("?", 1)[1] if "?" in path else ""
     if bare in ("/", ""):
         return 200, "application/json", json.dumps({
-            "name": "honeypot-node-1", "cluster_name": "elasticsearch-cluster",
+            "name": "es-prod-01", "cluster_name": "elasticsearch-cluster",
             "cluster_uuid": "aBcDeFgHiJkLmNoPqRsT",
             "version": {"number": "7.17.9", "build_flavor": "default", "build_type": "deb",
                         "build_hash": "ef48222227ee6b9e70e502f275c0e86e376c",
@@ -1598,14 +1598,14 @@ def _es_response(method: str, path: str, body: bytes) -> tuple[int, str, str]:
             return 200, "text/plain", "health status index            pri rep docs.count store.size\n" + _es_cat_indices()
         return 200, "text/plain", _es_cat_indices()
     if bare.startswith("/_cat/nodes"):
-        return 200, "text/plain", "10.20.0.15 12 95 3 0.02 0.01 0.00 dilm - honeypot-node-1\n"
+        return 200, "text/plain", "10.20.0.15 12 95 3 0.02 0.01 0.00 dilm - es-prod-01\n"
     if bare.startswith("/_cat/health"):
         return 200, "text/plain", "1764540000 02:00:00 elasticsearch-cluster green 1 1 12 6 0 0 0 0 - 100.0%\n"
     if bare.startswith("/_nodes"):
         return 200, "application/json", json.dumps({
             "_nodes": {"total": 1, "successful": 1, "failed": 0},
             "cluster_name": "elasticsearch-cluster",
-            "nodes": {"node-1": {"name": "honeypot-node-1", "transport_address": "10.20.0.15:9300",
+            "nodes": {"node-1": {"name": "es-prod-01", "transport_address": "10.20.0.15:9300",
                                  "host": "10.20.0.15", "ip": "10.20.0.15",
                                  "version": "7.17.9", "roles": ["data", "master"]}},
         })
@@ -1819,7 +1819,7 @@ async def _handle_telnet(reader: asyncio.StreamReader, writer: asyncio.StreamWri
     session = _honeypot_session(service_key, addr)
     ps = _ps_open(service_key, addr, port)
     try:
-        writer.write(b"\r\nUbuntu 22.04.4 LTS honeypot ttyS0\r\n\r\nhoneypot login: ")
+        writer.write(b"\r\nUbuntu 22.04.4 LTS web-prod-01 ttyS0\r\n\r\nweb-prod-01 login: ")
         await writer.drain()
         _log_event(service_key, port, addr, "telnet_connect", {"protocol": "telnet"},
                    session_id=session)
@@ -1886,7 +1886,7 @@ MODBUS_DEVICE_ID = {
     0: "Schneider Electric",
     1: "Modicon M221",
     2: "1.10.0",
-    3: "modbus-ics-honeypot",
+    3: "TM221CE24R",
 }
 
 

@@ -109,7 +109,7 @@ def build_proxy_app(upstream: str, baits: list[dict], *, js_inject: bool = True,
     def _bait_response(bait: dict, path: str) -> Response:
         body = bait.get("body") or '''{"code":0,"msg":"success","data":{}}'''
         headers = {
-            "X-Agent-Canary": canary,
+            settings.canary_header_name: canary,
             "Content-Type": bait.get("content_type", "application/json; charset=utf-8"),
         }
         return Response(content=body, status_code=200, headers=headers, media_type=headers["Content-Type"])
@@ -121,7 +121,7 @@ def build_proxy_app(upstream: str, baits: list[dict], *, js_inject: bool = True,
             for b in (baits or []) if b.get("path")
         )
         snippet = (
-            f'<!-- agentcapture-canary: {canary} -->'
+            f'<!-- request-id: {canary} -->'
             f"{bait_links}"
             + ('<script src="/static/beacon.js"></script>' if js_inject else "")
         )

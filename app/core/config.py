@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     # reusing the management-plane name there is a single-response fingerprint.
     decoy_session_cookie_name: str = "PHPSESSID"
     admin_session_cookie_name: str = "ach_admin"
-    canary_header_name: str = "X-Agent-Canary"
+    canary_header_name: str = "X-Request-Id"
     injector_enabled: bool = True
     collect_path: str = "/api/collect"
     c2_legacy_routes: bool = False  # mount legacy /c2/* implant protocol (full-variant deployments only)

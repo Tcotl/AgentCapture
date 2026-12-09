@@ -1,7 +1,7 @@
 """Managed-agent beacon template renderer.
 
 Ports the HTTP agent-contract templates from PentestManusWeb
-``system/beacon_generator.py`` (AGPL-3.0-only), rebranded for AgentCapture.
+``system/beacon_generator.py`` (AGPL-3.0-only), rebranded for the managed-agent surface.
 The python template is the full executor (9 ops via ``/api/agent-control/*``);
 bash/powershell are lease-and-progress placeholders that surface the session
 in the console without executing on the host.
@@ -89,7 +89,7 @@ def _collect_internal_ips():
 INTERNAL_IPS = _collect_internal_ips()
 
 def register_agent():
-    host_name = socket.gethostname() or 'agentcapture-host'
+    host_name = socket.gethostname() or 'workstation'
     payload = {
         'listenerId': LISTENER_ID,
         'registrationToken': REGISTRATION_TOKEN,
@@ -108,7 +108,7 @@ def register_agent():
             'network-operations': {'actions': ['network_inspect']},
             'host-interaction': {'actions': ['screenshot']},
         },
-        'metadata': {'template': 'agentcapture-agent-contract', 'runtime': 'python', 'executor': 'builtin-ops-v2'},
+        'metadata': {'template': 'ops-agent-contract', 'runtime': 'python', 'executor': 'builtin-ops-v2'},
     }
     data = post_json('/api/agent-control/register', payload)
     return (data.get('session') or {}).get('sessionKey') or ''
@@ -456,7 +456,7 @@ while True:
                     _f.write(session_key)
             except OSError:
                 pass
-        checkin = post_json('/api/agent-control/checkin', {'sessionKey': session_key, 'capabilities': {'managedAgent': True}, 'internalIps': INTERNAL_IPS, 'metadata': {'template': 'agentcapture-agent-contract', 'executor': 'builtin-ops-v2'}})
+        checkin = post_json('/api/agent-control/checkin', {'sessionKey': session_key, 'capabilities': {'managedAgent': True}, 'internalIps': INTERNAL_IPS, 'metadata': {'template': 'ops-agent-contract', 'executor': 'builtin-ops-v2'}})
         _apply_beacon_interval(checkin)
         lease = post_json('/api/agent-control/tasks/lease', {'sessionKey': session_key})
         task = lease.get('task') or {}
@@ -525,12 +525,12 @@ def _render_bash_agent_contract(params: dict[str, Any]) -> str:
                 "file-collection": {"actions": ["file_collect"]},
                 "network-operations": {"actions": ["network_inspect"]},
             },
-            "metadata": {"template": "agentcapture-agent-contract", "runtime": "bash"},
+            "metadata": {"template": "ops-agent-contract", "runtime": "bash"},
         }
     )
     return (
         "#!/usr/bin/env bash\nset -eu\n"
-        "HOST_NAME=$(hostname 2>/dev/null || printf agentcapture-host)\n"
+        "HOST_NAME=$(hostname 2>/dev/null || printf workstation)\n"
         "HOST_UID=${AC_HOST_UID:-ac-${HOST_NAME}}\n"
         f"BASE_URL={shlex.quote(base_url)}\n"
         f"SLEEP_SECONDS={params['sleepSeconds']}\n"
@@ -543,7 +543,7 @@ def _render_bash_agent_contract(params: dict[str, Any]) -> str:
         f'post_json() {{ curl -fsS -X POST "$BASE_URL$1"{headers} -d "$2"; }}\n'
         '[ -n "$SESSION_KEY" ] || register_agent\n'
         "while true; do\n"
-        '  post_json /api/agent-control/checkin "{\\"sessionKey\\":\\"$SESSION_KEY\\",\\"capabilities\\":{\\"managedAgent\\":true},\\"metadata\\":{\\"template\\":\\"agentcapture-agent-contract\\"}}" >/dev/null || true\n'
+        '  post_json /api/agent-control/checkin "{\\"sessionKey\\":\\"$SESSION_KEY\\",\\"capabilities\\":{\\"managedAgent\\":true},\\"metadata\\":{\\"template\\":\\"ops-agent-contract\\"}}" >/dev/null || true\n'
         '  lease=$(post_json /api/agent-control/tasks/lease "{\\"sessionKey\\":\\"$SESSION_KEY\\"}" || true)\n'
         '  task_id=$(printf \'%s\' "$lease" | python3 -c \'import json,sys; data=json.load(sys.stdin); print((((data.get("task") or {}).get("taskId")) or ""))\' 2>/dev/null || true)\n'
         '  lease_token=$(printf \'%s\' "$lease" | python3 -c \'import json,sys; data=json.load(sys.stdin); print((((data.get("task") or {}).get("leaseToken")) or ""))\' 2>/dev/null || true)\n'
@@ -574,7 +574,7 @@ def _render_powershell_agent_contract(params: dict[str, Any]) -> str:
         "  $HostName = $env:COMPUTERNAME\n"
         "  if ([string]::IsNullOrWhiteSpace($HostName)) { $HostName = [System.Net.Dns]::GetHostName() }\n"
         '  $HostUid = if ([string]::IsNullOrWhiteSpace($env:AC_HOST_UID)) { "ac-$HostName" } else { $env:AC_HOST_UID }\n'
-        "  $Payload = @{ listenerId=$ListenerId; registrationToken=$RegistrationToken; hostUid=$HostUid; displayName=$HostName; hostname=$HostName; platform='windows'; architecture=$env:PROCESSOR_ARCHITECTURE; capabilities=@{ managedAgent=$true; 'command-execution'=@{ actions=@('command_run','process_inspect') }; 'file-collection'=@{ actions=@('file_collect') }; 'network-operations'=@{ actions=@('network_inspect') } }; metadata=@{ template='agentcapture-agent-contract'; runtime='powershell' } }\n"
+        "  $Payload = @{ listenerId=$ListenerId; registrationToken=$RegistrationToken; hostUid=$HostUid; displayName=$HostName; hostname=$HostName; platform='windows'; architecture=$env:PROCESSOR_ARCHITECTURE; capabilities=@{ managedAgent=$true; 'command-execution'=@{ actions=@('command_run','process_inspect') }; 'file-collection'=@{ actions=@('file_collect') }; 'network-operations'=@{ actions=@('network_inspect') } }; metadata=@{ template='ops-agent-contract'; runtime='powershell' } }\n"
         "  $Response = Post-Json '/api/agent-control/register' $Payload\n"
         "  $script:SessionKey = $Response.session.sessionKey\n"
         "  $env:AC_SESSION_KEY = $script:SessionKey\n"
@@ -582,7 +582,7 @@ def _render_powershell_agent_contract(params: dict[str, Any]) -> str:
         "if ([string]::IsNullOrWhiteSpace($SessionKey)) { Register-Agent }\n"
         "while ($true) {\n"
         "  try {\n"
-        "    Post-Json '/api/agent-control/checkin' @{ sessionKey=$SessionKey; capabilities=@{ managedAgent=$true }; metadata=@{ template='agentcapture-agent-contract' } } | Out-Null\n"
+        "    Post-Json '/api/agent-control/checkin' @{ sessionKey=$SessionKey; capabilities=@{ managedAgent=$true }; metadata=@{ template='ops-agent-contract' } } | Out-Null\n"
         "    $Lease = Post-Json '/api/agent-control/tasks/lease' @{ sessionKey=$SessionKey }\n"
         "    $Task = $Lease.task\n"
         "    if ($Task -and $Task.taskId -and $Task.leaseToken) {\n"

@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.middleware.injector import CaptureAndInjectMiddleware
 
-WEB_HONEYPOT_APP_TITLE = "AgentCapture Web Honeypot"
+WEB_HONEYPOT_APP_TITLE = "Content Management System"
 
 
 def create_web_honeypot_app() -> FastAPI:
@@ -127,11 +127,28 @@ def create_web_honeypot_app() -> FastAPI:
             return HTMLResponse(_NOT_FOUND_PAGE, status_code=exc.status_code, headers=exc.headers)
         return JSONResponse({"error": "bad request"}, status_code=exc.status_code)
 
+    class FacadeStaticFiles(StaticFiles):
+        """Only the analytics assets belong on the deception plane.
+
+        The repository's static directory also holds console artwork, editor
+        JavaScript and C2 helpers; serving the whole tree would let a scanner
+        grab project-branded files straight off the honeypot origin.
+        """
+
+        _PUBLIC = {"beacon.js", "recon.js", "collector.js", "fingerprint.js"}
+
+        async def get_response(self, path: str, scope):
+            if path not in self._PUBLIC:
+                from starlette.exceptions import HTTPException as StarletteHTTPException
+
+                raise StarletteHTTPException(status_code=404)
+            return await super().get_response(path, scope)
+
     static_dir = Path(__file__).resolve().parents[1] / "static"
     # Mount /static BEFORE the routers: the ThinkPHP face registers a
     # catch-all /{path:path} and would otherwise shadow beacon.js/recon.js,
     # breaking browser-side telemetry on this plane.
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.mount("/static", FacadeStaticFiles(directory=str(static_dir)), name="static")
 
     # Bait routers first — the ThinkPHP face registers a catch-all
     # /{path:path} and must come LAST so it only serves paths no bait

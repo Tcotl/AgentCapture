@@ -125,7 +125,7 @@ flowchart LR
 ### 3.2 请求流转路径
 
 - **业务路径**：客户端 → 业务 Nginx → 真实业务。全程不经过 AC，任何 AC 侧故障均不影响业务路径（见 §9.3 回退）。
-- **欺骗路径**：客户端 → 业务 Nginx（按前缀分流）→ AC 中间件。中间件完成会话签发（Cookie `ach_sid`）、蜜标令牌下发、风险评分、决策执行（`X-Agent-Capture-Decision` 响应头）与事件落库。
+- **欺骗路径**：客户端 → 业务 Nginx（按前缀分流）→ AC 中间件。中间件完成会话签发（Cookie `PHPSESSID`）、蜜标令牌下发、风险评分与事件落库；决策只写入事件流，不回显在响应头。
 - **observe-only 语义**：`/_trap/`、`/d/`、`/_bait/`、`/portal/` 前缀永不执行 challenge/isolate/block——蜜饵必须在采集完成后才允许处置，否则凭证与回传链路会被提前掐断。
 
 ### 3.3 收编端到端时序
@@ -209,9 +209,8 @@ docker compose --env-file .env.docker -f docker-compose.yml restart honeypot
 curl -s http://127.0.0.1:4877/healthz
 # 预期：{"status":"ok"}
 
-curl -sI http://127.0.0.1:4877/demo | grep -i x-agent-capture
-# 预期：X-Agent-Capture-Decision: allow|observe（首次访问）
-#       X-Agent-Capture-Score: <0-100>
+curl -s http://127.0.0.1:4877/portal/api/content | head -c 120
+# 预期：接口 JSON（而不是业务站点或控制台 HTML）
 ```
 
 后台登录 `/admin/login`，确认「攻击流量分析」出现上述探测请求且来源 IP 为本机。
@@ -289,10 +288,9 @@ location = /static/recon.js  { proxy_pass http://127.0.0.1:4877/static/recon.js;
 ```bash
 nginx -t && nginx -s reload
 
-# 1) 决策头：应返回 X-Agent-Capture-Decision / X-Agent-Capture-Score
-curl -sI https://your.site/portal/api/content | grep -i x-agent-capture
-# 预期：X-Agent-Capture-Decision: observe
-#       X-Agent-Capture-Score: 60
+# 1) 欺骗前缀：应返回接口 JSON（决策只在事件流里，不在响应头）
+curl -s https://your.site/portal/api/content | head -c 120
+# 预期：接口 JSON，而不是业务站点 404
 
 # 2) 真实 IP 透传：后台「攻击流量分析」中该请求的来源 IP 应为客户端真实 IP
 
@@ -542,14 +540,9 @@ curl -s -X POST http://ac.your.site:4877/api/node/tasks/ack \
 
 ## 7. 监控与运维
 
-### 7.1 决策响应头
+### 7.1 决策记录
 
-每个经 AC 的响应携带：
-
-```
-X-Agent-Capture-Decision: allow|observe|challenge|isolate|block
-X-Agent-Capture-Score: <0-100>
-```
+风险决策只写入事件流与控制台，不在响应头回显（避免暴露风险引擎与项目指纹）。
 
 决策阶梯阈值：`≥95 block`、`≥70 isolate`、`≥45 challenge`、`≥20 observe`、否则 `allow`。
 
@@ -583,7 +576,7 @@ X-Agent-Capture-Score: <0-100>
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
 | 事件来源 IP 全是 Nginx 地址 | `TRUST_PROXY_HEADERS` 未开启 | `.env.docker` 置 `true` 并重启（前提满足 §4.2 警示） |
-| `X-Agent-Capture-*` 头缺失 | location 正则未命中该路径 | 核对 §5.1.4 前缀清单；`nginx -t` 后 reload |
+| 欺骗前缀没有采集事件 | location 正则未命中该路径 | 核对 §5.1.4 前缀清单；`nginx -t` 后 reload |
 | 蜜饵路径返回业务 404 | 前缀分流未生效 / 正则优先级被其他 location 抢占 | 将 AC location 的正则收紧或上移；避免被 `location /` 前缀匹配吞掉 |
 | beacon.js 404 | 静态资源 location 未配置 | 补充 §5.1.3 的两个 `location = /static/...` |
 | sub_filter 不生效 | 业务/CDN 开启了 gzip | `proxy_set_header Accept-Encoding "";` 或改模板直出 |
@@ -644,7 +637,7 @@ X-Agent-Capture-Score: <0-100>
 | `SESSION_COOKIE_SECURE` | `false` | HTTPS 部署置 `true`，会话 Cookie 加 `Secure` |
 | `SESSION_COOKIE_NAME` | `ach_sid` | 公开会话 Cookie 名 |
 | `ADMIN_SESSION_COOKIE_NAME` | `ach_admin` | 管理会话 Cookie 名 |
-| `CANARY_HEADER_NAME` | `X-Agent-Canary` | 蜜标回显头名 |
+| `CANARY_HEADER_NAME` | `X-Request-Id` | 蜜标回显头名（伪装成常规请求 ID） |
 | `INJECTOR_ENABLED` | `true` | 采集注入总开关 |
 | `COLLECT_PATH` | `/collect/beacon` | beacon 回传路径 |
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | 初始管理员 |
@@ -678,11 +671,10 @@ X-Agent-Capture-Score: <0-100>
 
 | 名称 | 类型 | 说明 |
 |------|------|------|
-| `ach_sid` | Cookie | 公开会话标识 |
-| `ach_chal` | Cookie | JS 质询通过凭证（per-session HMAC） |
-| `X-Agent-Canary` | 请求头 | 蜜标回显命中即判定 Agent |
-| `X-Agent-Capture-Decision` | 响应头 | 当前决策 |
-| `X-Agent-Capture-Score` | 响应头 | 风险分 |
+| `ach_sid` | Cookie | 控制台会话标识（管理面） |
+| `ach_chal` | Cookie | 控制台 JS 质询通过凭证 |
+| `PHPSESSID` | Cookie | 欺骗面会话标识（伪装成常规 PHP 会话） |
+| `X-Request-Id` | 请求头 | 蜜标回显命中即判定 Agent |
 | `X-Node-Token` | 请求头 | 节点 API 认证 |
 
 ### 附录 C：常见问题（FAQ）

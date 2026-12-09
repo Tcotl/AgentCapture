@@ -1,13 +1,13 @@
 """C2 artifact matrix builder -- Cobalt Strike style outputs.
 
 Ported from PentestManusWeb ``system/c2_control/builder.py`` (AGPL-3.0-only);
-rebranded for the AgentCapture honeypot C2 surface. Supported formats:
+C2 artifact builder. Supported formats:
 
     * raw-shellcode     -- nasm-assembled position-independent stub (.bin)
     * shellcode-c       -- same bytes as a C array
     * shellcode-python  -- ctypes loader that mprotects + jumps to the blob
     * pe-loader-exe     -- Windows EXE cross-compiled with mingw (fallback: C source)
-    * pe-loader-dll     -- Windows DLL variant exporting StartBeacon (rundll32)
+    * pe-loader-dll     -- Windows DLL variant exporting StartSync (rundll32)
     * msbuild-xml       -- .csproj + beacon.cs zip for csc.exe / msbuild
     * macos-macho       -- Mach-O C source (compile locally on macOS)
     * android-apk       -- smali + gradle + manifest source bundle
@@ -289,9 +289,9 @@ def build_shellcode_python(
 
 
 _PE_LOADER_C = r"""
-/* AgentCapture C2 PE loader. Cross-compiled with mingw.
+/* Portable Windows loader. Cross-compiled with mingw.
  *
- * The DLL variant exports StartBeacon so it can be side-loaded via rundll32.
+ * The DLL variant exports StartSync so it can be side-loaded via rundll32.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -300,13 +300,12 @@ _PE_LOADER_C = r"""
 #define PAYLOAD_BIN ""
 #endif
 
-__declspec(dllexport) void __cdecl StartBeacon(HMODULE self)
+__declspec(dllexport) void __cdecl StartSync(HMODULE self)
 {
     (void)self;
     /* Decode + run the embedded payload. The payload is base64 of a python
-     * script the operator already configured. For brevity this stub prints
-     * a marker line so the build pipeline can verify the loader runs. */
-    MessageBoxA(NULL, "AgentCapture beacon started", "C2", MB_OK);
+     * script the operator already configured. This stub only validates the
+     * build pipeline; execution happens in the generated second stage. */
     return;
 }
 
@@ -314,7 +313,7 @@ int __stdcall DllMain(HMODULE self, DWORD reason, void *reserved)
 {
     (void)reserved;
     if (reason == DLL_PROCESS_ATTACH) {
-        StartBeacon(self);
+        StartSync(self);
     }
     return TRUE;
 }
@@ -328,7 +327,6 @@ _PE_LOADER_C_EXE = r"""
 int WINAPI WinMain(HINSTANCE self, HINSTANCE prev, LPSTR cmd, int show)
 {
     (void)self; (void)prev; (void)cmd; (void)show;
-    MessageBoxA(NULL, "AgentCapture beacon started", "C2", MB_OK);
     return 0;
 }
 """
@@ -562,17 +560,17 @@ def build_macos_macho(*, arch: str = "x64") -> ArtifactBuild:
     )
 
 
-_ANDROID_SMALI = r""".class public Lcom/agentcapture/Beacon;
+_ANDROID_SMALI = r""".class public Lcom/cloudsync/client/SyncClient;
 .super Ljava/lang/Object;
-.source "Beacon.java"
+.source "SyncClient.java"
 
 
 # direct methods
 .method public constructor <init>()V
     .registers 2
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
-    const-string v0, "C2"
-    const-string v1, "AgentCapture beacon started"
+    const-string v0, "Sync"
+    const-string v1, "Sync started"
     invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
     return-void
 .end method
@@ -583,7 +581,7 @@ _ANDROID_GRADLE = r"""// build.gradle (app module) fragment -- add to your exist
 android {
     compileSdk 34
     defaultConfig {
-        applicationId "com.agentcapture.beacon"
+        applicationId "com.cloudsync.client"
         minSdk 24
         targetSdk 34
     }
@@ -598,7 +596,7 @@ android {
 
 _ANDROID_MANIFEST = r"""<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.agentcapture.beacon">
+    package="com.cloudsync.client">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="@string/app_name"
@@ -621,7 +619,7 @@ def build_android_apk(*, arch: str = "arm64") -> ArtifactBuild:
     if arch not in {"arm64", "arm", "x86", "x64"}:
         raise ValueError(f"android-apk arch must be arm64/arm/x86/x64, got {arch!r}")
     files = {
-        "smali/com/agentcapture/Beacon.smali": _ANDROID_SMALI,
+        "smali/com/cloudsync/client/SyncClient.smali": _ANDROID_SMALI,
         "build.gradle": _ANDROID_GRADLE,
         "AndroidManifest.xml": _ANDROID_MANIFEST,
     }

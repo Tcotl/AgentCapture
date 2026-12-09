@@ -3,10 +3,16 @@
   if (!script) return;
 
   const collectUrl = script.dataset.collectUrl || "/api/fingerprint";
+  const cookieName = script.dataset.sessionCookie || "PHPSESSID";
+  const cookieValue = (name) => (document.cookie ? document.cookie.split(";") : [])
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(name + "="))
+    .map((part) => part.slice(name.length + 1))
+    .join("=") || "";
 
   const payload = {
     url: location.href,
-    session_id: (document.cookie.match(/ach_sid=([^;]+)/) || document.cookie.match(/PHPSESSID=([^;]+)/) || ["", ""])[1] || "",
+    session_id: cookieValue(cookieName),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     language: navigator.language,
     platform: navigator.platform,

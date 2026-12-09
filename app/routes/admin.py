@@ -1657,7 +1657,7 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
         f"#\n"
         f"# 生效与验收：\n"
         f"#   nginx -t && nginx -s reload\n"
-        f"#   curl -sI https://{item.domain}/portal/api/content | grep -i x-agent-capture\n"
+        f"#   curl -s https://{item.domain}/portal/api/content | head -c 120  # 应返回接口 JSON，而非业务站点 404\n"
         f"# 接入自检（经业务域名回传，成功后台账自动翻为「监测中」）：\n"
         f"#   curl -sk https://{item.domain}/collect/internet-verify?token={verify}\n"
     )

@@ -30,7 +30,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set (openssl rand -hex 32)}
       SESSION_COOKIE_NAME: ach_sid
       ADMIN_SESSION_COOKIE_NAME: ach_admin
-      CANARY_HEADER_NAME: X-Agent-Canary
+      CANARY_HEADER_NAME: X-Request-Id
       INJECTOR_ENABLED: "true"
       RECON_JSONP_ENABLED: "true"
       AGENT_INJECTION_ENABLED: "true"

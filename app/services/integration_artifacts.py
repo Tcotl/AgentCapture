@@ -41,7 +41,7 @@ def build_artifacts(
     base = f"http://{ac}:{ac_port}" if ac_port != 80 else f"http://{ac}"
     domain = (domain or "app.intra.example.com").strip()
 
-    nginx = f"""# --- AgentCapture 欺骗层挂载（{domain}）--------------------------------
+    nginx = f"""# --- 边缘接入层（{domain}）--------------------------------
 # 放入业务 Nginx / 内网入口反代的现有 server {{ }} 内；证书与真实路径不动。
 location ~ {NGINX_LOCATION_RE} {{
     proxy_pass {base};
@@ -79,7 +79,7 @@ location = /docs/runbook-internal.md {{ proxy_pass {base}/docs/runbook-internal.
         f"  iptables -t nat -A PREROUTING -p tcp --dport {item['node_port']:5d} -j DNAT --to-destination <AC_IP>:{item['ac_port']}"
         for item in PROTOCOL_DEFAULTS
     )
-    dnat = f"""# 协议蜜罐端口旁挂 —— 在网段内网关/跳板机（root）执行，把标准端口扫描导流到 AC
+    dnat = f"""# 协议端口旁挂 —— 在网段内网关/跳板机（root）执行，把标准端口扫描导流到 AC
 sysctl -w net.ipv4.ip_forward=1
 {dnat_rules}
 # 低端口绑定为 AC 容器侧能力：docker compose 服务级 cap_add: [NET_BIND_SERVICE]
@@ -93,8 +93,8 @@ TRUST_PROXY_HEADERS=true        # 仅当 4877 只对前置层可达时开启
 # 3) 台账 upstream 已登记：{upstream_url}
 # 4) failover：{failover_mode} —— 注意 AC 进程存活仍是串联前提，核心业务建议先「监测模式」观察
 # 5) 验证：
-#   curl -sI http://{ac}:{ac_port}/ -H 'Host: {domain}' | grep -i x-agent-capture
-#   决策头出现即 Guard 生效；block -> 403 / isolate -> 伪 503 / pass -> 注入后转发
+#   curl -s -o /dev/null -w '%{http_code}\n' http://{ac}:{ac_port}/ -H 'Host: {domain}'
+#   状态码由 Guard 决策决定（403 阻断 / 503 隔离 / 200 放行）；决策详情只看控制台事件流
 # 6) 回退：关 GUARD_MODE_ENABLED 重启，或把 DNS 切回原业务入口"""
 
     return {

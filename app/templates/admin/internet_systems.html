@@ -367,7 +367,7 @@ TRUST_PROXY_HEADERS=true
 
 # 生效与验收
 nginx -t && nginx -s reload
-curl -sI https://your.site/portal/api/content | grep -i x-agent-capture</pre>
+curl -s https://your.site/portal/api/content | head -c 120  # 应返回接口 JSON，而非业务站点 404</pre>
 </div>
 {% endcall %}
 
