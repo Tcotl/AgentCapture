@@ -1,21 +1,27 @@
 """Attacker IP classification: internal-vs-public and region resolution.
 
 Internal/reserved addresses (RFC1918, loopback, link-local, CGNAT, ULA…) are
-classified locally and instantly. Public addresses resolve their country via
-the 微步在线 integration when it is enabled; without a provider the IP is
-labelled 公网·未接入情报 rather than guessed. Results cache for 24h per IP —
-attacker source IPs repeat heavily.
+classified locally and instantly. Public addresses resolve their country and
+region through the 微步在线 integration when enabled, with a keyless public
+lookup fallback (ipwho.is, then ip-api.com) so a fresh deployment still shows
+geography without extra configuration. Results cache for 24h per IP — attacker
+source IPs repeat heavily; failed lookups retry sooner.
 """
 from __future__ import annotations
 
 import ipaddress
+import json
 import threading
 import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 _CACHE_TTL_SECONDS = 24 * 3600.0
+_FAILED_TTL_SECONDS = 10 * 60.0
 _lock = threading.Lock()
-_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_cache: dict[str, tuple[float, dict[str, Any], float]] = {}
 
 _INTERNAL_LABELS: list[tuple[str, str]] = [
     ("127.0.0.0/8", "内网 · 回环地址"),
@@ -46,21 +52,88 @@ def _internal_label(ip: ipaddress._BaseAddress) -> str:
     return "保留 / 特殊地址"
 
 
+def _region_payload(country: str, region: str, city: str, source: str) -> dict[str, Any] | None:
+    country = (country or "").strip()
+    region = (region or "").strip()
+    city = (city or "").strip()
+    parts = [part for part in ("公网", country, region) if part]
+    if len(parts) <= 1:
+        return None
+    return {
+        "region": " · ".join(parts),
+        "country": country,
+        "region_name": region,
+        "city": city,
+        "source": source,
+    }
+
+
+def _fetch_json(url: str, timeout: float = 2.0) -> dict[str, Any] | None:
+    try:
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "AgentCapture/geo (+https://github.com/Tcotl/AgentCapture)"}
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read(16384)
+        data = json.loads(body.decode("utf-8", errors="replace"))
+        return data if isinstance(data, dict) else None
+    except Exception:  # noqa: BLE001 — geolocation is best-effort
+        return None
+
+
+def _free_region(ip_text: str) -> dict[str, Any] | None:
+    """Keyless public-IP geography fallback.
+
+    ipwho.is is HTTPS and returns Chinese names; ip-api.com is the secondary
+    provider for networks where the first is blocked. Both are best-effort and
+    cached by classify_ip, so normal page loads do not trigger a request.
+    """
+    encoded = urllib.parse.quote(ip_text, safe="")
+    data = _fetch_json(f"https://ipwho.is/{encoded}?lang=zh-CN")
+    if data and data.get("success"):
+        parsed = _region_payload(
+            data.get("country", ""), data.get("region", ""), data.get("city", ""), "ipwho"
+        )
+        if parsed:
+            return parsed
+    data = _fetch_json(
+        f"http://ip-api.com/json/{encoded}"
+        "?fields=status,country,regionName,city&lang=zh-CN"
+    )
+    if data and data.get("status") == "success":
+        return _region_payload(
+            data.get("country", ""), data.get("regionName", ""), data.get("city", ""), "ip-api"
+        )
+    return None
+
+
 def _public_region(ip_text: str) -> dict[str, Any]:
-    """Country resolution for public IPs via ThreatBook (best effort)."""
+    """Country/region resolution for public IPs, with a keyless fallback."""
     from app.services import threatbook
 
-    if not threatbook.is_enabled():
-        return {"region": "公网 · 未知地区", "country": "", "source": "none"}
-    result = threatbook.lookup_ip(ip_text)
-    if not result.get("ok"):
-        region = "公网 · 未知地区"
-        if "无效" in (result.get("error") or "") or "配额" in (result.get("error") or ""):
-            region = "公网 · 情报查询受限"
-        return {"region": region, "country": "", "source": "threatbook-error"}
-    country = (result.get("location") or "").split(" ")[0].strip()
-    region = f"公网 · {country}" if country else "公网 · 未知地区"
-    return {"region": region, "country": country, "source": "threatbook"}
+    if threatbook.is_enabled():
+        result = threatbook.lookup_ip(ip_text)
+        if result.get("ok"):
+            location = (result.get("location") or "").strip()
+            if location:
+                parts = location.split()
+                return {
+                    "region": f"公网 · {location}",
+                    "country": parts[0] if parts else "",
+                    "region_name": " ".join(parts[1:]),
+                    "city": "",
+                    "source": "threatbook",
+                }
+    fallback = _free_region(ip_text)
+    if fallback:
+        return fallback
+    return {
+        "region": "公网 · 未知地区",
+        "country": "",
+        "region_name": "",
+        "city": "",
+        "source": "none",
+    }
 
 
 def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
@@ -68,7 +141,7 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
     if not ip_text or ip_text == "unknown":
         return {"ip": ip_text, "kind": "unknown", "internal": False, "region": "未知", "source": "none"}
     cached = _cache.get(ip_text)
-    if cached and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS and not refresh:
+    if cached and time.monotonic() - cached[0] < cached[2] and not refresh:
         return cached[1]
     try:
         ip = ipaddress.ip_address(ip_text)
@@ -93,22 +166,36 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
             "internal": False,
             "region": info["region"],
             "country": info.get("country", ""),
+            "region_name": info.get("region_name", ""),
+            "city": info.get("city", ""),
             "source": info.get("source", "none"),
         }
-    _store(ip_text, result)
+    ttl = _FAILED_TTL_SECONDS if result.get("source") == "none" else _CACHE_TTL_SECONDS
+    _store(ip_text, result, ttl=ttl)
     return result
 
 
-def _store(ip_text: str, result: dict[str, Any]) -> None:
+def _store(ip_text: str, result: dict[str, Any], ttl: float = _CACHE_TTL_SECONDS) -> None:
     with _lock:
         if len(_cache) > 5000:
             _cache.clear()
-        _cache[ip_text] = (time.monotonic(), result)
+        _cache[ip_text] = (time.monotonic(), result, ttl)
 
 
 def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
-    """Batch helper for templates: {ip: classify result} (cached lookups)."""
-    return {ip: classify_ip(ip) for ip in {i for i in ips if i}}
+    """Batch helper for templates: {ip: classify result} (cached lookups).
+
+    Unresolved public IPs may trigger a geolocation lookup; run those in
+    parallel so a table page does not wait serially for each provider call.
+    """
+    unique = list(dict.fromkeys(ip for ip in ips if ip))
+    if not unique:
+        return {}
+    if len(unique) == 1:
+        return {unique[0]: classify_ip(unique[0])}
+    with ThreadPoolExecutor(max_workers=min(8, len(unique))) as pool:
+        results = list(pool.map(classify_ip, unique))
+    return dict(zip(unique, results))
 
 
 def is_local_source_ip(ip_text: str) -> bool:
