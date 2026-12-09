@@ -8989,7 +8989,10 @@ def admin_big_screen(
     db: Session = Depends(get_db),
 ):
     user = _require_user(request, db)
-    from app.services.ip_geo import geoip_lookup
+    import ipaddress
+    import socket
+
+    from app.services.ip_geo import classify_ip, geoip_lookup, ip_info_map
 
     stats = dashboard_stats(db)
     chain = attack_chain(db)
@@ -9007,6 +9010,102 @@ def admin_big_screen(
                 else item["last_seen"],
             }
         )
+    top_source_rows = aggregated_attack_sources(db, limit=8)
+    source_geo = ip_info_map([item.get("source_ip") or "" for item in top_source_rows])
+
+    def _resolve_host(value: str) -> str:
+        host = (urlsplit(value or "").hostname or (value or "").strip()).strip()
+        if not host:
+            return ""
+        try:
+            ipaddress.ip_address(host)
+            return host
+        except ValueError:
+            pass
+        try:
+            return socket.gethostbyname(host)
+        except OSError:
+            return ""
+
+    platform_host = (
+        request.headers.get("x-forwarded-host")
+        or request.headers.get("host")
+        or request.url.hostname
+        or ""
+    ).split(":", 1)[0].strip()
+    platform_ip = _resolve_host(platform_host) or platform_host
+    platform_geo = classify_ip(platform_ip)
+
+    hubs: list[dict] = []
+    hub_aliases: dict[str, int] = {}
+
+    def _add_hub(label: str, sub: str, info: dict, kind: str, aliases) -> None:
+        if not info or info.get("lat") is None or info.get("lng") is None:
+            return
+        index = len(hubs)
+        hubs.append({
+            "label": label,
+            "sub": sub or info.get("region", ""),
+            "lat": info["lat"],
+            "lng": info["lng"],
+            "kind": kind,
+        })
+        for alias in aliases:
+            alias = (alias or "").strip().lower()
+            if alias:
+                hub_aliases.setdefault(alias, index)
+
+    _add_hub(
+        "蜜罐部署中心",
+        platform_geo.get("region") or platform_host,
+        platform_geo,
+        "platform",
+        (get_settings().site_id, "honeypot", "docker-local", platform_host, platform_ip),
+    )
+    for system in db.scalars(
+        select(InternetSystem).where(
+            InternetSystem.is_enabled.is_(True),
+            InternetSystem.status != "暂停",
+        )
+    ).all():
+        upstream_host = _resolve_host(system.upstream_url) or _resolve_host(system.domain)
+        if not upstream_host:
+            continue
+        info = classify_ip(upstream_host)
+        _add_hub(
+            system.name or f"嵌入式 {system.domain}",
+            system.domain,
+            info,
+            "embedded",
+            (
+                system.domain,
+                urlsplit(system.upstream_url or "").hostname,
+                upstream_host,
+            ),
+        )
+
+    top_sources = []
+    for item in top_source_rows:
+        info = source_geo.get(item.get("source_ip") or "")
+        extra: dict = {}
+        if info and info.get("lat") is not None and info.get("lng") is not None:
+            extra.update({
+                "lat": info["lat"],
+                "lng": info["lng"],
+                "city": info.get("city", ""),
+                "country": info.get("country", ""),
+                "region": info.get("region", ""),
+                "flag": info.get("flag", ""),
+            })
+        # Optional offline MMDB overrides with city-level precision when present.
+        mmdb = geoip_lookup(item.get("source_ip") or "")
+        if mmdb and mmdb.get("lat") is not None:
+            extra.update({"lat": mmdb["lat"], "lng": mmdb["lng"],
+                          "city": mmdb.get("city") or extra.get("city", "")})
+        site_key = (item.get("top_site") or "").strip().lower()
+        hub_index = hub_aliases.get(site_key, 0)
+        top_sources.append({**item, **extra, "hub": hub_index if hubs else 0})
+
     return _render(
         request,
         "admin/big_screen.html",
@@ -9016,12 +9115,8 @@ def admin_big_screen(
             "stats": stats,
             "chain": chain,
             "trends": attack_trends(db),
-            # Attach real GeoIP coordinates when an offline MMDB is present —
-            # the globe uses them instead of the deterministic placeholders.
-            "top_sources": [
-                {**item, **({"lat": g["lat"], "lng": g["lng"], "city": g.get("city", "")} if (g := geoip_lookup(item.get("source_ip") or "")) else {})}
-                for item in aggregated_attack_sources(db, limit=8)
-            ],
+            "top_sources": top_sources,
+            "hubs": hubs,
             "top_attacks": aggregated_attacks(db, limit=8),
             "node_summary": node_ctx["summary"],
             "node_items": node_ctx["items"],

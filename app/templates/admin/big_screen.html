@@ -705,6 +705,7 @@
     chain: {{ chain|tojson }},
     trends: {{ trends|tojson }},
     topSources: {{ top_sources|tojson }},
+    hubs: {{ hubs|tojson }},
     topAttacks: {{ top_attacks|tojson }},
     nodeSummary: {{ node_summary|tojson }},
     nodeItems: {{ node_items_visual|tojson }},
@@ -956,27 +957,44 @@
   }
 
   function sourcePoints() {
-    // 后端附带真实 GeoIP 坐标（离线 MMDB）时用真实位置；无坐标的来源回退到
-    // 确定性示意位（同一来源 IP 永远落在同一位置）。
+    // Only draw markers for sources whose country/city coordinates are known;
+    // a random placeholder would put real traffic in the wrong place. The
+    // ranking panel still lists every source, including unresolved ones.
     const items = (SMART_DATA.topSources || []).slice(0, 8);
     const max = Math.max(...items.map((item) => Number(item.count || 0)), 1);
-    let realCount = 0;
-    const points = items.map((item) => {
-      const intensity = clampPercent((Number(item.count || 0) / max) * 100);
+    const points = [];
+    for (const item of items) {
       const lat = Number(item.lat), lng = Number(item.lng);
-      const hasReal = Number.isFinite(lat) && Number.isFinite(lng);
-      if (hasReal) realCount += 1;
-      return {
-        lat: hasReal ? lat : -52 + (hashGeo(item.source_ip, 'lat') % 104),
-        lng: hasReal ? lng : -175 + (hashGeo(item.source_ip, 'lng') % 350),
-        intensity,
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const intensity = clampPercent((Number(item.count || 0) / max) * 100);
+      const hub = Number.isInteger(Number(item.hub)) ? Number(item.hub) : 0;
+      points.push({
+        lat, lng, hub, intensity,
         label: `${item.source_ip}${item.city ? ' · ' + item.city : ''} · ${formatNumber(item.count)} 次`,
         color: intensity > 78 ? '#fb7185' : intensity > 44 ? '#f59e0b' : '#e8eef7',
-      };
-    });
+      });
+    }
     const note = document.getElementById('bs-map-legend-note');
-    if (note) note.style.display = realCount > 0 ? 'none' : '';
+    if (note) note.style.display = points.length ? 'none' : '';
     return points;
+  }
+
+  function deploymentHubs() {
+    const raw = (SMART_DATA.hubs || [])
+      .map((hub) => ({
+        lat: Number(hub.lat), lng: Number(hub.lng),
+        label: hub.label || '蜜罐部署', sub: hub.sub || '', kind: hub.kind || 'platform',
+      }))
+      .filter((hub) => Number.isFinite(hub.lat) && Number.isFinite(hub.lng));
+    if (raw.length) return raw;
+    // Local/offline fallback: keep the map usable when the platform address
+    // cannot be geolocated, but VPS deployments always supply real hubs.
+    return [{ lat: 31.2, lng: 121.5, label: '蜜罐部署中心', sub: '', kind: 'platform' }];
+  }
+
+  function hubAt(hubs, index) {
+    const hub = hubs[Number(index) || 0];
+    return hub || hubs[0];
   }
 
   function initGlobe() {
@@ -987,13 +1005,17 @@
     }
     try {
       const points = sourcePoints();
-      // 攻击弧：各来源 → 蜜罐中心（东亚示意位）
-      const HUB = { lat: 31.2, lng: 121.5 };
-      const arcs = points.map((p) => ({
-        startLat: p.lat, startLng: p.lng,
-        endLat: HUB.lat, endLng: HUB.lng,
-        color: p.color,
-      }));
+      const hubs = deploymentHubs();
+      // 攻击弧：各来源 → 它命中的真实部署 hub（未匹配时回落主部署中心）。
+      const arcs = points.map((p) => {
+        const hub = hubAt(hubs, p.hub);
+        return {
+          startLat: p.lat, startLng: p.lng,
+          endLat: hub.lat, endLng: hub.lng,
+          color: p.color,
+        };
+      });
+      const pointData = points.concat(hubs.map((hub) => ({ ...hub, isHub: true })));
 
       bsGlobe = Globe()(container)
         .backgroundColor('rgba(0,0,0,0)')
@@ -1001,13 +1023,17 @@
         .showAtmosphere(true)
         .atmosphereColor('#dbe7f5')
         .atmosphereAltitude(0.2)
-        .pointsData(points)
+        .pointsData(pointData)
         .pointLat('lat')
         .pointLng('lng')
-        .pointColor('color')
-        .pointAltitude((d) => 0.02 + d.intensity * 0.002)
-        .pointRadius((d) => 0.55 + d.intensity * 0.012)
-        .pointLabel('label')
+        .pointColor((d) => d.isHub
+          ? (d.kind === 'embedded' ? '#fbbf24' : '#ffffff')
+          : d.color)
+        .pointAltitude((d) => d.isHub ? 0.015 : 0.02 + d.intensity * 0.002)
+        .pointRadius((d) => d.isHub ? 0.95 : 0.55 + d.intensity * 0.012)
+        .pointLabel((d) => d.isHub
+          ? `${d.label}${d.sub ? ' · ' + d.sub : ''}`
+          : d.label)
         .arcsData(arcs)
         .arcStartLat('startLat')
         .arcStartLng('startLng')
@@ -1019,7 +1045,7 @@
         .arcDashAnimateTime(2600)
         .arcStroke(0.8)
         .arcAltitudeAutoScale(0.5)
-        .ringsData([{ lat: HUB.lat, lng: HUB.lng }])
+        .ringsData(hubs)
         .ringColor(() => (t) => `rgba(232,238,247,${Math.max(0, 0.7 - t / 1200)})`)
         .ringMaxRadius(6)
         .ringPropagationSpeed(1.4)
@@ -1029,7 +1055,7 @@
       controls.autoRotate = true;
       controls.autoRotateSpeed = 0.6;
       controls.enableZoom = false;
-      bsGlobe.pointOfView({ lat: 20, lng: 105, altitude: 1.72 });
+      bsGlobe.pointOfView({ lat: hubs[0].lat, lng: hubs[0].lng, altitude: 1.9 });
 
       // 国家边界（Natural Earth 110m，本地 vendored）
       fetch('/static/vendor/countries.geojson')
@@ -1136,11 +1162,21 @@
   function renderFlatAttacks() {
     const layer = document.getElementById('fm-attacks');
     if (!layer) return;
-    const HUB = { lat: 31.2, lng: 121.5 };
-    const [hx, hy] = fmProject(HUB.lat, HUB.lng);
+    const hubs = deploymentHubs();
+    const groups = {};
+    hubs.forEach((hub) => {
+      const key = `${hub.lat.toFixed(2)},${hub.lng.toFixed(2)}`;
+      const group = groups[key] || (groups[key] = {
+        lat: hub.lat, lng: hub.lng, labels: [], colors: [],
+      });
+      group.labels.push(hub.label + (hub.sub ? ' · ' + hub.sub : ''));
+      group.colors.push(hub.kind === 'embedded' ? '#fbbf24' : '#e8eef7');
+    });
     const parts = [];
     sourcePoints().forEach((p, index) => {
+      const hub = hubAt(hubs, p.hub);
       const [sx, sy] = fmProject(p.lat, p.lng);
+      const [hx, hy] = fmProject(hub.lat, hub.lng);
       const lift = Math.max(30, Math.abs(sx - hx) * 0.22);
       const mx = (sx + hx) / 2;
       const my = Math.min(sy, hy) - lift;
@@ -1153,11 +1189,18 @@
         <animate attributeName="opacity" from="0.85" to="0" dur="2.2s" begin="${begin}s" repeatCount="indefinite"/>
       </circle>`);
     });
-    parts.push(`<circle fill="#ffffff" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="3"><title>蜜罐中心</title></circle>`);
-    parts.push(`<circle class="fm-ring" stroke="#e8eef7" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4">
-      <animate attributeName="r" from="4" to="16" dur="1.8s" repeatCount="indefinite"/>
-      <animate attributeName="opacity" from="0.9" to="0" dur="1.8s" repeatCount="indefinite"/>
-    </circle>`);
+    Object.values(groups).forEach((group) => {
+      const [hx, hy] = fmProject(group.lat, group.lng);
+      const color = group.colors[0] || '#e8eef7';
+      parts.push(`<circle fill="${color}" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="3.4"><title>${escHtml(group.labels.join(' / '))}</title></circle>`);
+      parts.push(`<circle class="fm-ring" stroke="${color}" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4">
+        <animate attributeName="r" from="4" to="16" dur="1.8s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" from="0.9" to="0" dur="1.8s" repeatCount="indefinite"/>
+      </circle>`);
+      group.labels.forEach((label, i) => {
+        parts.push(`<text x="${(hx + 6).toFixed(1)}" y="${(hy - 8 + i * 11).toFixed(1)}" font-size="9" font-family="monospace" style="fill:${group.colors[i] || color};paint-order:stroke;stroke:rgba(3,6,15,.85);stroke-width:2.5">${escHtml(label)}</text>`);
+      });
+    });
     layer.innerHTML = parts.join('');
   }
 

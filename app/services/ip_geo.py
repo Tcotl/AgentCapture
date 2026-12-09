@@ -54,12 +54,22 @@ def _internal_label(ip: ipaddress._BaseAddress) -> str:
     return "保留 / 特殊地址"
 
 
+def _coordinate(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number else None
+
+
 def _region_payload(
     country: str,
     region: str,
     city: str,
     source: str,
     country_code: str = "",
+    latitude: Any = None,
+    longitude: Any = None,
 ) -> dict[str, Any] | None:
     country = (country or "").strip()
     region = (region or "").strip()
@@ -75,6 +85,8 @@ def _region_payload(
         "city": city,
         "country_code": code,
         "flag": country_flag(country, code),
+        "lat": _coordinate(latitude),
+        "lng": _coordinate(longitude),
         "source": source,
     }
 
@@ -124,7 +136,7 @@ def _free_region_batch(ip_texts: list[str]) -> list[dict[str, Any] | None]:
         chunk = ip_texts[offset:offset + 100]
         data = _post_json(
             "http://ip-api.com/batch"
-            "?fields=status,message,query,country,countryCode,regionName,city&lang=zh-CN",
+            "?fields=status,message,query,country,countryCode,regionName,city,lat,lon&lang=zh-CN",
             chunk,
         )
         if not isinstance(data, list):
@@ -144,6 +156,8 @@ def _free_region_batch(ip_texts: list[str]) -> list[dict[str, Any] | None]:
                 item.get("city", ""),
                 "ip-api",
                 item.get("countryCode", ""),
+                item.get("lat"),
+                item.get("lon"),
             )
             results[offset + index] = parsed
     return results
@@ -165,12 +179,14 @@ def _free_region(ip_text: str) -> dict[str, Any] | None:
             data.get("city", ""),
             "ipwho",
             data.get("country_code", ""),
+            data.get("latitude"),
+            data.get("longitude"),
         )
         if parsed:
             return parsed
     data = _fetch_json(
         f"http://ip-api.com/json/{encoded}"
-        "?fields=status,country,countryCode,regionName,city&lang=zh-CN"
+        "?fields=status,country,countryCode,regionName,city,lat,lon&lang=zh-CN"
     )
     if data and data.get("status") == "success":
         return _region_payload(
@@ -179,6 +195,8 @@ def _free_region(ip_text: str) -> dict[str, Any] | None:
             data.get("city", ""),
             "ip-api",
             data.get("countryCode", ""),
+            data.get("lat"),
+            data.get("lon"),
         )
     return None
 
@@ -214,6 +232,8 @@ def _public_region(ip_text: str) -> dict[str, Any]:
         "city": "",
         "country_code": "",
         "flag": "",
+        "lat": None,
+        "lng": None,
         "source": "none",
     }
 
@@ -229,6 +249,8 @@ def _public_result(ip_text: str, info: dict[str, Any]) -> dict[str, Any]:
         "city": info.get("city", ""),
         "country_code": info.get("country_code", ""),
         "flag": info.get("flag", ""),
+        "lat": info.get("lat"),
+        "lng": info.get("lng"),
         "source": info.get("source", "none"),
     }
 
@@ -238,7 +260,8 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
     if not ip_text or ip_text == "unknown":
         return {
             "ip": ip_text, "kind": "unknown", "internal": False, "region": "未知",
-            "country": "", "region_name": "", "country_code": "", "flag": "", "source": "none",
+            "country": "", "region_name": "", "country_code": "", "flag": "",
+            "lat": None, "lng": None, "source": "none",
         }
     cached = _cache.get(ip_text)
     if cached and time.monotonic() - cached[0] < cached[2] and not refresh:
@@ -248,7 +271,8 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
     except ValueError:
         result = {
             "ip": ip_text, "kind": "unknown", "internal": False, "region": "非 IP 值",
-            "country": "", "region_name": "", "country_code": "", "flag": "", "source": "none",
+            "country": "", "region_name": "", "country_code": "", "flag": "",
+            "lat": None, "lng": None, "source": "none",
         }
         _store(ip_text, result)
         return result
@@ -263,6 +287,8 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
             "region_name": "",
             "country_code": "",
             "flag": "",
+            "lat": None,
+            "lng": None,
             "source": "local",
         }
     else:
