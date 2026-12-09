@@ -415,6 +415,8 @@ EN = {
     "载荷类型": "Payload type",
     "部署模式": "Deploy mode",
     "风险策略": "Risk policy",
+    "命中": "Hits",
+    "实时数据流": "Live data flow",
     "逆时针旋转": "Rotate counter-clockwise",
     "顺时针旋转": "Rotate clockwise",
     "抬高视角": "Raise view angle",

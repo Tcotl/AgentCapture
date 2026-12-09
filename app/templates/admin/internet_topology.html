@@ -282,6 +282,9 @@
   #topo-stage .hud-legend span { display: inline-flex; align-items: center; gap: 6px; }
   #topo-stage .hud-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   #topo-stage .hud-legend .line { width: 16px; height: 1.5px; border-radius: 0; }
+  #topo-stage .hud-legend .line.flow { height: 2px; background:linear-gradient(90deg,transparent,var(--topo-accent-cyan),transparent);
+    background-size:200% 100%; animation:topoFlowPulse 1.7s linear infinite; }
+  @keyframes topoFlowPulse { from { background-position:200% 0; } to { background-position:0 0; } }
   #topo-stage .hud-view { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; }
   #topo-stage .hud-view button { width: 28px; height: 28px; border-radius: 8px; border: 0;
     background: transparent; color: var(--topo-text-soft); cursor: pointer; font-size: 14px; }
@@ -302,6 +305,7 @@
   #topo-stage .topo-zone-corner { stroke: var(--topo-zone-corner); stroke-width:1.35; }
   #topo-stage .topo-zone-label { fill: var(--topo-zone-label-bg); stroke: var(--topo-zone-stroke); stroke-width:0.8; }
   #topo-stage .topo-zone-text { fill: var(--topo-zone-text); font-size:12px; font-weight:500; }
+  #topo-stage .topo-zone-subtext { fill: var(--topo-zone-text); opacity:.72; font-size:10px; font-weight:400; }
   #topo-stage [data-zone="zone-portal"] { --topo-zone-fill:rgba(111,166,191,0.09); --topo-zone-stroke:rgba(139,195,220,0.24); --topo-zone-corner:rgba(139,195,220,0.48); --topo-zone-text:rgba(182,206,218,0.58); }
   #topo-stage [data-zone="zone-hp"] { --topo-zone-fill:rgba(255,255,255,0.055); --topo-zone-stroke:rgba(255,255,255,0.14); --topo-zone-corner:rgba(255,255,255,0.34); --topo-zone-text:rgba(195,195,195,0.54); }
   #topo-stage [data-zone="zone-agent"] { --topo-zone-fill:rgba(196,107,125,0.08); --topo-zone-stroke:rgba(212,120,144,0.24); --topo-zone-corner:rgba(212,120,144,0.48); --topo-zone-text:rgba(216,174,184,0.58); }
@@ -310,10 +314,10 @@
   [data-theme="light"] #topo-stage [data-zone="zone-hp"] { --topo-zone-fill:rgba(100,116,139,0.06); --topo-zone-stroke:rgba(71,85,105,0.20); --topo-zone-corner:rgba(71,85,105,0.40); --topo-zone-text:#334155; }
   [data-theme="light"] #topo-stage [data-zone="zone-agent"] { --topo-zone-fill:rgba(190,18,60,0.055); --topo-zone-stroke:rgba(190,18,60,0.22); --topo-zone-corner:rgba(190,18,60,0.50); --topo-zone-text:#be123c; }
   [data-theme="light"] #topo-stage [data-zone="zone-core"] { --topo-zone-fill:rgba(180,120,20,0.065); --topo-zone-stroke:rgba(180,120,20,0.22); --topo-zone-corner:rgba(180,120,20,0.50); --topo-zone-text:#92400e; }
-  #topo-stage .topo-edge { fill:none; stroke-width:1.25; stroke-linecap:round; }
+  #topo-stage .topo-edge { fill:none; stroke-width:calc(1.05px + var(--edge-weight,0) * 0.95px); stroke-linecap:round; }
   #topo-stage .topo-edge.risk { stroke:var(--topo-edge-risk); }
   #topo-stage .topo-edge.warning { stroke:var(--topo-edge-warn); }
-  #topo-stage .topo-edge.neutral { stroke-width:1.05; stroke:var(--topo-edge-neutral); }
+  #topo-stage .topo-edge.neutral { stroke-width:calc(0.95px + var(--edge-weight,0) * 0.65px); stroke:var(--topo-edge-neutral); }
   #topo-stage .topo-ped-hit { fill:var(--topo-ped-hit-fill); stroke:var(--topo-ped-hit-stroke); stroke-width:1.2; }
   #topo-stage .topo-ped-hit-inner { fill:none; stroke:var(--topo-ped-hit-inner); stroke-width:0.8; }
   #topo-stage .topo-ped-base { fill:var(--topo-ped-base-fill); stroke:var(--topo-ped-base-stroke); stroke-width:0.8; }
@@ -323,7 +327,12 @@
   #topo-stage .iso-icon-lift { transition: transform 220ms cubic-bezier(0.22,1,0.36,1); }
   @keyframes topoDashFlow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
   @keyframes topoPulseRing { 0%,100% { opacity:.84; } 50% { opacity:1; } }
-  #topo-stage .edge-risk-flow { stroke-dasharray:5 4.5; animation: topoDashFlow 2s linear infinite; }
+  #topo-stage .edge-risk-flow { stroke-dasharray:5 4.5; animation: topoDashFlow var(--edge-dur,2s) linear infinite; }
+  #topo-stage .topo-packet { pointer-events:none; filter:drop-shadow(0 0 3px var(--topo-edge-risk)); }
+  #topo-stage .topo-packet.risk { fill:var(--topo-accent-rose); }
+  #topo-stage .topo-packet.warning { fill:var(--topo-accent-amber); filter:drop-shadow(0 0 3px var(--topo-accent-amber)); }
+  #topo-stage .topo-packet.neutral { fill:var(--topo-accent-cyan); filter:drop-shadow(0 0 3px var(--topo-accent-cyan)); }
+  #topo-stage .topo-packet.secondary { opacity:.55; }
   #topo-stage .edge-neutral-dash { stroke-dasharray:3.5 4.5; }
   #topo-stage .hit-ring-pulse { animation: topoPulseRing 3.6s ease-in-out infinite; }
 
@@ -350,6 +359,10 @@
   #topo-stage .node-card .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
   #topo-stage .node-card .sub { color: var(--topo-card-sub); font: 11px ui-monospace, "SF Mono", monospace;
     overflow: hidden; text-overflow: ellipsis; }
+  #topo-stage .node-card .row2 .sub { flex:1 1 auto; min-width:0; }
+  #topo-stage .node-metrics { display:flex; gap:5px; flex:0 0 auto; color:var(--topo-card-sub); font-size:9px; }
+  #topo-stage .node-metrics b { color:var(--topo-card-name); font-weight:600; }
+  #topo-stage.is-viewed .node-metrics { display:none; }
   #topo-stage .node-card.hp .sub { font-size: 10px; }
   #topo-stage .node-badge { flex: 0 0 auto; font-size: 10px; line-height: 1; padding: 3px 5px;
     border-radius: 4px; border: 1px solid var(--topo-badge-border); color: var(--topo-badge-text); background: var(--topo-badge-bg); }
@@ -621,6 +634,7 @@
         <span><i style="background:var(--topo-accent-rose)"></i>{{ _('反制上线') }}</span>
         <span><i style="background:var(--topo-accent-amber)"></i>{{ _('平台控制') }}</span>
         <span><i class="line" style="background:var(--topo-edge-risk)"></i>{{ _('风险链路') }}</span>
+        <span><i class="line flow"></i>{{ _('实时数据流') }}</span>
         <span style="color:var(--topo-text-faint)">{{ _('拖拽节点自由布局 · Option/右键拖拽旋转视角 · 滚轮缩放') }}</span>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -842,6 +856,14 @@
     tiltUp: {{ _('抬高视角') | tojson }},
     tiltDown: {{ _('降低视角') | tojson }},
     viewReset: {{ _('重置视角') | tojson }},
+    mHits: {{ _('命中') | tojson }},
+    mSources: {{ _('来源') | tojson }},
+    mSessions: {{ _('会话') | tojson }},
+    mCommands: {{ _('命令') | tojson }},
+    mTasks: {{ _('任务') | tojson }},
+    mEvents: {{ _('事件') | tojson }},
+    mHighRisk: {{ _('高危') | tojson }},
+    realtimeFlow: {{ _('实时数据流') | tojson }},
   };
 
   function esc(value) {
@@ -1279,6 +1301,52 @@
     return points[0];
   }
 
+  function shortNum(value) {
+    const n = Math.max(0, Number(value) || 0);
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'm';
+    if (n >= 10000) return Math.round(n / 1000) + 'k';
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(n));
+  }
+  function cardMetrics(n) {
+    if (n.type === 'internet') {
+      const st = DATA.internet_stats || {};
+      return [[T.mEvents, shortNum(st.events_24h)], [T.mSources, shortNum(st.sources_24h)]];
+    }
+    if (n.type === 'portal') {
+      const st = (n.system && n.system.stats) || {};
+      return [[T.mHits, shortNum(st.hits)], [T.mSources, shortNum(st.sources)]];
+    }
+    if (n.type === 'hp') {
+      const st = n.hp.stats || {};
+      return [[T.mSessions, shortNum(st.sessions_24h)], [T.mCommands, shortNum(st.commands_24h)]];
+    }
+    if (n.type === 'agent') {
+      const st = n.agent.stats || {};
+      return [[T.mTasks, shortNum(st.total)], [T.kTasksQueued, shortNum(st.queued)]];
+    }
+    const st = DATA.internet_stats || {};
+    return [[T.mEvents, shortNum(st.events_24h)], [T.mHighRisk, shortNum(st.high_risk_24h)]];
+  }
+  function zoneMetrics(z) {
+    if (z.id === 'zone-portal') {
+      const hits = SYSTEMS.reduce(function (sum, s) { return sum + (((s.stats || {}).hits) || 0); }, 0);
+      return `${T.mHits} ${shortNum(hits)}`;
+    }
+    if (z.id === 'zone-hp') {
+      const sessions = HONEYPOTS.reduce(function (sum, h) { return sum + (((h.stats || {}).sessions_24h) || 0); }, 0);
+      const commands = HONEYPOTS.reduce(function (sum, h) { return sum + (((h.stats || {}).commands_24h) || 0); }, 0);
+      return `${T.mSessions} ${shortNum(sessions)} · ${T.mCommands} ${shortNum(commands)}`;
+    }
+    if (z.id === 'zone-agent') {
+      const tasks = AGENTS.reduce(function (sum, a) { return sum + (((a.stats || {}).total) || 0); }, 0);
+      const queued = AGENTS.reduce(function (sum, a) { return sum + (((a.stats || {}).queued) || 0); }, 0);
+      return `${T.mTasks} ${shortNum(tasks)} · ${T.kTasksQueued} ${shortNum(queued)}`;
+    }
+    const st = DATA.internet_stats || {};
+    return `${T.mEvents} ${shortNum(st.events_24h)} · ${T.mHighRisk} ${shortNum(st.high_risk_24h)}`;
+  }
+
   // =========================================================================
   // Zones
   // =========================================================================
@@ -1300,23 +1368,26 @@
       const cornerPaths = corners.map(([a, b, c]) =>
         `<polyline class="topo-zone-corner" points="${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y}" fill="none"/>`).join('');
       let label = '';
+      const count = z.id === 'zone-portal' ? SYSTEMS.length
+        : z.id === 'zone-hp' ? HONEYPOTS.length
+        : z.id === 'zone-agent' ? AGENTS.length : '';
+      const line1 = `${z.label}${count !== '' ? ' · ' + count : ''}`;
+      const sub = zoneMetrics(z);
+      const labelW = 240;
+      let mid, matrix;
       if (z.labelEdge === 'top-right') {
-        const mid = gridToIso((z.u1 + z.u2) / 2, z.v1 - 0.16);
-        label = `<g transform="matrix(0.894,0.447,-0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
-          <rect class="topo-zone-label" x="-90" y="-10" width="180" height="20" rx="3"/>
-          <text class="topo-zone-text" x="0" y="4" text-anchor="middle">${esc(z.label)} · ${z.id === 'zone-portal' ? SYSTEMS.length : ''}</text></g>`;
+        mid = gridToIso((z.u1 + z.u2) / 2, z.v1 - 0.16);
+        matrix = '0.894,0.447,-0.894,0.447';
       } else if (z.labelEdge === 'bottom-left') {
-        const mid = gridToIso((z.u1 + z.u2) / 2, z.v2 + 0.22);
-        const count = z.id === 'zone-hp' ? HONEYPOTS.length : '';
-        label = `<g transform="matrix(0.894,0.447,-0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
-          <rect class="topo-zone-label" x="-108" y="-10" width="216" height="20" rx="3"/>
-          <text class="topo-zone-text" x="0" y="4" text-anchor="middle">${esc(z.label)}${count !== '' ? ' · ' + count : ''}</text></g>`;
+        mid = gridToIso((z.u1 + z.u2) / 2, z.v2 + 0.22);
+        matrix = '0.894,0.447,-0.894,0.447';
       } else {
-        const mid = gridToIso(z.u2 + 0.22, (z.v1 + z.v2) / 2);
-        label = `<g transform="matrix(0.894,-0.447,0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
-          <rect class="topo-zone-label" x="-86" y="-10" width="172" height="20" rx="3"/>
-          <text class="topo-zone-text" x="0" y="4" text-anchor="middle">${esc(z.label)} · ${AGENTS.length}</text></g>`;
+        mid = gridToIso(z.u2 + 0.22, (z.v1 + z.v2) / 2);
+        matrix = '0.894,-0.447,0.894,0.447';
       }
+      label = `<g transform="matrix(${matrix},${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
+        <rect class="topo-zone-label" x="${-labelW / 2}" y="-17" width="${labelW}" height="30" rx="3"/>
+        <text class="topo-zone-text" x="0" y="-3" text-anchor="middle">${esc(line1)}<tspan class="topo-zone-subtext" x="0" dy="12">${esc(sub)}</tspan></text></g>`;
       html += `<g data-zone="${z.id}">
         <polygon class="topo-zone-shape" points="${pts}"/>
         ${cornerPaths}${label}
@@ -1352,45 +1423,76 @@
     const portals = NODES.filter(n => n.type === 'portal');
     const hps = NODES.filter(n => n.type === 'hp');
     const agents = NODES.filter(n => n.type === 'agent');
+    function weightOf(value) {
+      return Math.min(1, Math.log10(1 + Math.max(0, Number(value) || 0)) / 3.5);
+    }
     portals.forEach(function (p, i) {
+      const st = (p.system && p.system.stats) || {};
+      const hits = Number(st.hits) || 0;
       edges.push({ id: 'e-int-portal-' + i, source: 'internet', target: p.id, kind: 'risk',
-        label: T.entryEdge, labelT: 0.50, mode: 'int-portal' });
+        label: T.entryEdge, labelT: 0.50, mode: 'int-portal',
+        metric: `${T.mHits} ${shortNum(hits)}`, metricValue: hits, weight: weightOf(hits) });
       edges.push({ id: 'e-portal-core-' + i, source: p.id, target: 'core', kind: 'warning',
-        label: T.reportEdge, labelT: 0.52, mode: 'portal-core' });
+        label: T.reportEdge, labelT: 0.52, mode: 'portal-core',
+        metric: `${T.mHits} ${shortNum(hits)}`, metricValue: hits, weight: weightOf(hits) });
     });
     agents.forEach(function (a, i) {
       const src = a.agent && a.agent.system_id != null
         ? (portals.find(p => p.system && String(p.system.id) === String(a.agent.system_id)) || NODE_BY_ID['internet'])
         : NODE_BY_ID['internet'];
+      const tasks = Number((a.agent.stats || {}).total) || 0;
       edges.push({ id: 'e-agent-' + i, source: src.id, target: a.id, kind: 'risk',
-        label: T.counterEdge, labelT: 0.54, mode: 'agent' });
+        label: T.counterEdge, labelT: 0.54, mode: 'agent',
+        metric: `${T.mTasks} ${shortNum(tasks)}`, metricValue: tasks, weight: weightOf(tasks) });
     });
     hps.forEach(function (h, i) {
+      const st = h.hp.stats || {};
+      const sessions = Number(st.sessions_24h) || 0;
+      const commands = Number(st.commands_24h) || 0;
       edges.push({ id: 'e-hp-in-' + i, source: 'internet', target: h.id, kind: 'neutral',
-        label: i === 0 ? T.attackEdge : '', labelT: 0.22, mode: 'hp-ingress' });
+        label: i === 0 ? T.attackEdge : '', labelT: 0.22, mode: 'hp-ingress',
+        metric: `${T.mSessions} ${shortNum(sessions)}`, metricValue: sessions, weight: weightOf(sessions) });
       edges.push({ id: 'e-hp-out-' + i, source: h.id, target: 'core', kind: 'warning',
-        label: i === 0 ? T.telemetryEdge : '', labelT: 0.45, mode: 'hp-report' });
+        label: i === 0 ? T.telemetryEdge : '', labelT: 0.45, mode: 'hp-report',
+        metric: `${T.mCommands} ${shortNum(commands)}`, metricValue: commands, weight: weightOf(commands) });
     });
     return edges;
   }
 
   function renderEdges(edges) {
     let html = '', labels = '';
-    for (const e of edges) {
+    edges.forEach(function (e, idx) {
       const grid = edgeWaypoints(e.source, e.target, e.mode);
       const pts = grid.map(p => gridToIso(p.u, p.v));
       const d = buildRoundedPath(pts, 15);
+      const weight = Number(e.weight) || 0;
       const labelMid = e.label ? polylineMidpoint(pts, e.labelT || 0.5) : null;
       const edgeClass = e.kind === 'risk' ? 'topo-edge risk edge-risk-flow'
         : e.kind === 'neutral' ? 'topo-edge neutral edge-neutral-dash' : 'topo-edge warning';
+      const flowDur = (2.2 - weight * 1.15).toFixed(2);
+      const packetDur = (7.4 - weight * 4.4).toFixed(1);
+      const packetR = (1.55 + weight * 1.25).toFixed(1);
+      let packets = '';
+      if (Number(e.metricValue) > 0) {
+        packets += `<circle class="topo-packet ${e.kind}" r="${packetR}">
+          <animateMotion dur="${packetDur}s" begin="-${(idx % 5) * 0.6}s" repeatCount="indefinite" path="${d}"/>
+        </circle>`;
+        if (weight > 0.55) {
+          packets += `<circle class="topo-packet ${e.kind} secondary" r="${(Number(packetR) * 0.8).toFixed(1)}">
+            <animateMotion dur="${packetDur}s" begin="-${(packetDur / 2) + (idx % 3) * 0.4}s" repeatCount="indefinite" path="${d}"/>
+          </circle>`;
+        }
+      }
       html += `<g class="topo-dimmable" data-edge-id="${esc(e.id)}" data-source="${esc(e.source)}" data-target="${esc(e.target)}">
-        <path class="${edgeClass}" d="${d}"/>
+        <path class="${edgeClass}" d="${d}" style="--edge-weight:${weight.toFixed(3)};--edge-dur:${flowDur}s"/>
+        ${packets}
       </g>`;
       if (labelMid) {
+        const labelText = e.label + (e.metric ? ` · ${e.metric}` : '');
         labels += `<div class="edge-pill ${e.kind} topo-dimmable" data-edge-pill="${esc(e.id)}" data-source="${esc(e.source)}" data-target="${esc(e.target)}"
-          style="left:${labelMid.x.toFixed(1)}px;top:${labelMid.y.toFixed(1)}px">${esc(e.label)}</div>`;
+          style="left:${labelMid.x.toFixed(1)}px;top:${labelMid.y.toFixed(1)}px">${esc(labelText)}</div>`;
       }
-    }
+    });
     EDGES_LAYER.innerHTML = html;
     EDGE_LABELS.innerHTML = labels;
   }
@@ -1424,7 +1526,7 @@
           <span class="name"><span class="dot" style="background:${n.dot}"></span>${esc(n.name)}</span>
           ${cardBadge(n)}
         </div>
-        <div class="row2"><span class="sub">${esc(n.subtitle)}</span></div>
+        <div class="row2"><span class="sub">${esc(n.subtitle)}</span><span class="node-metrics">${cardMetrics(n).map(function (m) { return `<span>${esc(m[0])} <b>${esc(m[1])}</b></span>`; }).join('')}</span></div>
       </div>`;
     }).join('');
   }
