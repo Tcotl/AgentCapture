@@ -94,6 +94,7 @@
     --iso-zone-emerald-corner: rgba(52, 211, 153, 0.68);
     --iso-zone-emerald-text: #a7f3d0;
     --iso-card-bg: rgba(13, 20, 36, 0.90);
+    --iso-card-solid-bg: #0d1424;
     --iso-card-stroke: rgba(148, 163, 184, 0.22);
     --iso-card-shadow: rgba(2, 6, 23, 0.52);
     --iso-agent-card-bg: rgba(26, 14, 24, 0.92);
@@ -145,6 +146,7 @@
     --iso-zone-emerald-corner: rgba(5, 150, 105, 0.65);
     --iso-zone-emerald-text: #047857;
     --iso-card-bg: rgba(255, 255, 255, 0.94);
+    --iso-card-solid-bg: #ffffff;
     --iso-card-stroke: rgba(15, 23, 42, 0.13);
     --iso-card-shadow: rgba(15, 23, 42, 0.12);
     --iso-agent-card-bg: rgba(255, 241, 242, 0.94);
@@ -211,6 +213,7 @@
   #topo-svg .node:active { cursor: grabbing; }
   #topo-svg g.anchor { cursor: grab; }
   #topo-svg g.anchor:active { cursor: grabbing; }
+  #topo-svg .core-card { fill: var(--iso-card-solid-bg); }
   #topo-svg .iso-card { fill: var(--iso-card-bg); stroke: var(--iso-card-stroke); stroke-width: 1;
     filter: drop-shadow(0 6px 14px var(--iso-card-shadow)); transition: stroke .16s ease; }
   #topo-svg .node:hover .iso-card, #topo-svg g.anchor:hover .iso-card { stroke: var(--ring); }
@@ -1030,28 +1033,15 @@
           var dstA = zoneSideAnchor(coreIcon, coreZone, si.y + si.h / 2);
           if (srcA && dstA) {
             var busY = Math.min(srcA.y + 8, coreZone.y - 4);
-            if (dstA.y === coreIcon.y) {
-              // Approach the platform icon from above, but stay outside the
-              // platform panel and pass through the card/icon gap so the wire
-              // never cuts through the platform card text.
-              var gutterX = coreZone.x - 8;
-              var collarY = coreIcon.y - 12;
-              emit(roundedPolyline([
-                srcA,
-                { x: srcA.x, y: busY },
-                { x: gutterX, y: busY },
-                { x: gutterX, y: collarY },
-                { x: dstA.x, y: collarY },
-                dstA,
-              ]), false, true);
-            } else {
-              emit(roundedPolyline([
-                srcA,
-                { x: srcA.x, y: busY },
-                { x: dstA.x, y: busY },
-                dstA,
-              ]), false, true);
-            }
+            // Direct vertical entry from above: the platform card is opaque
+            // and masks the short card-crossing segment, so there is no
+            // side-gutter hook beside the platform panel.
+            emit(roundedPolyline([
+              srcA,
+              { x: srcA.x, y: busY },
+              { x: dstA.x, y: busY },
+              dstA,
+            ]), false, true);
             directPortal = true;
           }
         }
@@ -1176,7 +1166,7 @@
       }, g);
       el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'var(--theme-accent, #3b82f6)' }, g);
       el('rect', {
-        class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
+        class: 'iso-card core-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
         style: 'stroke:var(--theme-accent, #3b82f6);stroke-opacity:.55',
       }, g);
       el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: 'var(--theme-accent, #3b82f6)' }, g);
