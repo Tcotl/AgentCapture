@@ -66,6 +66,10 @@
     --topo-accent-rose: #dc7894;
     --topo-accent-cyan: #8bc3dc;
     --topo-accent-amber: #d6ba78;
+    --topo-accent-emerald: #34d399;
+    --topo-accent-violet: #a78bfa;
+    --topo-accent-orange: #fb923c;
+    --topo-accent-sky: #38bdf8;
     --topo-icon-top: #2a2a2a;
     --topo-icon-hi: #303030;
     --topo-icon-left: #1e1e1e;
@@ -110,6 +114,10 @@
     --topo-insp-danger-border: rgba(220,110,138,0.32);
     --topo-insp-danger-bg: rgba(74,32,45,0.34);
     --topo-zone-label-bg: rgba(10,12,16,0.74);
+    --topo-list-bg: rgba(20,20,20,0.96);
+    --topo-list-head: rgba(30,30,30,0.98);
+    --topo-list-border: rgba(255,255,255,0.10);
+    --topo-list-row: rgba(255,255,255,0.04);
   }
   [data-theme="light"] #topo-stage {
     --topo-stage-border: rgba(15,23,42,0.12);
@@ -167,6 +175,10 @@
     --topo-accent-rose: #be123c;
     --topo-accent-cyan: #0369a1;
     --topo-accent-amber: #b45309;
+    --topo-accent-emerald: #047857;
+    --topo-accent-violet: #6d28d9;
+    --topo-accent-orange: #c2410c;
+    --topo-accent-sky: #0369a1;
     --topo-icon-top: #f1f5f9;
     --topo-icon-hi: #ffffff;
     --topo-icon-left: #dbeafe;
@@ -211,6 +223,10 @@
     --topo-insp-danger-border: rgba(190,18,60,0.24);
     --topo-insp-danger-bg: rgba(190,18,60,0.07);
     --topo-zone-label-bg: rgba(255,255,255,0.92);
+    --topo-list-bg: rgba(255,255,255,0.97);
+    --topo-list-head: #ffffff;
+    --topo-list-border: rgba(15,23,42,0.12);
+    --topo-list-row: rgba(37,99,235,0.045);
   }
   #topo-palette { flex: 0 0 196px; width: 196px; display:flex; flex-direction:column; gap:8px;
     max-height: 820px; overflow-y:auto; scrollbar-width:thin; border:1px solid var(--border);
@@ -343,6 +359,32 @@
   #topo-stage .edge-pill.risk { color: var(--topo-pill-risk-text); border-color: var(--topo-pill-risk-border); background: var(--topo-pill-risk-bg); }
   #topo-stage .edge-pill.warning { color: var(--topo-pill-warn-text); border-color: var(--topo-pill-warn-border); background: var(--topo-pill-warn-bg); }
 
+  #topo-stage .hud-modes { display:flex; align-items:center; gap:2px; padding:4px; border-radius:12px; }
+  #topo-stage .topo-mode { border:1px solid transparent; background:transparent; color:var(--topo-text-soft);
+    border-radius:9px; padding:7px 11px; font-size:11px; cursor:pointer; white-space:nowrap; }
+  #topo-stage .topo-mode:hover { color:var(--topo-text-strong); }
+  #topo-stage .topo-mode.is-active { background:var(--topo-well-bg); border-color:var(--topo-card-border); color:var(--topo-text-strong); }
+  #topo-stage.is-list #topoViewport, #topo-stage.is-list .hud-bottom, #topo-stage.is-list #topoInspector { display:none !important; }
+  #topo-stage #topoListView { position:absolute; top:60px; left:12px; right:12px; bottom:12px; z-index:22; overflow:auto;
+    border:1px solid var(--topo-list-border); border-radius:12px; background:var(--topo-list-bg); color:var(--topo-text); }
+  #topo-stage #topoListView.is-hidden { display:none !important; }
+  #topo-stage #topoListView .list-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between;
+    gap:10px; padding:11px 14px; background:var(--topo-list-head); border-bottom:1px solid var(--topo-list-border);
+    color:var(--topo-text-soft); font-size:11px; }
+  #topo-stage #topoListView table { width:100%; border-collapse:collapse; font-size:12px; }
+  #topo-stage #topoListView thead th { position:sticky; top:41px; z-index:1; background:var(--topo-list-head);
+    border-bottom:1px solid var(--topo-list-border); color:var(--topo-text-soft); font-weight:500;
+    text-align:center; padding:9px 12px; white-space:nowrap; }
+  #topo-stage #topoListView tbody td { padding:9px 12px; border-bottom:1px solid var(--topo-list-border); color:var(--topo-text); text-align:center; }
+  #topo-stage #topoListView tbody tr { cursor:pointer; }
+  #topo-stage #topoListView tbody tr:hover { background:var(--topo-list-row); }
+  #topo-stage #topoListView .list-name { font-family:ui-monospace,"SF Mono",monospace; font-size:12px; color:var(--topo-text-strong); }
+  #topo-stage #topoListView .list-sub { display:block; margin-top:2px; font:10px ui-monospace,monospace; color:var(--topo-text-faint); }
+  #topo-stage #topoListView .list-type { display:inline-block; padding:2px 6px; border-radius:5px; font-size:10px;
+    border:1px solid var(--topo-badge-border); background:var(--topo-badge-bg); color:var(--topo-badge-text); }
+  #topo-stage #topoListView .list-type.agent { color:var(--topo-badge-risk-text); background:var(--topo-badge-risk-bg); border-color:var(--topo-badge-risk-border); }
+  #topo-stage #topoListView .list-locate { color:var(--topo-insp-link-text); white-space:nowrap; }
+  #topo-stage #topoListView .list-empty { padding:36px 16px; text-align:center; color:var(--topo-text-faint); }
   #topo-stage #topoInspector { position: absolute; top: 58px; right: 12px; bottom: 12px; width: min(360px, calc(100% - 24px));
     z-index: 50; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px;
     border: 1px solid var(--topo-insp-border); background: var(--topo-insp-bg); backdrop-filter: blur(14px);
@@ -518,9 +560,9 @@
         </div>
         <div class="hud-count" id="topoCounts"></div>
       </div>
-      <div class="hud-capsule" style="padding:7px 10px;border-radius:12px;font-size:11px;color:var(--topo-text-soft);display:flex;align-items:center;gap:9px">
-        <span style="width:6px;height:6px;border-radius:50%;background:var(--topo-text-strong)"></span>
-        <span id="topoSummary"></span>
+      <div class="hud-capsule hud-modes">
+        <button id="topoModeGraph" class="topo-mode is-active" type="button">{{ _('拓扑视图') }}</button>
+        <button id="topoModeList" class="topo-mode" type="button">{{ _('列表结果') }}</button>
       </div>
     </header>
 
@@ -541,6 +583,14 @@
         <button id="topoFit" type="button" title="{{ _('适配画布') }}">⛶</button>
       </div>
     </footer>
+
+    <div id="topoListView" class="is-hidden">
+      <div class="list-head"><span id="topoListSummary"></span><span>{{ _('点击任意行定位节点') }}</span></div>
+      <table>
+        <thead><tr><th>{{ _('节点') }}</th><th>{{ _('类型') }}</th><th>{{ _('所属区域') }}</th><th>{{ _('地址') }}</th><th>{{ _('状态') }}</th><th>{{ _('关联边') }}</th><th>{{ _('操作') }}</th></tr></thead>
+        <tbody id="topoListBody"></tbody>
+      </table>
+    </div>
 
     <aside id="topoInspector" class="closed">
       <div class="insp-head">
@@ -656,6 +706,23 @@
     serviceControl: {{ _('服务控制') | tojson }},
     stopHoneypot: {{ _('停止该蜜罐') | tojson }},
     toggleConfirm: {{ _('确认变更该蜜罐服务的运行状态？') | tojson }},
+    modeGraph: {{ _('拓扑视图') | tojson }},
+    modeList: {{ _('列表结果') | tojson }},
+    colNode: {{ _('节点') | tojson }},
+    colType: {{ _('类型') | tojson }},
+    colZone: {{ _('所属区域') | tojson }},
+    colAddress: {{ _('地址') | tojson }},
+    colStatus: {{ _('状态') | tojson }},
+    colEdges: {{ _('关联边') | tojson }},
+    colAction: {{ _('操作') | tojson }},
+    locate: {{ _('定位') | tojson }},
+    typeInternet: {{ _('互联网入口') | tojson }},
+    typePortal: {{ _('接入门户') | tojson }},
+    typeHp: {{ _('蜜罐服务') | tojson }},
+    typeAgent: {{ _('反制主机') | tojson }},
+    typeCore: {{ _('平台控制') | tojson }},
+    noRows: {{ _('没有匹配的节点') | tojson }},
+    rowHint: {{ _('点击任意行定位节点') | tojson }},
   };
 
   function esc(value) {
@@ -678,13 +745,13 @@
     { id: 'zone-portal', label: T.portalZone, u1: -0.1, v1: -0.1, u2: 4.1, v2: 4.1,
       fill: 'url(#topoZonePortal)', stroke: 'rgba(139,195,220,0.24)', corner: 'rgba(139,195,220,0.48)',
       textColor: 'rgba(182,206,218,0.58)', labelEdge: 'top-right' },
-    { id: 'zone-hp', label: T.hpZone, u1: 0.3, v1: 5.0, u2: 5.7, v2: 10.6,
+    { id: 'zone-hp', label: T.hpZone, u1: 0.2, v1: 4.85, u2: 5.35, v2: 10.6,
       fill: 'url(#topoZoneHp)', stroke: 'rgba(255,255,255,0.14)', corner: 'rgba(255,255,255,0.34)',
       textColor: 'rgba(195,195,195,0.54)', labelEdge: 'bottom-left' },
-    { id: 'zone-agent', label: T.agentZone, u1: 5.3, v1: 0.4, u2: 10.6, v2: 5.2,
+    { id: 'zone-agent', label: T.agentZone, u1: 5.75, v1: 0.3, u2: 10.8, v2: 5.15,
       fill: 'url(#topoZoneAgent)', stroke: 'rgba(212,120,144,0.24)', corner: 'rgba(212,120,144,0.48)',
       textColor: 'rgba(216,174,184,0.58)', labelEdge: 'bottom-right' },
-    { id: 'zone-core', label: T.coreZone, u1: 5.9, v1: 5.8, u2: 11.2, v2: 10.8,
+    { id: 'zone-core', label: T.coreZone, u1: 5.95, v1: 5.55, u2: 11.2, v2: 10.9,
       fill: 'url(#topoZoneCore)', stroke: 'rgba(214,182,120,0.25)', corner: 'rgba(214,182,120,0.50)',
       textColor: 'rgba(214,198,166,0.58)', labelEdge: 'bottom-left' },
   ];
@@ -702,11 +769,18 @@
 
   function hpIcon(key, category) {
     const k = (String(key || '') + ' ' + String(category || '')).toLowerCase();
-    if (k.indexOf('mysql') >= 0 || k.indexOf('redis') >= 0 || k.indexOf('elastic') >= 0 || k.indexOf('database') >= 0) return 'database';
-    if (k.indexOf('ftp') >= 0 || k.indexOf('smb') >= 0) return 'acl-slab';
-    if (k.indexOf('nginx') >= 0 || k.indexOf('gateway') >= 0) return 'gateway-cyan';
-    if (k.indexOf('ssh') >= 0 || k.indexOf('telnet') >= 0 || k.indexOf('modbus') >= 0) return 'ci-runner';
-    return 'api-tower';
+    if (k.indexOf('thinkphp') >= 0 || k.indexOf('web') >= 0 || k.indexOf('http') >= 0) return 'web-server';
+    if (k.indexOf('mysql') >= 0 || k.indexOf('database') >= 0) return 'storage-cylinder';
+    if (k.indexOf('redis') >= 0 || k.indexOf('cache') >= 0) return 'storage-stack';
+    if (k.indexOf('elastic') >= 0 || k.indexOf('search') >= 0) return 'search-index';
+    if (k.indexOf('smb') >= 0) return 'nas-array';
+    if (k.indexOf('ftp') >= 0 || k.indexOf('file') >= 0) return 'file-server';
+    if (k.indexOf('nginx') >= 0 || k.indexOf('gateway') >= 0) return 'network-switch';
+    if (k.indexOf('modbus') >= 0 || k.indexOf('plc') >= 0 || k.indexOf('ics') >= 0) return 'plc';
+    if (k.indexOf('docker') >= 0 || k.indexOf('container') >= 0) return 'container';
+    if (k.indexOf('telnet') >= 0) return 'terminal';
+    if (k.indexOf('ssh') >= 0) return 'server-tower';
+    return 'server-tower';
   }
 
   function savedPair(key, fallback, allowObject) {
@@ -728,7 +802,7 @@
   NODES.push({
     id: 'internet', type: 'internet', name: T.internet, subtitle: '0.0.0.0/0 · External',
     dot: 'var(--topo-accent-rose)', u: internetGrid[0], v: internetGrid[1], stemHeight: 38,
-    zone: 'zone-portal', icon: 'gateway-red', badge: T.external, badgeType: 'risk', hit: true,
+    zone: 'zone-portal', icon: 'network-router-red', badge: T.external, badgeType: 'risk', hit: true,
     detail: { kind: '外部攻击入口', desc: '公网流量从这里进入接入拓扑，经门户与蜜罐面分流。' },
   });
 
@@ -737,7 +811,7 @@
     const p = savedPair(String(s.id), fallback, false);
     NODES.push({
       id: 'sys:' + String(s.id), type: 'portal', name: s.name, subtitle: s.domain,
-      dot: 'var(--topo-accent-cyan)', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-portal', icon: 'gateway-cyan',
+      dot: 'var(--topo-accent-cyan)', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-portal', icon: 'network-router',
       badge: s.enabled ? T.running : T.stopped, badgeType: s.enabled ? 'ok' : 'risk', hit: s.enabled,
       system: s, detail: { kind: '互联网接入门户', domain: s.domain, configs: s.configs || [], enabled: s.enabled },
     });
@@ -768,7 +842,7 @@
   const coreGrid = savedPair('core', [8.5, 8.4], false);
   NODES.push({
     id: 'core', type: 'core', name: T.platform, subtitle: T.control + ' · ' + PLATFORM_IP,
-    dot: 'var(--topo-accent-cyan)', u: coreGrid[0], v: coreGrid[1], stemHeight: 42, zone: 'zone-core', icon: 'k8s-worker',
+    dot: 'var(--topo-accent-cyan)', u: coreGrid[0], v: coreGrid[1], stemHeight: 42, zone: 'zone-core', icon: 'server-rack',
     badge: T.coreBadge, badgeType: 'ok', hit: true,
     detail: { kind: '平台控制面', ip: PLATFORM_IP, desc: '托管门户接入、蜜罐采集与反制 Agent 数据。' },
   });
@@ -857,6 +931,177 @@
           <polygon points="0,-28 7,-21 0,-15 -7,-21" fill="var(--topo-icon-deep)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1.1"/>
           <circle cx="0" cy="-21" r="1.9" fill="var(--topo-accent-rose)"/>
         </g>`;
+      case 'network-router':
+      case 'network-router-red': {
+        const accent = kind === 'network-router-red' ? 'var(--topo-accent-rose)' : 'var(--topo-accent-cyan)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-16 30,-1 0,14 -30,-1" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-30,-1 0,14 0,20 -30,5" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="30,-1 0,14 0,20 30,5" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <line x1="-10" y1="-9" x2="-16" y2="-25" stroke="${accent}" stroke-width="1.2"/>
+          <line x1="10" y1="-9" x2="16" y2="-25" stroke="${accent}" stroke-width="1.2"/>
+          <circle cx="-16" cy="-25" r="1.8" fill="${accent}"/>
+          <circle cx="16" cy="-25" r="1.8" fill="${accent}"/>
+          <path d="M -20,2 L -14,5 L -14,9 L -20,6 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.7"/>
+          <path d="M -12,6 L -6,9 L -6,13 L -12,10 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.7"/>
+          <path d="M -4,10 L 2,13 L 2,17 L -4,14 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.7"/>
+          <circle cx="19" cy="7" r="1.6" fill="${accent}"/>
+        </g>`;
+      }
+      case 'network-switch': {
+        const accent = 'var(--topo-accent-cyan)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-12 30,-2 0,8 -30,-2" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-30,-2 0,8 0,13 -30,3" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="30,-2 0,8 0,13 30,3" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -20,-1 L -15,1.5 L -15,5 L -20,2.5 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <path d="M -12,1 L -7,3.5 L -7,7 L -12,4.5 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <path d="M -4,3 L 1,5.5 L 1,9 L -4,6.5 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <path d="M 4,5 L 9,7.5 L 9,11 L 4,8.5 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <circle cx="18" cy="5" r="1.6" fill="${accent}"/>
+          <circle cx="-22" cy="-3" r="1.3" fill="${accent}"/>
+        </g>`;
+      }
+      case 'server-rack': {
+        const accent = 'var(--topo-accent-sky)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-26 18,-17 0,-8 -18,-17" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-18,-17 0,-8 0,20 -18,11" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="18,-17 0,-8 0,20 18,11" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <line x1="3" y1="-3" x2="15" y2="3" stroke="${subStroke}" stroke-width="1"/>
+          <line x1="3" y1="3" x2="15" y2="9" stroke="${subStroke}" stroke-width="1"/>
+          <line x1="3" y1="9" x2="15" y2="15" stroke="${subStroke}" stroke-width="1"/>
+          <circle cx="-11" cy="1" r="1.6" fill="${accent}"/>
+          <circle cx="-11" cy="7" r="1.6" fill="${accent}"/>
+          <circle cx="-11" cy="13" r="1.6" fill="${accent}"/>
+        </g>`;
+      }
+      case 'server-tower': {
+        const accent = 'var(--topo-accent-cyan)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-20 14,-13 0,-6 -14,-13" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-14,-13 0,-6 0,17 -14,10" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="14,-13 0,-6 0,17 14,10" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-10,-7 -2,-3 -2,7 -10,3" fill="var(--topo-icon-hi)" stroke="${accent}" stroke-width="0.9"/>
+          <line x1="-7" y1="-1" x2="-4" y2="0.5" stroke="${subStroke}" stroke-width="0.7"/>
+          <circle cx="8" cy="5" r="1.5" fill="${accent}"/>
+          <line x1="3" y1="0" x2="11" y2="4" stroke="${subStroke}" stroke-width="0.8"/>
+        </g>`;
+      }
+      case 'storage-cylinder': {
+        const accent = 'var(--topo-accent-amber)';
+        return `<g class="iso-icon-lift">
+          <path d="M -16,-16 L -16,8 A 16,7 0 0 0 16,8 L 16,-16 Z" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M 0,-16 L 0,15 A 16,7 0 0 0 16,8 L 16,-16 Z" fill="${rightFill}" opacity="0.72" stroke="${stroke}" stroke-width="1"/>
+          <ellipse cx="0" cy="-16" rx="16" ry="7" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -16,-4 A 16,7 0 0 0 16,-4" fill="none" stroke="${subStroke}" stroke-width="0.8"/>
+          <path d="M -16,4 A 16,7 0 0 0 16,4" fill="none" stroke="${subStroke}" stroke-width="0.8"/>
+          <circle cx="-10" cy="-3" r="1.5" fill="${accent}"/>
+          <circle cx="-10" cy="5" r="1.5" fill="var(--topo-accent-rose)"/>
+        </g>`;
+      }
+      case 'storage-stack': {
+        const accent = 'var(--topo-accent-amber)';
+        return `<g class="iso-icon-lift">
+          <path d="M -16,-17 L -16,11 A 16,7 0 0 0 16,11 L 16,-17 Z" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M 0,-17 L 0,18 A 16,7 0 0 0 16,11 L 16,-17 Z" fill="${rightFill}" opacity="0.68" stroke="${stroke}" stroke-width="1"/>
+          <ellipse cx="0" cy="-17" rx="16" ry="7" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <ellipse cx="0" cy="-3" rx="16" ry="7" fill="none" stroke="${subStroke}" stroke-width="0.9"/>
+          <ellipse cx="0" cy="10" rx="16" ry="7" fill="none" stroke="${subStroke}" stroke-width="0.9"/>
+          <circle cx="12" cy="-17" r="1.5" fill="${accent}"/>
+          <circle cx="12" cy="-3" r="1.5" fill="${accent}"/>
+          <circle cx="12" cy="10" r="1.5" fill="${accent}"/>
+        </g>`;
+      }
+      case 'search-index': {
+        const accent = 'var(--topo-accent-amber)';
+        return `<g class="iso-icon-lift">
+          <path d="M -16,-17 L -16,7 A 16,7 0 0 0 16,7 L 16,-17 Z" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M 0,-17 L 0,14 A 16,7 0 0 0 16,7 L 16,-17 Z" fill="${rightFill}" opacity="0.72" stroke="${stroke}" stroke-width="1"/>
+          <ellipse cx="0" cy="-17" rx="16" ry="7" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <circle cx="0" cy="-2" r="6" fill="none" stroke="${accent}" stroke-width="1.3"/>
+          <line x1="4" y1="2" x2="10" y2="8" stroke="${accent}" stroke-width="1.3"/>
+          <circle cx="-12" cy="-7" r="1.4" fill="${accent}"/>
+        </g>`;
+      }
+      case 'file-server': {
+        const accent = 'var(--topo-accent-emerald)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-16 20,-6 0,4 -20,-6" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-20,-6 0,4 0,19 -20,9" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="20,-6 0,4 0,19 20,9" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M 4,5 L 15,10 L 15,13 L 4,8 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.7"/>
+          <path d="M 4,9 L 15,14 L 15,17 L 4,12 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.7"/>
+          <circle cx="-12" cy="1" r="1.5" fill="${accent}"/>
+          <line x1="-16" y1="-2" x2="-8" y2="2" stroke="${subStroke}" stroke-width="0.8"/>
+        </g>`;
+      }
+      case 'nas-array': {
+        const accent = 'var(--topo-accent-emerald)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-16 22,-5 0,6 -22,-5" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-22,-5 0,6 0,19 -22,8" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="22,-5 0,6 0,19 22,8" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M 4,5 L 17,11 L 17,14 L 4,8 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <path d="M 4,9 L 17,15 L 17,18 L 4,12 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <path d="M 4,13 L 17,19 L 17,22 L 4,16 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.6"/>
+          <circle cx="-13" cy="2" r="1.5" fill="${accent}"/>
+          <circle cx="-13" cy="9" r="1.5" fill="var(--topo-accent-cyan)"/>
+          <line x1="-18" y1="-1" x2="-7" y2="4.5" stroke="${subStroke}" stroke-width="0.8"/>
+        </g>`;
+      }
+      case 'web-server': {
+        const accent = 'var(--topo-accent-violet)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-22 16,-13 0,-4 -16,-13" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-16,-13 0,-4 0,18 -16,9" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="16,-13 0,-4 0,18 16,9" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -12,-6 0,0 0,12 -12,6 Z" fill="var(--topo-icon-hi)" stroke="${accent}" stroke-width="0.9"/>
+          <line x1="-10" y1="-3" x2="-4" y2="0" stroke="${accent}" stroke-width="0.7"/>
+          <circle cx="-9" cy="-4.5" r="1" fill="${accent}"/>
+          <circle cx="-6" cy="-3" r="1" fill="${accent}"/>
+          <circle cx="8" cy="7" r="1.4" fill="${accent}"/>
+        </g>`;
+      }
+      case 'terminal': {
+        const accent = 'var(--topo-accent-emerald)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-20 16,-12 0,-4 -16,-12" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-16,-12 0,-4 0,7 -16,-1" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="16,-12 0,-4 0,7 16,-1" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <line x1="0" y1="7" x2="0" y2="16" stroke="${stroke}" stroke-width="1"/>
+          <line x1="-8" y1="16" x2="8" y2="16" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -9,-5 L -3,-2 L -9,1" fill="none" stroke="${accent}" stroke-width="1.2"/>
+          <line x1="-1" y1="1" x2="6" y2="1" stroke="${accent}" stroke-width="1.2"/>
+        </g>`;
+      }
+      case 'plc': {
+        const accent = 'var(--topo-accent-orange)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-18 18,-9 0,0 -18,-9" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-18,-9 0,0 0,17 -18,8" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="18,-9 0,0 0,17 18,8" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -14,-5 L -5,-0.5 L -5,5 L -14,0.5 Z" fill="${subStroke}" stroke="${stroke}" stroke-width="0.7"/>
+          <circle cx="8" cy="4" r="3.2" fill="none" stroke="${accent}" stroke-width="1.2"/>
+          <line x1="8" y1="1.2" x2="8" y2="4" stroke="${accent}" stroke-width="1"/>
+          <line x1="-10" y1="7" x2="0" y2="12" stroke="${subStroke}" stroke-width="0.8"/>
+          <circle cx="-12" cy="7" r="1.4" fill="${accent}"/>
+        </g>`;
+      }
+      case 'container': {
+        const accent = 'var(--topo-accent-sky)';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-16 24,-4 0,8 -24,-4" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-24,-4 0,8 0,20 -24,8" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="24,-4 0,8 0,20 24,8" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <line x1="-16" y1="2" x2="-16" y2="14" stroke="${subStroke}" stroke-width="0.9"/>
+          <line x1="-10" y1="5" x2="-10" y2="17" stroke="${subStroke}" stroke-width="0.9"/>
+          <line x1="-4" y1="8" x2="-4" y2="20" stroke="${subStroke}" stroke-width="0.9"/>
+          <line x1="10" y1="4" x2="10" y2="16" stroke="${subStroke}" stroke-width="0.9"/>
+          <line x1="16" y1="1" x2="16" y2="13" stroke="${subStroke}" stroke-width="0.9"/>
+          <rect x="-8" y="-2" width="5" height="3" rx="0.8" fill="${accent}" transform="skewX(-20)"/>
+        </g>`;
+      }
       default:
         return `<g class="iso-icon-lift"><polygon points="0,-14 18,0 0,14 -18,0" fill="${topFill}" stroke="${stroke}" stroke-width="1"/></g>`;
     }
@@ -962,10 +1207,10 @@
       return [gridPoint(s), { u: s.u, v: 4.65 }, { u: t.u, v: 4.65 }, gridPoint(t)];
     }
     if (kind === 'hp-report') {
-      return [gridPoint(s), { u: s.u, v: 11.15 }, { u: 5.75, v: 11.15 }, { u: 5.75, v: t.v }, gridPoint(t)];
+      return [gridPoint(s), { u: s.u, v: 11.15 }, { u: 5.55, v: 11.15 }, { u: 5.55, v: t.v }, gridPoint(t)];
     }
     if (kind === 'portal-core') {
-      return [gridPoint(s), { u: 5.35, v: s.v }, { u: 5.35, v: t.v }, gridPoint(t)];
+      return [gridPoint(s), { u: 5.55, v: s.v }, { u: 5.55, v: t.v }, gridPoint(t)];
     }
     if (kind === 'agent') {
       return [gridPoint(s), { u: t.u, v: s.v }, gridPoint(t)];
@@ -1083,7 +1328,7 @@
   // Interactions — free node drag in iso space, selection, spotlight
   // =========================================================================
   const state = { selected: null, hovered: null, search: '', drag: null, pan: null,
-    suppressClick: false, tx: 0, ty: 0, scale: 0.85 };
+    suppressClick: false, mode: 'graph', tx: 0, ty: 0, scale: 0.85 };
   let currentEdges = [];
 
   function applySearch() {
@@ -1107,12 +1352,85 @@
       const s = el.getAttribute('data-source'), t = el.getAttribute('data-target');
       el.classList.toggle('topo-dimmed', Boolean(q) && !matches.has(s) && !matches.has(t));
     });
-    const summary = q ? `${T.matchLabel} ${matches.size} / ${NODES.length}` : `${T.nodesLabel} ${NODES.length} · ${T.portalsLabel} ${SYSTEMS.length} · ${T.hpLabel} ${HONEYPOTS.length} · ${T.agentsLabel} ${AGENTS.length}`;
-    document.getElementById('topoSummary').textContent = summary;
     const counts = document.getElementById('topoCounts');
     if (counts) {
-      counts.innerHTML = `${T.entryEdge} <b>1</b> · ${T.portalsLabel} <b>${SYSTEMS.length}</b> · ${T.hpLabel} <b>${HONEYPOTS.length}</b> · ${T.agentsLabel} <b>${AGENTS.length}</b>`;
+      counts.innerHTML = q
+        ? `${T.matchLabel} <b>${matches.size}</b> / <b>${NODES.length}</b>`
+        : `${T.entryEdge} <b>1</b> · ${T.portalsLabel} <b>${SYSTEMS.length}</b> · ${T.hpLabel} <b>${HONEYPOTS.length}</b> · ${T.agentsLabel} <b>${AGENTS.length}</b>`;
     }
+    if (state.mode === 'list') renderList();
+  }
+
+  function nodeTypeLabel(n) {
+    if (n.type === 'internet') return T.typeInternet;
+    if (n.type === 'portal') return T.typePortal;
+    if (n.type === 'hp') return T.typeHp;
+    if (n.type === 'agent') return T.typeAgent;
+    return T.typeCore;
+  }
+  function nodeZoneLabel(n) {
+    const zone = ZONES.find(function (z) { return z.id === n.zone; });
+    return zone ? zone.label : '—';
+  }
+  function renderList() {
+    const q = state.search.trim().toLowerCase();
+    const rows = NODES.filter(function (n) {
+      if (!q) return true;
+      return `${n.name} ${n.subtitle} ${n.id}`.toLowerCase().indexOf(q) >= 0;
+    });
+    const body = document.getElementById('topoListBody');
+    if (!body) return;
+    document.getElementById('topoListSummary').textContent =
+      `${T.nodesLabel} ${rows.length} / ${NODES.length}` + (q ? ` · ${T.matchLabel} ${q}` : '');
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="7"><div class="list-empty">${esc(T.noRows)}</div></td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(function (n) {
+      const edgeCount = currentEdges.filter(function (e) { return e.source === n.id || e.target === n.id; }).length;
+      const status = n.badge || (n.type === 'hp' ? T.running : '—');
+      const statusClass = n.type === 'agent' ? 'agent' : '';
+      return `<tr data-row-node="${esc(n.id)}">
+        <td><span class="list-name">${esc(n.name)}</span><span class="list-sub">${esc(n.id)}</span></td>
+        <td><span class="list-type ${statusClass}">${esc(nodeTypeLabel(n))}</span></td>
+        <td>${esc(nodeZoneLabel(n))}</td>
+        <td>${esc(n.subtitle)}</td>
+        <td>${esc(status)}</td>
+        <td>${edgeCount}</td>
+        <td><span class="list-locate">${esc(T.locate)} ↗</span></td>
+      </tr>`;
+    }).join('');
+    body.querySelectorAll('[data-row-node]').forEach(function (row) {
+      row.addEventListener('click', function () {
+        const id = row.getAttribute('data-row-node');
+        setMode('graph');
+        focusNode(id);
+      });
+    });
+  }
+  function setMode(mode) {
+    state.mode = mode;
+    const isList = mode === 'list';
+    STAGE.classList.toggle('is-list', isList);
+    document.getElementById('topoListView').classList.toggle('is-hidden', !isList);
+    document.getElementById('topoModeGraph').classList.toggle('is-active', !isList);
+    document.getElementById('topoModeList').classList.toggle('is-active', isList);
+    if (isList) {
+      closeInspector();
+      renderList();
+    } else {
+      applySpotlight();
+    }
+  }
+  function focusNode(id) {
+    const n = NODE_BY_ID[id];
+    if (!n) return;
+    const rect = VIEWPORT.getBoundingClientRect();
+    const pos = gridToIso(n.u, n.v);
+    state.tx = rect.width / 2 - pos.x * state.scale;
+    state.ty = rect.height / 2 - (pos.y - 70) * state.scale;
+    applyTransform();
+    openInspector(id);
   }
 
   function applySpotlight() {
@@ -1332,7 +1650,8 @@
   document.getElementById('inspClose').addEventListener('click', closeInspector);
   document.addEventListener('click', function (ev) {
     if (ev.target.closest('.node-card') || ev.target.closest('[data-node-id]') ||
-        ev.target.closest('#topoInspector') || ev.target.closest('.hud-capsule')) return;
+        ev.target.closest('#topoInspector') || ev.target.closest('#topoListView') ||
+        ev.target.closest('.hud-capsule')) return;
     closeInspector();
   });
 
@@ -1366,8 +1685,10 @@
   document.getElementById('topoSearch').addEventListener('input', function (ev) {
     state.search = ev.target.value;
     applySearch();
-    applySpotlight();
+    if (state.mode === 'graph') applySpotlight();
   });
+  document.getElementById('topoModeGraph').addEventListener('click', function () { setMode('graph'); });
+  document.getElementById('topoModeList').addEventListener('click', function () { setMode('list'); });
   document.getElementById('topoZoomIn').addEventListener('click', function () {
     const r = VIEWPORT.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.15);
   });
