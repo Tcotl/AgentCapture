@@ -541,17 +541,14 @@
     });
     var sysById = {};
     sysNodes.forEach(function (n) { sysById[String(n.sys.id)] = n; });
-    var agentGroups = {};
-    (DATA.agents || []).forEach(function (a) {
-      var key = a.system_id == null ? '__none__' : String(a.system_id);
-      (agentGroups[key] = agentGroups[key] || []).push(a);
-    });
     // Online C2 / managed hosts share one sky-band row above the honeypot grid,
     // to the right of the portal row. Cards sit above their icons now, so an
     // agent stacked directly over a portal would either leave the canvas or
     // need a wire through the portal card; beside the row keeps every edge on
     // the node icons and leaves the entry rail visible.
     var AGENT_BAND_Y = 52;
+    // recruited malicious hosts get one shared counter-control panel
+    var AGENT_ZONE_PAD_X = 14, AGENT_ZONE_PAD_TOP = 30, AGENT_ZONE_PAD_BOTTOM = 10;
     var AGENT_BAND_X = Math.max(700, sysNodes.reduce(function (m, n) {
       return Math.max(m, n.x + n.w);
     }, 0) + 40);
@@ -945,8 +942,12 @@
         emit(pathBetween(item.sys, item.n), false, true, true);
       });
       if (freeAgents.length) {
-        var freeRailY = Math.min.apply(null, freeAgents.map(function (n) { return n.y; })) - 22;
-        var freeChannels = freeAgents.map(function (n) { return n.x + n.w + 14; });
+        // The entry rail runs just above the shared counter-control panel, so
+        // it never cuts through its title pill or the agent cards.
+        var freeRailY = Math.min.apply(null, agentNodes.map(function (n) { return n.y; }))
+          - AGENT_ZONE_PAD_TOP - 10;
+        // Drop through the gap after each card; +14 would sit on the panel edge.
+        var freeChannels = freeAgents.map(function (n) { return n.x + n.w + 6; });
         var freeMax = Math.max.apply(null, freeChannels);
         emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + freeRailY + 'L' + freeMax + ' ' + freeRailY, true, false);
         freeAgents.forEach(function (n, fi) {
@@ -1317,15 +1318,11 @@
       // platform control zone — taller top so the title pill clears the card
       zonePanel({ x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 122, w: 196, h: 186 },
                 'blue', {{ _('平台控制区') | tojson }}, null);
-      // agent groups around their entry portal
-      Object.keys(agentGroups).forEach(function (key) {
-        var members = agentNodes.filter(function (n) { return String(n.a.system_id) === key; });
-        if (!members.length) return;
-        var sys = sysById[key];
-        var label = sys ? sys.sys.domain : {{ _('未归因 Agent') | tojson }};
-        zonePanel(zoneBoxFor(members, 14, 28, 10), 'crimson',
-                  label + ' · ' + members.length + ' Agent', null);
-      });
+      // recruited malicious hosts: one shared counter-control panel
+      if (agentNodes.length) {
+        zonePanel(zoneBoxFor(agentNodes, AGENT_ZONE_PAD_X, AGENT_ZONE_PAD_TOP, AGENT_ZONE_PAD_BOTTOM),
+                  'crimson', {{ _('反制控制区') | tojson }}, agentNodes.length);
+      }
       // honeypot services zone
       zonePanel(zoneBoxFor(hpNodes, 32, 36, 34), 'amber',
                 {{ _('蜜罐服务') | tojson }}, hpNodes.length);

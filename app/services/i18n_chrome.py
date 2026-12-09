@@ -173,6 +173,7 @@ EN = {
     "互联网入口": "Internet entry",
     "拖拽编排 · 滚轮缩放 · 点击节点查看详情": "Drag to arrange · wheel to zoom · click a node for details",
     "接入区 · 门户": "Access zone · Portals",
+    "反制控制区": "Counter-Control Zone",
     "未归因 Agent": "Unattributed Agent",
     "档案视图": "Dossier",
     "CRM 视图": "CRM view",
