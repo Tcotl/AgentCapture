@@ -1,17 +1,40 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header with context %}
+{% from 'admin/_macros.html' import page_header, section_header with context %}
 {% block content %}
-{% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>{% else %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-full'));</script>{% endif %}
-{{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：按资产位置实时编排节点与最短连线，拖拽节点即可重新布局。')) }}
+{% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>{% endif %}
+{{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：拖拽节点编排布局，从左侧组件面板把蜜饵拖到资产节点上即完成绑定，右侧检查器管理节点配置。')) }}
 
 <style>
-  #topo-shell { position: relative; }
+  #topo-app { display: flex; gap: 14px; padding: 14px; align-items: stretch; }
   #topo-stage {
-    position: relative; width: 100%; height: 760px; overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.10); border-radius: 16px;
+    position: relative; flex: 1 1 auto; min-width: 0; height: 680px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 12px;
     background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%);
     color: #e2e2e2; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
   }
+  #topo-palette { flex: 0 0 196px; width: 196px; display:flex; flex-direction:column; gap:8px;
+    max-height: 680px; overflow-y:auto; scrollbar-width:thin; border:1px solid var(--border);
+    border-radius:12px; background:var(--card); padding:12px 10px; }
+  .pal-title { font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted-foreground);
+    font-family:"Fira Code",monospace; margin:2px 2px; }
+  .pal-block { display:flex; gap:10px; align-items:center; border:1px solid var(--border); background:var(--secondary);
+    border-radius:10px; padding:8px 10px; cursor:grab; text-align:left; transition:border-color .18s ease, transform .18s ease;
+    color:var(--foreground); width:100%; }
+  .pal-block:hover { border-color: var(--ring); transform: translateY(-1px); }
+  .pal-block b { display:block; font-size:12.5px; font-weight:600; }
+  .pal-block small { display:block; font-size:10.5px; color:var(--muted-foreground); margin-top:1px; }
+  .pal-icon { flex:0 0 34px; width:34px; height:34px; border-radius:9px; display:grid; place-items:center; }
+  .pal-icon svg { width:18px; height:18px; }
+  .pal-icon.api { color:#34d399; background:rgba(52,211,153,.12); border:1px solid rgba(52,211,153,.32); }
+  .pal-icon.credential { color:#fb7185; background:rgba(251,113,133,.12); border:1px solid rgba(251,113,133,.32); }
+  .pal-icon.file { color:#f59e0b; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.32); }
+  .pal-note { font-size:10.5px; color:var(--muted-foreground); line-height:1.6; margin-top:4px; padding:0 2px; }
+  .pal-legend { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted-foreground); padding:2px; }
+  .pal-legend .lg, .pal-row .lg { width:10px; height:10px; border-radius:3px; flex:0 0 10px; }
+  .pal-content { display:flex; flex-direction:column; gap:4px; width:100%; }
+  .pal-row { display:flex; align-items:center; gap:8px; width:100%; padding:5px 8px; border:1px solid var(--border);
+    border-radius:8px; background:var(--secondary); color:var(--foreground); font-size:11.5px; }
+  .pal-row b { margin-left:auto; font-family:"Fira Code",monospace; font-size:10.5px; font-weight:600; color:var(--muted-foreground); }
   #topo-stage .topo-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #topo-stage .topo-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
   #topo-stage .topo-viewport.is-panning { cursor: grabbing; }
@@ -120,34 +143,98 @@
   #topo-stage .insp-list { display:flex; flex-direction:column; gap:6px; }
   #topo-stage .insp-list-row { display:flex; justify-content:space-between; gap:8px; padding:5px 7px; border-radius:7px; background:rgba(255,255,255,0.03); color:#bdbdbd; font-size:11px; }
   #topo-stage .insp-list-row span:last-child { color:#898989; }
+  #topo-stage .insp-cfg-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 7px; border-radius:7px; background:rgba(255,255,255,0.03); color:#bdbdbd; font-size:11px; }
+  #topo-stage .insp-cfg-row .inf { min-width:0; display:flex; flex-direction:column; gap:2px; }
+  #topo-stage .insp-cfg-row .inf b { color:#d8d8d8; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage .insp-cfg-row .inf code { color:#9fc9db; font:10px ui-monospace, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage .insp-cfg-row form { margin:0; }
+  #topo-stage .insp-x { border:0; background:transparent; color:#a3a3a3; cursor:pointer; padding:2px 4px; border-radius:5px; }
+  #topo-stage .insp-x:hover { background:rgba(255,255,255,0.07); color:#f0f0f0; }
+  #topo-stage .insp-form { display:flex; flex-direction:column; gap:7px; }
+  #topo-stage .insp-form label { display:flex; flex-direction:column; gap:3px; color:#9a9a9a; font-size:10px; }
+  #topo-stage .insp-form input, #topo-stage .insp-form select { width:100%; height:28px; border-radius:6px;
+    border:1px solid rgba(255,255,255,0.10); background:rgba(10,10,10,0.55); color:#dedede; padding:0 7px; font-size:11px; outline:none; }
+  #topo-stage .insp-form input:focus, #topo-stage .insp-form select:focus { border-color:rgba(139,195,220,0.5); }
+  #topo-stage .insp-form button { align-self:flex-start; border:1px solid rgba(139,195,220,0.30);
+    background:rgba(139,195,220,0.10); color:#b9e2f0; border-radius:7px; padding:6px 10px; font-size:11px; cursor:pointer; }
+  #topo-stage .insp-danger { border:1px solid rgba(220,110,138,0.32); background:rgba(74,32,45,0.34); color:#e3a7b7;
+    border-radius:7px; padding:7px 10px; font-size:11px; cursor:pointer; }
+  #topo-stage .insp-danger:hover { border-color:rgba(220,110,138,0.56); color:#f4c3cf; }
   #topo-stage .insp-links { display:flex; flex-wrap:wrap; gap:7px; }
   #topo-stage .insp-link { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; border-radius:8px;
     border:1px solid rgba(139,195,220,0.26); background:rgba(139,195,220,0.08); color:#a9d2e4; text-decoration:none; font-size:11px; }
   #topo-stage .insp-link:hover { border-color:rgba(139,195,220,0.48); color:#d5eff8; }
 
+  @media (max-width: 1180px) {
+    #topo-app { flex-direction: column; }
+    #topo-palette { width:100%; flex:0 0 auto; max-height:none; }
+    #topo-stage { height: 540px; }
+  }
   @media (max-width: 900px) {
-    #topo-stage { height: 620px; border-radius: 12px; }
+    #topo-stage { height: 500px; }
     #topo-stage .hud-well input { width: 150px; }
     #topo-stage .hud-count { display:none; }
   }
 
-  body.topo-full .pm-admin-scale-shell, body.topo-embed .pm-admin-scale-shell { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100vh !important; min-height: 100vh !important; transform: none !important; overflow: hidden !important; }
-  body.topo-full .page-header, body.topo-full .cards, body.topo-full .sidebar, body.topo-full .nav-backdrop,
-  body.topo-full .utility-strip { display:none !important; }
-  body.topo-full .layout, body.topo-full main.main-shell { display:block !important; width:100% !important; }
-  body.topo-full .workspace, body.topo-full .content { padding:0 !important; margin:0 !important; max-width:none !important; }
-  body.topo-full #topo-stage { height:100vh !important; border:0 !important; border-radius:0 !important; }
-  body.topo-full { overflow:hidden !important; }
-
+  body.topo-embed .pm-admin-scale-shell { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100vh !important; min-height: 100vh !important; transform: none !important; overflow: hidden !important; }
   body.topo-embed .page-header, body.topo-embed .cards, body.topo-embed .sidebar, body.topo-embed .nav-backdrop,
-  body.topo-embed .utility-strip { display:none !important; }
+  body.topo-embed .utility-strip, body.topo-embed #topo-palette { display:none !important; }
+  body.topo-embed #topo-app { padding:0 !important; gap:0 !important; }
+  body.topo-embed .panel { margin:0 !important; border:0 !important; border-radius:0 !important; }
   body.topo-embed .layout, body.topo-embed main.main-shell { display:block !important; width:100% !important; }
   body.topo-embed .workspace, body.topo-embed .content { padding:0 !important; margin:0 !important; max-width:none !important; }
   body.topo-embed #topo-stage { height:100vh !important; border:0 !important; border-radius:0 !important; }
   body.topo-embed { overflow:hidden !important; }
 </style>
 
-<div id="topo-shell">
+{% set ns = namespace(api_configs=0, credential_configs=0, file_configs=0) %}
+{% for sys in systems %}{% for cfg in sys.configs %}{% if cfg.type == 'api_route' %}{% set ns.api_configs = ns.api_configs + 1 %}{% elif cfg.type == 'credential' %}{% set ns.credential_configs = ns.credential_configs + 1 %}{% elif cfg.type == 'file' %}{% set ns.file_configs = ns.file_configs + 1 %}{% endif %}{% endfor %}{% endfor %}
+{% for cfg in unassigned %}{% if cfg.type == 'api_route' %}{% set ns.api_configs = ns.api_configs + 1 %}{% elif cfg.type == 'credential' %}{% set ns.credential_configs = ns.credential_configs + 1 %}{% elif cfg.type == 'file' %}{% set ns.file_configs = ns.file_configs + 1 %}{% endif %}{% endfor %}
+
+<div class="cards" style="margin-bottom:16px">
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('资产节点') }}</div><div class="stat-card-value">{{ systems|length }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('已绑定配置') }}</div><div class="stat-card-value">{{ total_configs - unassigned|length }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('未关联配置') }}</div><div class="stat-card-value">{{ unassigned|length }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('API 路由配置') }}</div><div class="stat-card-value">{{ ns.api_configs }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('上线 Agent') }}</div><div class="stat-card-value">{{ online_agents|length }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('运行中蜜罐') }}</div><div class="stat-card-value">{{ running_honeypots|length }}</div></div>
+</div>
+
+<div class="panel" style="padding:0; overflow:hidden">
+  <div id="topo-app">
+    <aside id="topo-palette">
+      <div class="pal-title">{{ _('拓扑内容') }}</div>
+      <div class="pal-content">
+        <div class="pal-row"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}<b>1</b></div>
+        <div class="pal-row"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}<b>1</b></div>
+        {% if running_honeypots|length %}<div class="pal-row"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务') }}<b>{{ running_honeypots|length }}</b></div>{% endif %}
+        {% if systems|length %}<div class="pal-row"><span class="lg" style="border:1.5px dashed var(--muted-foreground)"></span>{{ _('资产节点') }}<b>{{ systems|length }}</b></div>{% endif %}
+        {% if online_agents|length %}<div class="pal-row"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent') }}<b>{{ online_agents|length }}</b></div>{% endif %}
+      </div>
+      {% if systems %}
+      <div class="pal-title" style="margin-top:8px">{{ _('蜜饵组件') }}</div>
+      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="api_route">
+        <span class="pal-icon api"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+        <span><b>{{ _('API 路由蜜饵') }}</b><small>{{ _('伪装接口 · 捕获探测') }}</small></span>
+      </div>
+      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="credential">
+        <span class="pal-icon credential"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
+        <span><b>{{ _('凭证蜜饵') }}</b><small>{{ _('假账号密码 · 溯源水印') }}</small></span>
+      </div>
+      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="file">
+        <span class="pal-icon file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+        <span><b>{{ _('文件蜜饵') }}</b><small>{{ _('诱饵文档 · 下载告警') }}</small></span>
+      </div>
+      <div class="pal-title" style="margin-top:8px">{{ _('操作') }}</div>
+      <div class="pal-note">{{ _('把组件拖到资产节点上即可绑定；或单击节点后在右侧检查器中添加。拖动节点调整布局，拖动空白处平移，滚轮缩放。') }}</div>
+      {% endif %}
+      <div class="pal-title" style="margin-top:8px">{{ _('图例') }}</div>
+      <div class="pal-legend"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}</div>
+      <div class="pal-legend"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}</div>
+      {% if running_honeypots|length %}<div class="pal-legend"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务 · 单击查看部署') }}</div>{% endif %}
+      {% if online_agents|length %}<div class="pal-legend"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent · 黑客主机，单击进入控制') }}</div>{% endif %}
+    </aside>
+
   <div id="topo-stage">
     <svg id="topoGridSvg" class="topo-grid" aria-hidden="true">
       <defs>
@@ -215,7 +302,6 @@
       <div class="hud-capsule" style="padding:7px 10px;border-radius:12px;font-size:11px;color:#a3a3a3;display:flex;align-items:center;gap:9px">
         <span style="width:6px;height:6px;border-radius:50%;background:#e4e4e4"></span>
         <span id="topoSummary"></span>
-        <a class="hud-back" href="/admin">{{ _('控制台') }} ↗</a>
       </div>
     </header>
 
@@ -249,7 +335,27 @@
       <div class="insp-body" id="inspBody"></div>
     </aside>
   </div>
+  </div>
 </div>
+
+{% if unassigned %}
+<div style="margin-top:16px">
+  {{ section_header(_('未关联配置'), _('以下蜜饵部署未绑定到任何资产节点，可在对应系统节点中重新创建绑定。')) }}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ _('类型') }}</th><th>{{ _('名称') }}</th><th>{{ _('路径') }}</th><th>{{ _('原部署位置') }}</th></tr></thead>
+    <tbody>
+      {% for cfg in unassigned %}
+      <tr>
+        <td>{{ cfg.type }}</td>
+        <td>{{ cfg.name }}</td>
+        <td><code style="font-size:11px">{{ cfg.path }}</code></td>
+        <td class="muted">{{ cfg.host or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
 
 <script id="topo-data" type="application/json">{{ topo_data_json | safe }}</script>
 <script>
@@ -315,6 +421,22 @@
     portalsLabel: {{ _('门户') | tojson }},
     agentsLabel: {{ _('Agent') | tojson }},
     matchLabel: {{ _('匹配') | tojson }},
+    addConfig: {{ _('添加配置') | tojson }},
+    configType: {{ _('配置类型') | tojson }},
+    configName: {{ _('配置名称 *') | tojson }},
+    apiRoute: {{ _('API 路由（仅 API 路由蜜饵需要）') | tojson }},
+    descLabel: {{ _('说明') | tojson }},
+    descPlaceholder: {{ _('用途说明（可选）') | tojson }},
+    createBind: {{ _('创建并绑定到该节点') | tojson }},
+    deleteConfirm: {{ _('删除该配置？相关蜜饵部署与自动模板将一并移除。') | tojson }},
+    deleteTitle: {{ _('删除') | tojson }},
+    noBindings: {{ _('暂无绑定配置——从左侧拖入蜜饵组件，或使用下方表单。') | tojson }},
+    optApi: {{ _('API 路由蜜饵') | tojson }},
+    optFile: {{ _('文件蜜饵') | tojson }},
+    optCredential: {{ _('凭证蜜饵') | tojson }},
+    serviceControl: {{ _('服务控制') | tojson }},
+    stopHoneypot: {{ _('停止该蜜罐') | tojson }},
+    toggleConfirm: {{ _('确认变更该蜜罐服务的运行状态？') | tojson }},
   };
 
   function esc(value) {
@@ -810,6 +932,17 @@
         ev.preventDefault();
         state.drag = { id: id, startX: ev.clientX, startY: ev.clientY, u0: n.u, v0: n.v, moved: false };
       });
+      const node = NODE_BY_ID[el.getAttribute('data-node-id')];
+      if (node && node.type === 'portal') {
+        el.addEventListener('dragover', function (ev) { ev.preventDefault(); });
+        el.addEventListener('drop', function (ev) {
+          ev.preventDefault();
+          const type = ev.dataTransfer.getData('text/decoy-type');
+          openInspector(node.id);
+          const select = document.getElementById('insp-decoy-type');
+          if (select && type) select.value = type;
+        });
+      }
       el.addEventListener('mouseenter', function () { state.hovered = el.getAttribute('data-node-id'); applySpotlight(); });
       el.addEventListener('mouseleave', function () { state.hovered = null; applySpotlight(); });
       el.addEventListener('click', function (ev) {
@@ -898,8 +1031,8 @@
     const b = sceneBounds();
     const sceneW = Math.max(240, b.x1 - b.x0);
     const sceneH = Math.max(220, b.y1 - b.y0);
-    const padX = rect.width < 700 ? 20 : 40;
-    const padTop = 56, padBottom = 46;
+    const padX = rect.width < 700 ? 18 : 30;
+    const padTop = 54, padBottom = 44;
     const availW = Math.max(240, rect.width - padX * 2);
     const availH = Math.max(220, rect.height - padTop - padBottom);
     state.scale = Math.min(1.05, Math.max(0.30, Math.min(availW / sceneW, availH / sceneH)));
@@ -935,12 +1068,34 @@
     document.getElementById('inspMeta').textContent = n.subtitle;
     let body = '';
     if (n.type === 'portal') {
-      const configs = (n.detail.configs || []).map(c => `<div class="insp-list-row"><span>${esc(c.name)}</span><span>${esc(c.path)}</span></div>`).join('');
+      const configs = (n.detail.configs || []).map(c => `<div class="insp-cfg-row">
+        <div class="inf"><b>${esc(c.name)}</b><code>${esc(c.path)}</code></div>
+        <form method="post" action="/admin/internet-topology/configs/${esc(c.id)}/delete" data-confirm="${esc(T.deleteConfirm)}">
+          <button class="insp-x" type="submit" title="${esc(T.deleteTitle)}">✕</button>
+        </form></div>`).join('');
       body = `<div class="insp-section"><div class="insp-label">${esc(T.portalLabel)}</div><div class="insp-value"><code>${esc(n.system.domain)}</code><br>${n.system.enabled ? T.running : T.stopped} · ${(n.system.configs || []).length} ${esc(T.configCount)}</div></div>
-        <div class="insp-section"><div class="insp-label">${esc(T.configLabel)}</div><div class="insp-list">${configs || `<div class="insp-list-row"><span>${esc(T.noConfigs)}</span></div>`}</div></div>
+        <div class="insp-section"><div class="insp-label">${esc(T.configLabel)}</div><div class="insp-list">${configs || `<div class="insp-list-row"><span>${esc(T.noBindings)}</span></div>`}</div></div>
+        <div class="insp-section"><div class="insp-label">${esc(T.addConfig)}</div>
+          <form class="insp-form" method="post" action="/admin/internet-topology/configs/create">
+            <input type="hidden" name="system_id" value="${esc(n.system.id)}">
+            <label><span>${esc(T.configType)}</span><select id="insp-decoy-type" name="decoy_type">
+              <option value="api_route">${esc(T.optApi)}</option><option value="file">${esc(T.optFile)}</option><option value="credential">${esc(T.optCredential)}</option>
+            </select></label>
+            <label><span>${esc(T.configName)}</span><input name="name" required placeholder="${esc(T.configName)}"></label>
+            <label><span>${esc(T.apiRoute)}</span><input name="route_path" placeholder="/api/internal/reindex"></label>
+            <label><span>${esc(T.descLabel)}</span><input name="description" placeholder="${esc(T.descPlaceholder)}"></label>
+            <button type="submit">${esc(T.createBind)}</button>
+          </form>
+        </div>
         <div class="insp-links"><a class="insp-link" href="/admin/internet-systems">${esc(T.managePortal)} ↗</a></div>`;
     } else if (n.type === 'hp') {
+      const control = n.hp.kind === 'docker' ? '' : `<div class="insp-section"><div class="insp-label">${esc(T.serviceControl)}</div>
+        <form method="post" action="/admin/services/${esc(n.hp.service_id)}/stop" data-confirm="${esc(T.toggleConfirm)}">
+          <input type="hidden" name="next" value="/admin/internet-topology">
+          <button class="insp-danger" type="submit">${esc(T.stopHoneypot)}</button>
+        </form></div>`;
       body = `<div class="insp-section"><div class="insp-label">${esc(T.hpLabel)}</div><div class="insp-value"><code>:${esc(n.hp.port)}</code> · ${esc(n.hp.category || 'service')}<br>${esc(T.running)}</div></div>
+        ${control}
         <div class="insp-links"><a class="insp-link" href="/admin/honeypots">${esc(T.manageHp)} ↗</a><a class="insp-link" href="/admin/services">${esc(T.portLink)} ↗</a></div>`;
     } else if (n.type === 'agent') {
       body = `<div class="insp-section"><div class="insp-label">${esc(T.agentLabel)}</div><div class="insp-value"><code>${esc(n.agent.ip)}</code><br>${esc(n.agent.label || n.agent.id)}</div></div>
@@ -1001,6 +1156,12 @@
   });
   document.getElementById('topoFit').addEventListener('click', fitView);
   window.addEventListener('resize', fitView);
+
+  document.querySelectorAll('.pal-block').forEach(function (block) {
+    block.addEventListener('dragstart', function (ev) {
+      ev.dataTransfer.setData('text/decoy-type', block.getAttribute('data-decoy-type') || '');
+    });
+  });
 
   renderGraph();
   fitView();
