@@ -25,7 +25,7 @@
         <tr>
           <td><code title="{{ s.sha256 }}">{{ s.sha256[:16] }}…</code></td>
           <td class="numeric">{{ s.size }} B</td>
-          <td>{{ badge(first.get('service', '—'), 'info') }}<br><code>{{ first.get('source_ip', '—') }}</code></td>
+          <td><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">{{ badge(first.get('service', '—'), 'info') }}<code>{{ first.get('source_ip', '—') }}</code></span></td>
           <td><code>{{ first.get('filename', '—') }}</code></td>
           <td><small>{{ s.first_seen | dt('%m-%d %H:%M:%S') }}</small></td>
           <td class="numeric">{{ s.count }}</td>
