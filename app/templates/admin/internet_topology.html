@@ -2,19 +2,23 @@
 {% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
 {% block content %}
 {% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>
-<style>body.topo-embed .page-header, body.topo-embed #topo-palette, .topo-embed #topo-inspector { display:none !important; } body.topo-embed #topo-canvas-wrap { height: 100vh !important; }</style>
+<style>body.topo-embed .page-header, body.topo-embed .cards, body.topo-embed #topo-palette, .topo-embed #topo-inspector { display:none !important; } body.topo-embed #topo-canvas-wrap { height: 100vh !important; }</style>
 {% endif %}
 {{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：拖拽节点编排布局，从左侧组件面板把蜜饵拖到资产节点上即完成绑定，右侧检查器管理节点配置。')) }}
 
 <style>
   #topo-app { display: flex; gap: 14px; padding: 14px; align-items: stretch; }
   /* ── embed 模式（态势大屏内嵌）：只留画布 ─────────────────────── */
-  body.topo-embed .page-header, body.topo-embed #topo-palette, body.topo-embed #topo-inspector { display: none !important; }
-  body.topo-embed .layout, body.topo-embed main.main-shell { display: block !important; }
+  body.topo-embed .page-header, body.topo-embed .cards, body.topo-embed #topo-palette, body.topo-embed #topo-inspector,
+  body.topo-embed .sidebar, body.topo-embed .nav-backdrop, body.topo-embed .utility-strip { display: none !important; }
+  body.topo-embed .layout, body.topo-embed main.main-shell { display: block !important; width: 100% !important; }
   body.topo-embed .workspace { padding: 0 !important; }
   body.topo-embed .content { max-width: none !important; padding: 0 !important; }
   body.topo-embed .topo-shell { display: block !important; }
-  body.topo-embed #topo-canvas-wrap { height: 100vh !important; }
+  body.topo-embed #topo-app { padding: 0 !important; gap: 0 !important; }
+  body.topo-embed .panel { margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
+  body.topo-embed #topo-canvas-wrap { height: 100vh !important; border: 0 !important; border-radius: 0 !important; }
+  body.topo-embed { overflow: hidden !important; }
 
   /* ── left palette (netviz-style blocks) ─────────────────────────── */
   #topo-palette { flex: 0 0 196px; width: 196px; display: flex; flex-direction: column; gap: 8px;

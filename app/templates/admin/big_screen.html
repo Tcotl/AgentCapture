@@ -202,6 +202,20 @@
   .bs-ctl.is-active { color: var(--bs-cyan); border-color: var(--bs-cyan-dim); background: var(--bs-wash-strong); }
   .bs-ctl-link { text-decoration: none; }
 
+  /* 内网视图：只留接入拓扑，隐藏大屏的 KPI/侧栏/底栏 */
+  .bs-stage.bs-lan-focus .bs-header,
+  .bs-stage.bs-lan-focus .bs-footer,
+  .bs-stage.bs-lan-focus .bs-body > .bs-col:not(:nth-child(2)),
+  .bs-stage.bs-lan-focus .bs-bigstats,
+  .bs-stage.bs-lan-focus .bs-col:nth-child(2) > .bs-panel:nth-child(2),
+  .bs-stage.bs-lan-focus .bs-map-mode,
+  .bs-stage.bs-lan-focus .bs-map-badges,
+  .bs-stage.bs-lan-focus .bs-map-legend { display: none !important; }
+  .bs-stage.bs-lan-focus .bs-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .bs-stage.bs-lan-focus .bs-col:nth-child(2) { height: 100%; }
+  .bs-stage.bs-lan-focus .bs-col:nth-child(2) > .bs-panel:first-child { flex: 1 1 100%; border: 0; }
+  .bs-stage.bs-lan-focus .bs-map-wrap { margin: 0; border: 0; }
+
   /* ---------- 主体网格 ---------- */
   .bs-body {
     position: relative;
@@ -1239,6 +1253,8 @@
 
   function setMapMode(mode) {
     bsMapMode = ['2d', 'lan'].includes(mode) ? mode : '3d';
+    const stage = document.getElementById('bs-stage');
+    if (stage) stage.classList.toggle('bs-lan-focus', bsMapMode === 'lan');
     const globe = document.getElementById('bs-globe');
     const flat = document.getElementById('bs-flatmap');
     if (globe) globe.style.display = bsMapMode === '3d' ? '' : 'none';
