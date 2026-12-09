@@ -563,10 +563,9 @@
       var saved = DATA.layout['agent:' + a.id];
       var linked = a.system_id != null && sysById[String(a.system_id)];
       if (saved && saved.length >= 2) {
-        // Unattributed agents keep a live entry rail above their card, so a
-        // dragged position still reserves headroom inside the canvas.
-        return { a: a, x: saved[0], y: linked ? saved[1] : Math.max(AGENT_BAND_Y, saved[1]),
-          w: 184, h: 108 };
+        // Saved positions are free in both axes; the counter-control panel
+        // follows the agent and fitView reserves room for its entry rail.
+        return { a: a, x: saved[0], y: saved[1], w: 184, h: 108 };
       }
       var x = Math.max(20, Math.min(W - 204, AGENT_BAND_X + i * 196));
       return { a: a, x: x, y: AGENT_BAND_Y, w: 184, h: 108 };
@@ -1333,14 +1332,11 @@
         var k = worldPerPx();
         var dxw = (ev.clientX - drag.cx) * k.x, dyw = (ev.clientY - drag.cy) * k.y;
         if (Math.abs(ev.clientX - drag.cx) + Math.abs(ev.clientY - drag.cy) > 4) drag.moved = true;
-        // no bounds: nodes follow the pointer freely (pan to recover strays)
+        // no bounds: nodes follow the pointer freely (pan to recover strays).
+        // The counter-control panel and entry rail follow the agent; fitView
+        // expands the viewBox so no artificial top limit is needed.
         n.x = drag.ox + dxw;
         n.y = drag.oy + dyw;
-        // Unattributed agents feed the internet entry rail: keep headroom
-        // above their card so the rail never leaves the canvas.
-        if (n.a && !(n.a.system_id != null && sysById[String(n.a.system_id)])) {
-          n.y = Math.max(AGENT_BAND_Y, n.y);
-        }
         renderGuides(snapGuides(n, n.w, n.h));
         g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
         drawEdges();
