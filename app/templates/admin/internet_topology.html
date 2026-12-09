@@ -1024,20 +1024,19 @@
         var sysZone = sysZoneBox();
         var directPortal = false;
         if (orderedSys.length === 1 && sysZone && coreZone.y > sysZone.y + sysZone.h) {
-          // Portal zone is above the platform zone: leave the portal from its
-          // bottom, stay in the gap between the two panels, then enter the
-          // platform icon from above instead of dropping down its left side.
+          // Portal zone is above the platform zone: leave from the portal's
+          // right edge and run straight toward the platform, then enter the
+          // platform icon from above. No bottom-tail under the portal.
           var si = iconBox(orderedSys[0]);
-          var srcA = zoneSideAnchor(si, sysZone, coreCenterY);
+          var srcA = sideAnchor(si, 'right');
           var dstA = zoneSideAnchor(coreIcon, coreZone, si.y + si.h / 2);
           if (srcA && dstA) {
-            var busY = Math.min(srcA.y + 8, coreZone.y - 4);
-            // Direct vertical entry from above: the platform card is opaque
-            // and masks the short card-crossing segment, so there is no
-            // side-gutter hook beside the platform panel.
+            var busY = srcA.y;
+            if (dstA.y === coreIcon.y) busY = Math.min(busY, coreZone.y - 4);
+            // The platform card is opaque and masks the short card-crossing
+            // segment, so there is no side-gutter hook beside the platform.
             emit(roundedPolyline([
               srcA,
-              { x: srcA.x, y: busY },
               { x: dstA.x, y: busY },
               dstA,
             ]), false, true);
