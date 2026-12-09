@@ -23,7 +23,7 @@
   .internet-kpi-grid { margin-bottom: 18px; }
   .internet-layout { display: block; }
   .internet-system-cell { min-width: 220px; }
-  .internet-system-cell strong { display:block; color:#f8fbff; font-size:14px; margin-bottom:6px; }
+  .internet-system-cell strong { display:block; color:var(--foreground); font-size:14px; margin-bottom:6px; }
   .internet-system-cell code { max-width: 280px; }
   .internet-policy-stack { display:grid; gap:6px; min-width: 220px; }
   .internet-policy-stack .pill { width: fit-content; }
@@ -61,6 +61,8 @@
     backdrop-filter: blur(14px);
     cursor: pointer; /* backdrop click closes the modal */
   }
+  /* Match the app's shared modal shell instead of a bespoke blue-glow card. */
+  [data-theme="light"] .internet-modal-backdrop { background:rgba(15,23,42,.35); }
   .internet-modal-backdrop .internet-modal { cursor: default; }
   .internet-modal {
     width:min(1080px,100%);
@@ -68,15 +70,16 @@
     display:flex; flex-direction:column;
     overflow:hidden;
     border-radius:24px;
-    border:1px solid rgba(96,165,250,.24);
+    border:1px solid var(--border);
     background: var(--card);
     color: var(--foreground);
-    box-shadow:0 34px 120px rgba(0,0,0,.36), var(--glow-blue);
+    box-shadow:0 28px 90px rgba(0,0,0,.52);
   }
+  [data-theme="light"] .internet-modal { border-color:rgba(15,23,42,.12); }
   .internet-modal-header {
     display:flex; justify-content:space-between; align-items:flex-start; gap:14px;
     padding:22px 24px 16px;
-    border-bottom:1px solid rgba(148,163,184,.14);
+    border-bottom:1px solid var(--border);
   }
   .internet-modal-title { margin:0; color:var(--foreground); font-size:20px; font-weight:900; letter-spacing:-.03em; }
   .internet-modal-subtitle { margin-top:6px; color:var(--muted-foreground); font-size:13px; line-height:1.55; }
