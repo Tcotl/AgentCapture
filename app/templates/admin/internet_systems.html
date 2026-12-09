@@ -46,7 +46,7 @@
     background: linear-gradient(135deg,#2563eb,#0ea5e9);
     color:white; font-size:11px; font-weight:900;
   }
-  .internet-step strong { display:block; color:#f8fbff; margin-bottom:5px; }
+  .internet-step strong { display:block; color:var(--foreground); margin-bottom:5px; }
   .internet-step span { color:var(--muted-foreground); font-size:12px; line-height:1.6; }
   .internet-config-preview {
     max-height: 220px;
@@ -69,31 +69,35 @@
     overflow:hidden;
     border-radius:24px;
     border:1px solid rgba(96,165,250,.24);
-    background:
-      radial-gradient(circle at 88% 0%, rgba(14,165,233,.16), transparent 32%),
-      linear-gradient(180deg, rgba(15,23,42,.98), rgba(8,13,25,.98));
-    box-shadow:0 34px 120px rgba(0,0,0,.58), var(--glow-blue);
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow:0 34px 120px rgba(0,0,0,.36), var(--glow-blue);
   }
   .internet-modal-header {
     display:flex; justify-content:space-between; align-items:flex-start; gap:14px;
     padding:22px 24px 16px;
     border-bottom:1px solid rgba(148,163,184,.14);
   }
-  .internet-modal-title { margin:0; color:#f8fbff; font-size:20px; font-weight:900; letter-spacing:-.03em; }
+  .internet-modal-title { margin:0; color:var(--foreground); font-size:20px; font-weight:900; letter-spacing:-.03em; }
   .internet-modal-subtitle { margin-top:6px; color:var(--muted-foreground); font-size:13px; line-height:1.55; }
   .internet-modal-close {
     width:38px; height:38px; border-radius:14px;
-    background:rgba(15,23,42,.78) !important;
-    color:#dbeafe !important;
-    border:1px solid rgba(148,163,184,.2) !important;
+    background:var(--secondary) !important;
+    color:var(--foreground) !important;
+    border:1px solid var(--border) !important;
     box-shadow:none !important;
     padding:0;
     transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out), background-color 160ms var(--ease-out);
   }
   .internet-modal-close:hover {
-    border-color: rgba(34,211,238,.55) !important;
-    color: #a5f3fc !important;
-    background: rgba(34,211,238,.1) !important;
+    border-color: var(--ring) !important;
+    color: var(--foreground) !important;
+    background: color-mix(in srgb, var(--info) 10%, transparent) !important;
+  }
+  .internet-code {
+    background: var(--secondary); border:1px solid var(--border); border-radius:10px;
+    padding:12px; font-size:11.5px; line-height:1.7; overflow:auto;
+    font-family:'Fira Code',ui-monospace,monospace; color:var(--foreground);
   }
   .internet-modal-body { overflow:auto; padding:20px 24px 24px; }
   .internet-help {
@@ -107,6 +111,77 @@
   }
   .internet-modal-footer { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:4px; }
   .internet-modal-footer button { width:auto; min-width:112px; }
+  /* embedded honeypot: onboarding flow + system cards */
+  .emb-flow-panel { margin-bottom: 16px; }
+  .emb-flow-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+  .emb-flow-head h3 { margin: 0; font-size: 15px; color: var(--foreground); }
+  .emb-flow-head p { margin: 5px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; max-width: 80ch; }
+  .emb-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .emb-flow-step {
+    position: relative; padding: 12px 12px 12px 42px; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--secondary); min-width: 0;
+  }
+  .emb-flow-step.done { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+  .emb-flow-num {
+    position: absolute; left: 12px; top: 13px; width: 22px; height: 22px; border-radius: 7px;
+    display: grid; place-items: center; font-family: "Fira Code", monospace; font-size: 11px;
+    font-weight: 800; color: var(--foreground); background: color-mix(in srgb, var(--info) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--info) 30%, transparent);
+  }
+  .emb-flow-step.done .emb-flow-num { color: #fff; background: var(--success); border-color: var(--success); }
+  .emb-flow-step strong { display: block; font-size: 12.5px; color: var(--foreground); }
+  .emb-flow-step span { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); line-height: 1.55; }
+  .emb-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .emb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .emb-card {
+    border: 1px solid var(--border); border-radius: 16px; background: var(--card);
+    overflow: hidden;
+  }
+  .emb-card-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .emb-check { margin-top: 5px; flex: 0 0 auto; }
+  .emb-id { min-width: 240px; flex: 1 1 340px; }
+  .emb-id h3 { margin: 0; font-size: 16px; color: var(--foreground); }
+  .emb-id .emb-domain { display: inline-block; width: auto; margin-top: 5px; font-family: "Fira Code", monospace; font-size: 12px; color: var(--muted-foreground); word-break: break-all; }
+  .emb-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+  .emb-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .emb-card-actions button, .emb-card-actions form { width: auto; }
+  .emb-card-body { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .emb-kv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .emb-kv { min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--foreground) 2%, transparent); }
+  .emb-kv span { display: block; font-size: 10.5px; color: var(--muted-foreground); letter-spacing: 0.04em; }
+  .emb-kv code, .emb-kv b { display: block; margin-top: 4px; font-family: "Fira Code", monospace; font-size: 11.5px; color: var(--foreground); font-weight: 500; word-break: break-all; }
+  .emb-policy-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .emb-policy-row .label { font-size: 10.5px; color: var(--muted-foreground); margin-right: 2px; }
+  .emb-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  .emb-access {
+    border: 1px solid color-mix(in srgb, var(--info) 24%, var(--border));
+    border-radius: 12px; padding: 12px 14px;
+    background: color-mix(in srgb, var(--info) 6%, transparent);
+  }
+  .emb-access-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .emb-access-head strong { font-size: 12.5px; color: var(--foreground); }
+  .emb-access-head span { font-size: 11px; color: var(--muted-foreground); }
+  .emb-access-steps { margin: 8px 0 0; padding-left: 18px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
+  .emb-access-steps code { font-size: 11px; }
+  .emb-cmd {
+    display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    border: 1px solid var(--border); font-family: "Fira Code", monospace;
+    font-size: 10.5px; color: var(--foreground); word-break: break-all;
+  }
+  .emb-access-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .emb-access-actions button, .emb-access-actions form { width: auto; }
+  .emb-preview { margin-top: 2px; }
+  .emb-preview summary { cursor: pointer; font-size: 11.5px; color: var(--muted-foreground); }
+  .emb-preview pre { margin-top: 8px; max-height: 240px; overflow: auto; font-size: 11px; }
+  @media (max-width: 1180px) {
+    .emb-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .emb-kv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .emb-flow { grid-template-columns: 1fr; }
+    .emb-kv-grid { grid-template-columns: 1fr; }
+  }
   @media (max-width: 1180px) { .internet-layout { display:block; } }
   @media (max-width: 980px) {
     .internet-actions-row { flex-direction:column; align-items:stretch; min-width:0; }
@@ -125,84 +200,118 @@
   {{ metric_card(_('灰度/反制'), summary.protected, 'warning') }}
 </div>
 
+{% set verified_count = summary.monitoring + summary.protected %}
 <div class="internet-layout">
-  <section class="panel">
-    {{ section_header(_('已接入系统清单'), _('每个系统独立配置域名、上游、接入模式、注入策略和回滚安全阀。建议先用“监测模式”接入，确认无业务影响后再灰度启用蜜饵与注入。')) }}
-    <div class="panel page-banner" style="margin-bottom:12px">
-      <p class="panel-subtitle" style="margin:0">{{ _( '⚠ 当前版本中此清单是' ) }}<strong>{{ _( '接入规划台账' ) }}</strong>{{ _( '：登记的域名/上游/策略用于规划与评审，不会自动产生反向代理或注入行为。流量要进入采集管道，需将系统流量实际接入本平台（如 nginx 反代到主应用端口）。' ) }}</p>
+  <section class="panel emb-flow-panel">
+    <div class="emb-flow-head">
+      <div>
+        <h3>{{ _('接入流程') }}</h3>
+        <p>{{ _('台账保存接入意图；实际流量由业务侧 Nginx / beacon 注入接入。按每张卡片的「接入方法」执行，自检通过后自动进入监测模式。') }}</p>
+      </div>
     </div>
-    <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center">
+    <div class="emb-flow">
+      <div class="emb-flow-step {{ 'done' if summary.total else '' }}">
+        <span class="emb-flow-num">1</span>
+        <strong>{{ _('登记系统') }}</strong>
+        <span>{{ _('域名、上游与负责人') }} · {{ summary.total }} {{ _('个系统') }}</span>
+      </div>
+      <div class="emb-flow-step">
+        <span class="emb-flow-num">2</span>
+        <strong>{{ _('应用接入产物') }}</strong>
+        <span>{{ _('Nginx 反代 / 页面注入 / 旁路配置') }}</span>
+      </div>
+      <div class="emb-flow-step {{ 'done' if verified_count else '' }}">
+        <span class="emb-flow-num">3</span>
+        <strong>{{ _('接入自检') }}</strong>
+        <span>{{ verified_count }} / {{ summary.total }} {{ _('已通过') }} · {{ _('状态自动转监测模式') }}</span>
+      </div>
+      <div class="emb-flow-step {{ 'done' if summary.protected else '' }}">
+        <span class="emb-flow-num">4</span>
+        <strong>{{ _('灰度开启') }}</strong>
+        <span>{{ summary.protected }} {{ _('个系统进入灰度/反制') }}</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    {{ section_header(_('已接入系统'), _('查看每个系统的接入状态、链路数据、策略与接入方法')) }}
+    <div class="emb-toolbar">
+      <label class="actions-inline" style="gap:6px;font-size:12px;color:var(--muted-foreground)">
+        <input type="checkbox" class="bulk-select-all" style="cursor:pointer"> {{ _('全选') }}
+      </label>
       <form method="post" action="/admin/internet-systems/bulk-delete" data-confirm="{{ _('确认删除选中的 {n} 个系统接入记录？不可撤销。') }}" class="bulk-del-form">
         <input type="hidden" name="ids" value="">
-        <button type="button" class="danger btn-sm bulk-del-btn">{{ _( '批量删除' ) }}</button>
+        <button type="button" class="danger btn-sm bulk-del-btn">{{ _('批量删除') }}</button>
       </form>
-      <span class="muted" style="font-size:11px">{{ _( '勾选系统后批量移除接入记录' ) }}</span>
+      <span class="muted" style="font-size:11px">{{ _('勾选系统后批量移除接入记录') }}</span>
     </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th style="width:36px"><input type="checkbox" class="bulk-select-all" style="cursor:pointer"></th>
-            <th>{{ _( '系统' ) }}</th>
-            <th>{{ _( '接入链路' ) }}</th>
-            <th>{{ _( '策略' ) }}</th>
-            <th>{{ _( '安全阀' ) }}</th>
-            <th>{{ _( '状态' ) }}</th>
-            <th>{{ _( '操作' ) }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in items %}
-          <tr>
-            <td><input type="checkbox" class="bulk-check" value="{{ item.id }}" style="cursor:pointer"></td>
-            <td class="internet-system-cell">
-              <strong>{{ _(item.name) }}</strong>
-              <code>{{ item.domain }}</code>
-              <div class="muted" style="margin-top:6px">{{ _('负责人：') }}{{ item.owner or _('未填写') }}</div>
-              {% if item.tags %}<div style="margin-top:6px">{% for tag in item.tags %}<span class="pill" style="margin:1px">{{ tag }}</span>{% endfor %}</div>{% endif %}
-            </td>
-            <td>
-              <div class="internet-policy-stack">
-                <span class="pill">{{ _(item.deploy_mode) }}</span>
-                <code>{{ item.upstream_url }}</code>
-                <span class="muted">{{ _('TLS：') }}{{ _(item.tls_mode) }}</span>
-              </div>
-            </td>
-            <td>
-              <div class="internet-policy-stack">
-                <span class="pill">{{ _(item.inject_policy) }}</span>
-                <span class="pill">{{ _(item.decoy_policy) }}</span>
-                <span class="muted">JSONP：{{ item.jsonp_template_key or _('未绑定') }}</span>
-                <span class="muted">{{ _('风险处置：') }}{{ item.risk_policy|decision_zh }}</span>
-              </div>
-            </td>
-            <td class="internet-safety-cell">
-              {{ _(item.failover_mode) }}<br>
-              <span class="muted">{{ _( '配置更新：' ) }}<code>{{ item.updated_at }}</code></span>
-            </td>
-            <td>
-              {{ badge(_(item.status), item.status_tone) }}<br>
+
+    <div class="emb-grid">
+      {% for item in items %}
+      {% set verified = item.status in ['监测模式', '灰度注入', '反制模式'] %}
+      <article class="emb-card">
+        <div class="emb-card-head">
+          <input type="checkbox" class="bulk-check emb-check" value="{{ item.id }}" style="cursor:pointer">
+          <div class="emb-id">
+            <h3>{{ _(item.name) }}</h3>
+            <code class="emb-domain">{{ item.domain }}</code>
+            <div class="emb-badges">
+              {{ badge(_(item.status), item.status_tone) }}
               {% if item.is_enabled %}{{ badge(_('启用'), 'success') }}{% else %}{{ badge(_('暂停'), 'warning') }}{% endif %}
-            </td>
-            <td>
-              <div class="internet-actions-row">
-                <button type="button" onclick="openInternetModal('internet-edit-{{ item.id }}')">{{ _( '编辑' ) }}</button>
-                <button type="button" class="secondary" data-verify="{{ item.verify_token }}" data-domain="{{ item.domain }}">{{ _( '接入自检' ) }}</button>
-                <button type="button" class="secondary" onclick="loadArtifacts({{ item.id }})">{{ _( '接入产物' ) }}</button>
-                <form method="post" action="/admin/internet-systems/{{ item.id }}/toggle">
-                  <button type="submit" class="secondary">{% if item.is_enabled %}{{ _('暂停') }}{% else %}{{ _('启用') }}{% endif %}</button>
-                </form>
-                <form method="post" action="/admin/internet-systems/{{ item.id }}/delete">
-                  <button type="submit" class="secondary">{{ _( '删除' ) }}</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-          {% else %}
-          {{ empty_state(_('暂未接入业务系统'), _('点击新增后可把业务域名、上游地址和无损接入策略纳入嵌入式蜜罐管理。'), 7, 'API') }}
-          {% endfor %}
-        </tbody>
-      </table>
+              <span class="pill">{{ _(item.deploy_mode) }}</span>
+              {% if verified %}{{ badge(_('链路已验证'), 'success') }}{% else %}{{ badge(_('待验证'), 'warning') }}{% endif %}
+            </div>
+            {% if item.tags %}<div class="emb-tags">{% for tag in item.tags %}<span class="pill">{{ tag }}</span>{% endfor %}</div>{% endif %}
+          </div>
+          <div class="emb-card-actions">
+            <button type="button" class="secondary btn-sm" onclick="openInternetModal('internet-edit-{{ item.id }}')">{{ _( '编辑' ) }}</button>
+            <form method="post" action="/admin/internet-systems/{{ item.id }}/toggle" style="margin:0">
+              <button type="submit" class="secondary btn-sm">{% if item.is_enabled %}{{ _('暂停') }}{% else %}{{ _('启用') }}{% endif %}</button>
+            </form>
+            <form method="post" action="/admin/internet-systems/{{ item.id }}/delete" style="margin:0" data-confirm="{{ _('确认删除该接入记录？不可撤销。') }}">
+              <button type="submit" class="secondary btn-sm">{{ _( '删除' ) }}</button>
+            </form>
+          </div>
+        </div>
+        <div class="emb-card-body">
+          <div class="emb-kv-grid">
+            <div class="emb-kv"><span>{{ _('上游地址') }}</span><code>{{ item.upstream_url }}</code></div>
+            <div class="emb-kv"><span>{{ _('TLS') }} / {{ _('故障切换') }}</span><code>{{ _(item.tls_mode) }} · {{ _(item.failover_mode) }}</code></div>
+            <div class="emb-kv"><span>{{ _('负责人') }}</span><b>{{ item.owner or _('未填写') }}</b></div>
+            <div class="emb-kv"><span>{{ _('最后更新') }}</span><code>{{ item.updated_at }}</code></div>
+          </div>
+          <div class="emb-policy-row">
+            <span class="label">{{ _('策略') }}</span>
+            <span class="pill">{{ _(item.inject_policy) }}</span>
+            <span class="pill">{{ _(item.decoy_policy) }}</span>
+            <span class="pill">JSONP: {{ item.jsonp_template_key or _('未绑定') }}</span>
+            <span class="pill">{{ _('风险处置：') }}{{ item.risk_policy|decision_zh }}</span>
+          </div>
+          <div class="emb-access">
+            <div class="emb-access-head">
+              <strong>{{ _('接入方法') }}</strong>
+              <span>{{ _(item.deploy_mode) }} · {{ item.domain }}</span>
+            </div>
+            <ol class="emb-access-steps">
+              <li>{{ _('在业务 Nginx 中添加「接入产物」的欺骗层 location，真实路径继续回源上游。') }}</li>
+              <li>{{ _('reload 后执行自检命令；链路通过后台账自动进入监测模式。') }}</li>
+              <li>{{ _('需要蜜饵或注入时在「编辑」中灰度开启；删除 location 段即可回切。') }}</li>
+            </ol>
+            <code class="emb-cmd">curl -sk https://{{ item.domain }}/collect/internet-verify?token={{ item.verify_token }}</code>
+            <div class="emb-access-actions">
+              <button type="button" class="secondary btn-sm" data-verify="{{ item.verify_token }}" data-domain="{{ item.domain }}">{{ _('复制自检命令') }}</button>
+              <button type="button" class="secondary btn-sm" onclick="loadArtifacts({{ item.id }})">{{ _('查看接入产物') }}</button>
+            </div>
+            <details class="emb-preview">
+              <summary>{{ _('查看 Nginx 配置预览') }}</summary>
+              <pre class="internet-config-preview">{{ item.config_preview }}</pre>
+            </details>
+          </div>
+        </div>
+      </article>
+      {% else %}
+      {{ empty_state(_('暂未接入业务系统'), _('点击新增后可把业务域名、上游地址和无损接入策略纳入嵌入式蜜罐管理。'), 7, 'API') }}
+      {% endfor %}
     </div>
   </section>
 </div>
@@ -216,8 +325,8 @@
 </div>
 
 <div style="margin-top:18px">
-  <strong style="display:block;color:#f8fbff;margin-bottom:8px">{{ _( '接入拓扑（方式一：路径级反代挂载）' ) }}</strong>
-  <pre style="background:rgba(2,6,23,.55);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:11.5px;line-height:1.7;overflow:auto;font-family:'Fira Code',ui-monospace,monospace">访问者 ──► 业务 Nginx :443（现有，证书不变）
+  <strong style="display:block;color:var(--foreground);margin-bottom:8px">{{ _( '接入拓扑（方式一：路径级反代挂载）' ) }}</strong>
+  <pre class="internet-code">访问者 ──► 业务 Nginx :443（现有，证书不变）
              │
              ├─ /api  /app …（真实路径）──────► 真实业务（零改动）
              │
@@ -229,7 +338,7 @@
 </div>
 
 <div style="margin-top:14px">
-  <strong style="display:block;color:#f8fbff;margin-bottom:8px">{{ _( '五种接入方式' ) }}</strong>
+  <strong style="display:block;color:var(--foreground);margin-bottom:8px">{{ _( '五种接入方式' ) }}</strong>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
     <div class="internet-step"><div class="internet-step-num">A</div><strong>{{ _( '路径级反代挂载（推荐）' ) }}</strong><span>{{ _( '业务 Nginx 追加一段 location，蜜饵与回传路径转交平台，业务零感知。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">B</div><strong>{{ _( '全站前置（蜜罐 / 克隆站）' ) }}</strong><span>{{ _( '独立域名整体交给平台：内置模板或一键克隆授权站点，登录表单重写为凭证采集。' ) }}</span></div>
@@ -240,14 +349,16 @@
 </div>
 
 <div style="margin-top:14px">
-  <strong style="display:block;color:#f8fbff;margin-bottom:8px">{{ _( '核心配置命令（方式一，业务 Nginx）' ) }}</strong>
-  <pre style="background:rgba(2,6,23,.55);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:11.5px;line-height:1.7;overflow:auto;font-family:'Fira Code',ui-monospace,monospace"># server { ... } 内追加——真实业务路径保持不变
-location ~ ^/(portal/|recon/|collect/|/archive/|d/|_bait/|_clone/|_agent/|internal/|backup/) {
+  <strong style="display:block;color:var(--foreground);margin-bottom:8px">{{ _( '核心配置命令（方式一，业务 Nginx）' ) }}</strong>
+  <pre class="internet-code"># server { ... } 内追加——真实业务路径保持不变
+location ~ ^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup)(/|$) {
     proxy_pass http://127.0.0.1:4877;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 }
-location /static/beacon.js { proxy_pass http://127.0.0.1:4877/static/beacon.js; }
+location = /static/beacon.js { proxy_pass http://127.0.0.1:4877/static/beacon.js; }
+location = /static/recon.js  { proxy_pass http://127.0.0.1:4877/static/recon.js; }
+location = /docs/runbook-internal.md { proxy_pass http://127.0.0.1:4877/docs/runbook-internal.md; }
 
 # 平台侧必须开启真实 IP 信任（.env.docker）
 TRUST_PROXY_HEADERS=true
@@ -301,7 +412,7 @@ curl -sI https://your.site/portal/api/content | grep -i x-agent-capture</pre>
     <div class="internet-modal-header">
       <div>
         <h2 class="internet-modal-title" id="internet-edit-title-{{ item.id }}">{{ _('编辑接入：') }}{{ _(item.name) }}</h2>
-        <div class="internet-modal-subtitle">{{ item.domain }} · {{ _('调整上游地址、灰度策略和异常旁路方式。策略为规划登记，当前版本不自动下发——实际行为由业务侧 Nginx 配置与平台全局开关决定。') }}</div>
+        <div class="internet-modal-subtitle">{{ item.domain }} · {{ _('调整上游地址、灰度策略和异常旁路方式。台账记录配置，实际行为由业务侧 Nginx / 接入产物与平台全局开关执行。') }}</div>
       </div>
       <button type="button" class="internet-modal-close" onclick="closeInternetModal('internet-edit-{{ item.id }}')">×</button>
     </div>
@@ -406,7 +517,7 @@ curl -sI https://your.site/portal/api/content | grep -i x-agent-capture</pre>
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest('[data-verify]');
     if (!btn) return;
-    var cmd = 'curl -s https://' + btn.dataset.domain + '/collect/internet-verify?token=' + btn.dataset.verify;
+    var cmd = 'curl -sk https://' + btn.dataset.domain + '/collect/internet-verify?token=' + btn.dataset.verify;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(cmd);
       showToast('已复制接入自检命令：在业务机执行；成功后台账自动翻为「监测中」', 'success');

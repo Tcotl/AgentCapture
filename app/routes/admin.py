@@ -1603,10 +1603,12 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
         f"# 1) 平台侧前提：.env.docker 中 TRUST_PROXY_HEADERS=true\n"
         f"# 2) 将下方 AC 地址替换为平台内网地址（当前按本管理台推导：{ac_base}）\n"
     )
+    from app.services.integration_artifacts import NGINX_LOCATION_RE
+
     ac = f"http://127.0.0.1:{get_settings().port}"
     decoy_block = (
         f"# —— server {{ ... }} 内追加；真实业务路径保持不变 ——\n"
-        f"location ~ ^/(portal/|recon/|collect/|/archive/|d/|_bait/|_clone/|_agent/|internal/|docs/runbook-internal\\.md|backup/) {{\n"
+        f"location ~ {NGINX_LOCATION_RE} {{\n"
         f"    proxy_pass {ac};\n"
         f"    proxy_set_header Host $host;\n"
         f"    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
@@ -1615,6 +1617,7 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
         f"}}\n"
         f"location = /static/beacon.js {{ proxy_pass {ac}/static/beacon.js; }}\n"
         f"location = /static/recon.js  {{ proxy_pass {ac}/static/recon.js; }}\n"
+        f"location = /docs/runbook-internal.md {{ proxy_pass {ac}/docs/runbook-internal.md; }}\n"
     )
     footer = (
         f"# 前缀可按需裁剪：业务自身已有 /portal 等路由时删除对应分支；\n"
@@ -1624,7 +1627,7 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
         f"#   nginx -t && nginx -s reload\n"
         f"#   curl -sI https://{item.domain}/portal/api/content | grep -i x-agent-capture\n"
         f"# 接入自检（经业务域名回传，成功后台账自动翻为「监测中」）：\n"
-        f"#   curl -s https://{item.domain}/collect/internet-verify?token={verify}\n"
+        f"#   curl -sk https://{item.domain}/collect/internet-verify?token={verify}\n"
     )
     if item.deploy_mode == "旁路镜像监测":
         return header + (

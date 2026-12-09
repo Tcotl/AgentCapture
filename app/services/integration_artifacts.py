@@ -13,8 +13,7 @@ from typing import Any
 
 # Deception prefixes proxied to AC (mirrors docs/integration.md §5.1.4).
 NGINX_LOCATION_RE = (
-    "^/(portal/|recon/|collect/|/archive/|d/|_bait/|_clone/|_agent/"
-    "|internal/|docs/runbook-internal\\.md|backup/)"
+    "^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup)(/|$)"
 )
 
 # Protocol honeypot exposure: standard intranet port -> AC honeypot port.
@@ -53,6 +52,7 @@ location ~ {NGINX_LOCATION_RE} {{
 }}
 location = /static/beacon.js {{ proxy_pass {base}/static/beacon.js; }}
 location = /static/recon.js  {{ proxy_pass {base}/static/recon.js; }}
+location = /docs/runbook-internal.md {{ proxy_pass {base}/docs/runbook-internal.md; }}
 
 # （可选）方式三：真实页面注入采集脚本 —— sub_filter 与 gzip 互斥
 # proxy_set_header Accept-Encoding "";
