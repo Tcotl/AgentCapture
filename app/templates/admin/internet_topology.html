@@ -550,7 +550,7 @@
       }
       var sys = a.system_id == null ? null : sysById[String(a.system_id)];
       if (!sys) {
-        return { a: a, x: 480 + i * 196, y: 12, w: 184, h: 58 };
+        return { a: a, x: 700 + i * 196, y: 12, w: 184, h: 58 };
       }
       var group = agentGroups[String(a.system_id)] || [a];
       var idx = Math.max(0, group.indexOf(a));
@@ -1332,7 +1332,7 @@
       agentNodes.forEach(function (n, i) {
         var sys = n.a.system_id == null ? null : sysById[String(n.a.system_id)];
         if (!sys) {
-          n.x = 480 + i * 196; n.y = 12;
+          n.x = 700 + i * 196; n.y = 12;
         } else {
           var group = agentGroups[String(n.a.system_id)] || [n.a];
           var idx = Math.max(0, group.indexOf(n.a));
