@@ -730,6 +730,17 @@
       return box.y + box.h / 2;
     }
 
+    function sideAnchor(box, side) {
+      var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (side === 'left') return { x: box.x, y: cy };
+      if (side === 'right') return { x: box.x + box.w, y: cy };
+      if (side === 'top') return { x: cx, y: box.y };
+      return { x: cx, y: box.y + box.h };
+    }
+    function pathPointToSide(px, py, box, side) {
+      var a = sideAnchor(box, side);
+      return orthPath(px, py, a.x, a.y);
+    }
     function pathPointToBox(px, py, box) {
       var a = boxAnchorToward(box, px, py);
       return orthPath(px, py, a.x, a.y);
@@ -817,10 +828,19 @@
         if (rowTops.indexOf(n.y) < 0) rowTops.push(n.y);
       });
       rowTops.sort(function (a, b) { return a - b; });
-      var feedY = rowTops.length > 1
-        ? (rowTops[0] + 78 + rowTops[1]) / 2
-        : Math.min.apply(null, hpNodes.map(function (n) { return n.y + n.h / 2; }));
-      var bottomY = Math.max.apply(null, hpNodes.map(function (n) { return n.y + n.h; })) + 22;
+      var hpZone = zoneBoxFor(hpNodes, 32, 36, 34);
+      var zoneCenterY = hpZone.y + hpZone.h / 2;
+      var rowGaps = [];
+      for (var ri = 1; ri < rowTops.length; ri += 1) {
+        rowGaps.push((rowTops[ri - 1] + 78 + rowTops[ri]) / 2);
+      }
+      var busY = rowGaps.length
+        ? rowGaps.reduce(function (best, y) {
+            return Math.abs(y - zoneCenterY) < Math.abs(best - zoneCenterY) ? y : best;
+          }, rowGaps[0])
+        : zoneCenterY;
+      var ingressStartX = INT.cx + INT.ox + 28;
+      var ingressStartY = INT.cy + INT.oy + 14;
       var ingress = [], report = [];
       var inChannels = [], outChannels = [];
       for (var ci = 0; ci < cols.length; ci++) {
@@ -851,11 +871,12 @@
           nodes: col.nodes,
         });
       }
-      // ingress: internet -> trunk -> inter-row feeder -> column channels -> cards.
-      // The feeder runs through a gap between card rows, so the wire never
-      // rides along the zone's top border.
-      ingress.push({ d: orthPath(INT.cx + INT.ox + 28, INT.cy + INT.oy + 14, inChannels[0].x, feedY), flow: true });
-      ingress.push({ d: 'M' + inChannels[0].x + ' ' + feedY + 'L' + inChannels[inChannels.length - 1].x + ' ' + feedY, flow: true });
+      // ingress: internet -> the honeypot zone's left edge at its adaptive
+      // centre line -> column channels -> node left edges. The entry sits on
+      // the zone boundary (not on a card row) and the feeder runs through a
+      // gap between rows.
+      ingress.push({ d: orthPath(ingressStartX, ingressStartY, hpZone.x, busY), flow: true });
+      ingress.push({ d: 'M' + hpZone.x + ' ' + busY + 'L' + inChannels[inChannels.length - 1].x + ' ' + busY, flow: true });
       inChannels.forEach(function (ch) {
         ingress.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
         ch.nodes.forEach(function (n) {
@@ -863,12 +884,21 @@
           ingress.push({ d: 'M' + ch.x + ' ' + y + 'L' + ib.x + ' ' + y, dim: true });
         });
       });
-      // report: cards -> column channels -> bottom rail -> platform
-      report.push({ d: 'M' + outChannels[0].x + ' ' + bottomY + 'L' + outChannels[outChannels.length - 1].x + ' ' + bottomY, flow: true });
+      // report: node right edges -> column channels -> zone right edge at the
+      // same adaptive centre line -> platform's left icon edge. No bottom rail
+      // and no right-side hook around the platform card.
+      report.push({ d: 'M' + outChannels[0].x + ' ' + busY + 'L' + (hpZone.x + hpZone.w) + ' ' + busY, flow: true });
       var cb = coreIconBox();
-      report.push({ d: orthPath(outChannels[outChannels.length - 1].x, bottomY, cb.x + cb.w / 2, cb.y + cb.h), flow: true });
+      var coreLeftX = cb.x, coreCenterY = cb.y + cb.h / 2, coreChannelX = cb.x - 74;
+      report.push({
+        d: 'M' + (hpZone.x + hpZone.w) + ' ' + busY +
+          'L' + coreChannelX + ' ' + busY +
+          'L' + coreChannelX + ' ' + coreCenterY +
+          'L' + coreLeftX + ' ' + coreCenterY,
+        flow: true,
+      });
       outChannels.forEach(function (ch) {
-        report.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + bottomY, flow: true });
+        report.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
         ch.nodes.forEach(function (n) {
           var ib = iconBox(n), y = ib.y + ib.h / 2;
           report.push({ d: 'M' + (ib.x + ib.w) + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
@@ -905,27 +935,30 @@
         var portalRailY = Math.min.apply(null, orderedSys.map(function (n) { return n.y; })) - 28;
         var portalOutY = Math.max.apply(null, orderedSys.map(iconCenterY)) + 36;
         if (orderedSys.length === 1) {
-          // A single portal gets a direct internet edge to the container card;
-          // no rail needs to run above the portal zone.
-          emit(pathPointToBox(intX, intY, iconBox(orderedSys[0])), false, true);
+          // Inbound traffic travels left-to-right: enter the portal icon's
+          // left edge, never its top/bottom.
+          emit(pathPointToSide(intX, intY, iconBox(orderedSys[0]), 'left'), false, true);
         } else {
-          var branches = orderedSys.map(function (n) { return n.x + n.w + 12; });
+          // Each portal drops from the top rail through the gap on its left
+          // (outside the card) and enters the icon's left edge.
+          var branches = orderedSys.map(function (n) { return n.x - 12; });
           var lastBranch = Math.max.apply(null, branches);
           emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + portalRailY +
             'L' + lastBranch + ' ' + portalRailY, false, true);
           orderedSys.forEach(function (n, bi) {
             var ib = iconBox(n), y = ib.y + ib.h / 2, chX = branches[bi];
-            emit('M' + chX + ' ' + portalRailY + 'L' + chX + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + y, false, true);
+            emit('M' + chX + ' ' + portalRailY + 'L' + chX + ' ' + y + 'L' + ib.x + ' ' + y, false, true);
           });
         }
         var coreIcon = coreIconBox();
-        var coreSideX = CORE.cx + CORE.ox + 110;
         var minRight = Math.min.apply(null, orderedSys.map(function (n) {
           var ib = iconBox(n); return ib.x + ib.w;
         }));
-        emit('M' + minRight + ' ' + portalOutY + 'L' + coreSideX + ' ' + portalOutY, false, true);
-        emit('M' + coreSideX + ' ' + portalOutY + 'L' + coreSideX + ' ' + (coreIcon.y + coreIcon.h / 2), false, true);
-        emit('M' + coreSideX + ' ' + (coreIcon.y + coreIcon.h / 2) + 'L' + (coreIcon.x + coreIcon.w) + ' ' + (coreIcon.y + coreIcon.h / 2), false, true);
+        var coreChannelX = CORE.cx + CORE.ox - 102;
+        var coreCenterY = coreIcon.y + coreIcon.h / 2;
+        emit('M' + minRight + ' ' + portalOutY + 'L' + coreChannelX + ' ' + portalOutY, false, true);
+        emit('M' + coreChannelX + ' ' + portalOutY + 'L' + coreChannelX + ' ' + coreCenterY, false, true);
+        emit('M' + coreChannelX + ' ' + coreCenterY + 'L' + coreIcon.x + ' ' + coreCenterY, false, true);
         orderedSys.forEach(function (n) {
           var ib = iconBox(n), y = ib.y + ib.h / 2;
           emit('M' + (ib.x + ib.w) + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + portalOutY, false, true);
@@ -950,13 +983,14 @@
         // it never cuts through its title pill or the agent cards.
         var freeRailY = Math.min.apply(null, agentNodes.map(function (n) { return n.y; }))
           - AGENT_ZONE_PAD_TOP - 10;
-        // Drop through the gap after each card; +14 would sit on the panel edge.
-        var freeChannels = freeAgents.map(function (n) { return n.x + n.w + 6; });
+        // Inbound traffic enters each agent from its left edge: the branch drops
+        // through the gap just before the card, then turns right into the icon.
+        var freeChannels = freeAgents.map(function (n) { return n.x - 12; });
         var freeMax = Math.max.apply(null, freeChannels);
         emit('M' + intX + ' ' + intY + 'L' + intX + ' ' + freeRailY + 'L' + freeMax + ' ' + freeRailY, true, false);
         freeAgents.forEach(function (n, fi) {
           var ib = iconBox(n), y = ib.y + ib.h / 2, chX = freeChannels[fi];
-          emit('M' + chX + ' ' + freeRailY + 'L' + chX + ' ' + y + 'L' + (ib.x + ib.w) + ' ' + y, true, false);
+          emit('M' + chX + ' ' + freeRailY + 'L' + chX + ' ' + y + 'L' + ib.x + ' ' + y, true, false);
         });
       }
       var hpBuses = dualHoneypotBuses();
