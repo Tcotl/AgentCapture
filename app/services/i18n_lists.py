@@ -507,6 +507,7 @@ EN = {
     " 低危": " low",
     "低危": "Low",
     "反制成果": "Counter-controlled",
+    "极高危": "Critical",
     " 信息": " info",
     "信息": "Info",
     " 岁": " y/o",
