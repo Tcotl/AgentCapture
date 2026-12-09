@@ -1,18 +1,18 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('network', _('横向移动检测'), _('协议蜜罐产生的横向移动线索：会话命令里出现的内部目标、同一来源在多个蜜罐服务上的活动，以及跨服务复用的凭证。')) }}
+{{ page_header('network', _('横向移动检测'), _('协议蜜罐的横向尝试判定：只在攻击者已取得交互会话（假 shell / RCE / 数据库命令）后，统计其对回环平台服务、内网/容器地址、云元数据或内部主机的跳板访问；单纯公网端口扫描与普通口令喷洒不计。本页只展示按当前口径产生的事件。')) }}
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:20px">
   {{ metric_card(_('线索事件'), stats.events, 'danger') }}
   {{ metric_card(_('涉及来源'), stats.sources, 'warning') }}
-  {{ metric_card(_('多服务来源'), stats.multi, 'info') }}
+  {{ metric_card(_('多服务交互'), stats.multi, 'info') }}
   {{ metric_card(_('内部目标'), stats.targets, 'warning') }}
   {{ metric_card(_('凭证复用'), stats.reused, 'danger') }}
 </div>
 
 <section class="panel">
-  {{ section_header(_('最近横向线索'), _('内部 IP/主机名探针、多服务跳转与凭证复用事件。')) }}
+  {{ section_header(_('最近横向线索'), _('已交互会话中的内部目标、跳板工具与凭证复用事件。')) }}
   <div class="table-wrap" style="margin-top:12px">
     <table>
       <thead><tr><th>{{ _('时间') }}</th><th>{{ _('类型') }}</th><th>{{ _('来源') }}</th><th>{{ _('目标 / 服务') }}</th><th>{{ _('风险') }}</th><th>{{ _('会话') }}</th></tr></thead>
@@ -23,20 +23,26 @@
           <td><code>{{ event.created_at | dt('%m-%d %H:%M:%S') }}</code></td>
           <td>
             {% if event.event_type == 'lateral_probe' %}{{ badge(_('内部目标探针'), 'danger') }}
-            {% elif event.event_type == 'lateral_multi_service' %}{{ badge(_('多服务来源'), 'warning') }}
+            {% elif event.event_type == 'lateral_multi_service' %}{{ badge(_('多服务交互'), 'warning') }}
             {% else %}{{ badge(_('凭证复用'), 'danger') }}{% endif %}
           </td>
           <td><a href="/admin/attack-sources/{{ event.source_ip }}"><code>{{ event.source_ip }}</code></a></td>
           <td>
             {% if p.get('target') %}<code>{{ p.get('target') }}</code>{% endif %}
+            {% if p.get('target_kind') == 'metadata' %}<small class="muted">{{ _('云元数据') }}</small>
+            {% elif p.get('target_kind') == 'loopback' %}<small class="muted">{{ _('本机回环服务') }}</small>
+            {% elif p.get('target_kind') == 'private' %}<small class="muted">{{ _('内网/容器地址') }}</small>
+            {% elif p.get('target_kind') == 'internal_host' %}<small class="muted">{{ _('内部主机名') }}</small>{% endif %}
+            {% if p.get('pivot_tools') %}<small class="muted"> · {{ p.get('pivot_tools') | join(', ') }}</small>{% endif %}
             {% if p.get('services') %}<small class="muted">{{ p.get('services') | join(' → ') }}</small>{% endif %}
+            {% if p.get('interactive_services') %}<small class="muted">{{ _('已交互') }}: {{ p.get('interactive_services') | join(' / ') }}</small>{% endif %}
             {% if p.get('username') %}<small class="muted">{{ p.get('from_service') }} → {{ p.get('to_service') }} · <code>{{ p.get('username') }}</code></small>{% endif %}
           </td>
           <td><span class="badge {% if event.risk_score >= 80 %}badge-danger{% elif event.risk_score >= 60 %}badge-warning{% else %}badge-info{% endif %}">{{ event.risk_score }}</span></td>
           <td><a href="/admin/sessions/{{ event.session_id }}"><code style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle" title="{{ event.session_id }}">{{ event.session_id }}</code></a></td>
         </tr>
         {% else %}
-        {{ empty_state(_('暂无横向移动线索'), _('攻击者在蜜罐会话里访问内网地址、跳转多个服务或复用凭证后，线索会出现在这里。'), 6, 'LM') }}
+        {{ empty_state(_('暂无横向移动线索'), _('攻击者在已交互的蜜罐会话里使用跳板工具访问内网、平台本地服务或云元数据后，线索会出现在这里。'), 6, 'LM') }}
         {% endfor %}
       </tbody>
     </table>
@@ -44,21 +50,22 @@
 </section>
 
 <section class="panel" style="margin-top:18px">
-  {{ section_header(_('多服务来源'), _('24 小时内出现在两个及以上协议蜜罐服务的来源地址。')) }}
+  {{ section_header(_('多服务交互'), _('24 小时内至少两个服务发生过命令或认证交互、且至少一个会话执行过命令的来源。')) }}
   <div class="table-wrap" style="margin-top:12px">
     <table>
-      <thead><tr><th>{{ _('来源 IP') }}</th><th>{{ _('服务') }}</th><th class="numeric">{{ _('会话数') }}</th><th>{{ _('最近活动') }}</th><th>{{ _('操作') }}</th></tr></thead>
+      <thead><tr><th>{{ _('来源 IP') }}</th><th>{{ _('服务') }}</th><th class="numeric">{{ _('交互会话') }}</th><th class="numeric">{{ _('会话数') }}</th><th>{{ _('最近活动') }}</th><th>{{ _('操作') }}</th></tr></thead>
       <tbody>
         {% for item in multi %}
         <tr>
           <td><a href="/admin/attack-sources/{{ item.source_ip }}"><code>{{ item.source_ip }}</code></a></td>
           <td>{% for svc in item.services %}{{ badge(svc, 'info') }} {% endfor %}</td>
+          <td class="numeric">{{ item.interactive }}</td>
           <td class="numeric">{{ item.sessions }}</td>
           <td>{{ item.last | dt('%m-%d %H:%M:%S') if item.last else '—' }}</td>
           <td><a class="chip" href="/admin/attack-sources/{{ item.source_ip }}">{{ _('查看画像') }}</a></td>
         </tr>
         {% else %}
-        {{ empty_state(_('暂无多服务来源'), _('同一攻击者在多个蜜罐服务之间跳转时会在这里聚合。'), 5, 'LM') }}
+        {{ empty_state(_('暂无多服务交互'), _('攻击者在一个蜜罐服务里执行命令、并同时在多个服务上活动时会在这里聚合；只连接端口不计。'), 5, 'LM') }}
         {% endfor %}
       </tbody>
     </table>
@@ -66,7 +73,7 @@
 </section>
 
 <section class="panel" style="margin-top:18px">
-  {{ section_header(_('凭证复用'), _('同一用户名/口令在不同蜜罐服务或不同来源上被再次使用。')) }}
+  {{ section_header(_('凭证复用'), _('取得交互会话的来源在不同蜜罐服务上再次使用同一凭证；普通口令喷洒不计。')) }}
   <div class="table-wrap" style="margin-top:12px">
     <table>
       <thead><tr><th>{{ _('时间') }}</th><th>{{ _('来源') }}</th><th>{{ _('用户名') }}</th><th>{{ _('复用路径') }}</th><th>{{ _('风险') }}</th></tr></thead>
@@ -81,7 +88,7 @@
           <td><span class="badge badge-danger">{{ event.risk_score }}</span></td>
         </tr>
         {% else %}
-        {{ empty_state(_('暂无凭证复用'), _('同一凭证在第二个蜜罐服务上出现时会记录在这里。'), 5, 'CR') }}
+        {{ empty_state(_('暂无凭证复用'), _('交互会话中的同一凭证在第二个蜜罐服务上出现时会记录在这里。'), 5, 'CR') }}
         {% endfor %}
       </tbody>
     </table>

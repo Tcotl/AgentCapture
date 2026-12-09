@@ -644,7 +644,7 @@ NAV_DESCRIPTIONS = {
     "/admin/attack-sources": "来源 IP 画像与行为聚类",
     "/admin/credentials": "凭证蜜饵登录记录",
     "/admin/recon-data": "JSONP 反制成功记录",
-    "/admin/lateral": "横向移动检测：内部目标探针、多服务来源与凭证复用",
+    "/admin/lateral": "横向移动检测：交互会话中的内部目标、跳板工具与凭证复用",
     "/admin/samples": "协议蜜罐捕获的恶意样本（隔离存储，仅供下载分析）",
     "/admin/payload-tracking": "文件蜜饵下载与回调记录",
     "/admin/agent-interactions": "提示词注入触发记录",
@@ -10604,10 +10604,29 @@ def admin_lateral(request: Request, db: Session = Depends(get_db)):  # noqa: B00
 
     user = _require_user(request, db)
     types = ("lateral_probe", "lateral_multi_service", "lateral_credential_reuse")
-    events = db.scalars(
-        select(Event).where(Event.event_type.in_(types))
-        .order_by(Event.created_at.desc()).limit(200)
-    ).all()
+
+    def _current_evidence(event: Event) -> bool:
+        """Only show leads produced by the interactive-foothold criteria.
+
+        Rows written by the earlier broad checks (bare port connections,
+        cross-service dictionary reuse) stay in the attack feed for history
+        but are not presented as current lateral evidence.
+        """
+        payload = event.payload_json or {}
+        signals = set(event.signals_json or [])
+        if event.event_type == "lateral_probe":
+            return bool(payload.get("target_kind"))
+        if event.event_type == "lateral_multi_service":
+            return "interactive_foothold" in signals
+        return "interactive_foothold" in signals or "watermark_reuse" in signals
+
+    events = [
+        event for event in db.scalars(
+            select(Event).where(Event.event_type.in_(types))
+            .order_by(Event.created_at.desc()).limit(800)
+        ).all()
+        if _current_evidence(event)
+    ][:200]
     cutoff = datetime.now(UTC) - timedelta(hours=24)
     sessions = db.scalars(
         select(HoneypotSession).where(HoneypotSession.started_at >= cutoff)
@@ -10616,23 +10635,41 @@ def admin_lateral(request: Request, db: Session = Depends(get_db)):  # noqa: B00
     by_source: dict[str, dict] = {}
     for row in sessions:
         key = row.source_ip or "unknown"
-        group = by_source.setdefault(key, {"source_ip": key, "services": set(), "sessions": 0, "last": None})
-        group["services"].add(row.service or "unknown")
+        group = by_source.setdefault(key, {
+            "source_ip": key, "services": set(), "active_services": set(),
+            "sessions": 0, "interactive": 0, "commands": 0, "last": None,
+        })
+        service = row.service or "unknown"
+        group["services"].add(service)
         group["sessions"] += 1
+        if (row.command_count or 0) > 0 or (row.auth_attempts or 0) > 0:
+            group["active_services"].add(service)
+        if (row.command_count or 0) > 0:
+            group["interactive"] += 1
+            group["commands"] += row.command_count or 0
         if group["last"] is None or row.started_at > group["last"]:
             group["last"] = row.started_at
     multi = [
-        {"source_ip": key, "services": sorted(value["services"]),
-         "sessions": value["sessions"], "last": value["last"]}
-        for key, value in by_source.items() if len(value["services"]) >= 2
+        {
+            "source_ip": key,
+            "services": sorted(value["active_services"]),
+            "sessions": value["sessions"],
+            "interactive": value["interactive"],
+            "commands": value["commands"],
+            "last": value["last"],
+        }
+        for key, value in by_source.items()
+        if len(value["active_services"]) >= 2 and value["interactive"] > 0
     ]
     multi.sort(key=lambda item: item["sessions"], reverse=True)
+    lateral_sources = {event.source_ip for event in events if event.source_ip}
     targets = sorted({
         str((event.payload_json or {}).get("target", ""))
         for event in events
         if (event.payload_json or {}).get("target")
     })
-    reused = [event for event in events if event.event_type == "lateral_credential_reuse"][:50]
+    reused_all = [event for event in events if event.event_type == "lateral_credential_reuse"]
+    reused = reused_all[:50]
     return _render(request, "admin/lateral.html", {
         "user": user,
         "title": "横向移动检测",
@@ -10642,10 +10679,10 @@ def admin_lateral(request: Request, db: Session = Depends(get_db)):  # noqa: B00
         "targets": targets[:50],
         "stats": {
             "events": len(events),
-            "sources": len(by_source),
+            "sources": len(lateral_sources),
             "multi": len(multi),
             "targets": len(targets),
-            "reused": len(reused),
+            "reused": len(reused_all),
         },
     })
 
