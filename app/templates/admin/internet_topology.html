@@ -1,1871 +1,1011 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, section_header, empty_state with context %}
+{% from 'admin/_macros.html' import page_header with context %}
 {% block content %}
-{% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>
-<style>body.topo-embed .page-header, body.topo-embed .cards, body.topo-embed #topo-palette, .topo-embed #topo-inspector { display:none !important; } body.topo-embed #topo-canvas-wrap { height: 100vh !important; }</style>
-{% endif %}
-{{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：拖拽节点编排布局，从左侧组件面板把蜜饵拖到资产节点上即完成绑定，右侧检查器管理节点配置。')) }}
+{% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>{% else %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-full'));</script>{% endif %}
+{{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：按资产位置实时编排节点与最短连线，拖拽节点即可重新布局。')) }}
 
 <style>
-  #topo-app { display: flex; gap: 14px; padding: 14px; align-items: stretch; }
-  /* ── embed 模式（态势大屏内嵌）：只留画布 ─────────────────────── */
-  body.topo-embed .page-header, body.topo-embed .cards, body.topo-embed #topo-palette, body.topo-embed #topo-inspector,
-  body.topo-embed .sidebar, body.topo-embed .nav-backdrop, body.topo-embed .utility-strip { display: none !important; }
-  body.topo-embed .layout, body.topo-embed main.main-shell { display: block !important; width: 100% !important; }
-  body.topo-embed .workspace { padding: 0 !important; }
-  body.topo-embed .content { max-width: none !important; padding: 0 !important; }
-  body.topo-embed .topo-shell { display: block !important; }
-  body.topo-embed #topo-app { padding: 0 !important; gap: 0 !important; }
-  body.topo-embed .panel { margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
-  body.topo-embed #topo-canvas-wrap { height: 100vh !important; border: 0 !important; border-radius: 0 !important; }
-  body.topo-embed { overflow: hidden !important; }
+  #topo-shell { position: relative; }
+  #topo-stage {
+    position: relative; width: 100%; height: 760px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 16px;
+    background: radial-gradient(ellipse 75% 70% at 50% 48%, #181818 0%, #141414 68%, #121212 100%);
+    color: #e2e2e2; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+  }
+  #topo-stage .topo-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #topo-stage .topo-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
+  #topo-stage .topo-viewport.is-panning { cursor: grabbing; }
+  #topo-stage .topo-world { position: absolute; top: 0; left: 0; transform-origin: top left; will-change: transform; }
+  #topo-stage .topo-world > svg {
+    position: absolute; left: -1200px; top: -400px; width: 2400px; height: 1600px; overflow: visible;
+  }
+  #topo-stage .topo-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 15;
+    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 66%, rgba(8,8,8,0.34) 100%); }
+  #topo-stage .topo-hud { position: absolute; z-index: 30; pointer-events: none; }
+  #topo-stage .hud-capsule { pointer-events: auto; border: 1px solid rgba(255,255,255,0.09);
+    background: rgba(26,26,26,0.86); backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0,0,0,0.34); }
+  #topo-stage .hud-top { top: 12px; left: 12px; right: 12px; display: flex; align-items: flex-start;
+    justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #topo-stage .hud-dock { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 16px; }
+  #topo-stage .hud-well { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
+    border-radius: 12px; border: 1px solid rgba(255,255,255,0.075); background: rgba(23,23,23,0.92); }
+  #topo-stage .hud-well svg { width: 14px; height: 14px; color: #9a9a9a; flex: 0 0 14px; }
+  #topo-stage .hud-well input { width: 220px; border: 0; outline: 0; background: transparent;
+    color: #e5e5e5; font-size: 13px; }
+  #topo-stage .hud-well input::placeholder { color: #737373; }
+  #topo-stage .hud-count { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    border-radius: 12px; border: 1px solid rgba(255,255,255,0.075); background: rgba(23,23,23,0.92);
+    font-size: 12px; color: #a3a3a3; white-space: nowrap; }
+  #topo-stage .hud-count b { color: #e5e5e5; font-weight: 500; }
+  #topo-stage .hud-bottom { left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center;
+    justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #topo-stage .hud-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 7px 12px; border-radius: 12px; font-size: 11px; color: #a3a3a3; }
+  #topo-stage .hud-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  #topo-stage .hud-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  #topo-stage .hud-legend .line { width: 16px; height: 1.5px; border-radius: 0; }
+  #topo-stage .hud-zoom { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; }
+  #topo-stage .hud-zoom button { width: 28px; height: 28px; border-radius: 8px; border: 0;
+    background: transparent; color: #d4d4d4; cursor: pointer; font-size: 15px; }
+  #topo-stage .hud-zoom button:hover { background: rgba(255,255,255,0.07); }
+  #topo-stage #topoZoomPct { width: 46px; text-align: center; font: 11px ui-monospace, "SF Mono", monospace; color: #c9c9c9; }
 
-  /* ── left palette (netviz-style blocks) ─────────────────────────── */
-  #topo-palette { flex: 0 0 196px; width: 196px; display: flex; flex-direction: column; gap: 8px;
-    max-height: 640px; overflow-y: auto; scrollbar-width: thin;
-    border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 12px 10px; }
-  .pal-title { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground);
-    font-family: "Fira Code", monospace; margin: 2px 2px 2px; }
-  .pal-block { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border);
-    background: var(--secondary); border-radius: 10px; padding: 8px 10px; cursor: grab; text-align: left;
-    transition: border-color .18s ease, transform .18s ease; color: var(--foreground); width: 100%; }
-  .pal-block:hover { border-color: var(--ring); transform: translateY(-1px); }
-  .pal-block:active { cursor: grabbing; }
-  .pal-block b { display: block; font-size: 12.5px; font-weight: 600; }
-  .pal-block small { display: block; font-size: 10.5px; color: var(--muted-foreground); margin-top: 1px; }
-  .pal-icon { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; }
-  .pal-icon svg { width: 18px; height: 18px; }
-  .pal-icon.api { color: #34d399; background: rgba(52, 211, 153, .12); border: 1px solid rgba(52, 211, 153, .32); }
-  .pal-icon.credential { color: #fb7185; background: rgba(251, 113, 133, .12); border: 1px solid rgba(251, 113, 133, .32); }
-  .pal-icon.file { color: #f59e0b; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .32); }
-  .pal-note { font-size: 10.5px; color: var(--muted-foreground); line-height: 1.6; margin-top: 4px; padding: 0 2px; }
-  .pal-legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted-foreground); padding: 2px; }
-  .pal-legend .lg { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
-  .pal-content { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-  .pal-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 1px solid var(--border);
-    border-radius: 8px; background: var(--secondary); color: var(--foreground); font-size: 11.5px; }
-  .pal-row .lg { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
-  .pal-row b { margin-left: auto; font-family: "Fira Code", monospace; font-size: 10.5px; font-weight: 600;
-    color: var(--muted-foreground); }
-  /* ── canvas ─────────────────────────────────────────────────────── */
-  /* ── 2.5D isometric theme tokens bound to AgentCapture system palette ── */
-  #topo-canvas-wrap {
-    position: relative; flex: 1 1 auto; min-width: 0; height: 640px;
-    border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-    background: radial-gradient(ellipse 75% 70% at 50% 48%, #0d1628 0%, #070b16 68%, #05070d 100%);
-    --iso-grid-line: rgba(148, 163, 184, 0.08);
-    --iso-hw-top: #1d2d4a;
-    --iso-hw-top-hi: #24385c;
-    --iso-hw-left: #132038;
-    --iso-hw-right: #0b1324;
-    --iso-hw-stroke: rgba(148, 163, 184, 0.38);
-    --iso-hw-stroke-hi: rgba(96, 165, 250, 0.62);
-    --iso-hw-sub: rgba(148, 163, 184, 0.28);
-    --iso-ped-fill: rgba(59, 130, 246, 0.06);
-    --iso-ped-stroke: rgba(148, 163, 184, 0.22);
-    --iso-ped-hit-stroke: rgba(96, 165, 250, 0.82);
-    --iso-ped-hit-inner: rgba(96, 165, 250, 0.34);
-    --iso-hit-glow: #3b82f6;
-    --iso-shadow: #020617;
-    --iso-zone-pill-bg: rgba(10, 16, 30, 0.88);
-    --iso-zone-blue-a: rgba(59, 130, 246, 0.12);
-    --iso-zone-blue-b: rgba(37, 99, 235, 0.04);
-    --iso-zone-blue-stroke: rgba(96, 165, 250, 0.34);
-    --iso-zone-blue-corner: rgba(96, 165, 250, 0.72);
-    --iso-zone-blue-text: #bfdbfe;
-    --iso-zone-slate-a: rgba(148, 163, 184, 0.08);
-    --iso-zone-slate-b: rgba(100, 116, 139, 0.03);
-    --iso-zone-slate-stroke: rgba(148, 163, 184, 0.24);
-    --iso-zone-slate-corner: rgba(148, 163, 184, 0.56);
-    --iso-zone-slate-text: #cbd5e1;
-    --iso-zone-amber-a: rgba(245, 158, 11, 0.12);
-    --iso-zone-amber-b: rgba(217, 119, 6, 0.04);
-    --iso-zone-amber-stroke: rgba(245, 158, 11, 0.34);
-    --iso-zone-amber-corner: rgba(245, 158, 11, 0.70);
-    --iso-zone-amber-text: #fde68a;
-    --iso-zone-crimson-a: rgba(244, 63, 94, 0.12);
-    --iso-zone-crimson-b: rgba(190, 18, 60, 0.04);
-    --iso-zone-crimson-stroke: rgba(251, 113, 133, 0.36);
-    --iso-zone-crimson-corner: rgba(251, 113, 133, 0.72);
-    --iso-zone-crimson-text: #fecdd3;
-    --iso-zone-emerald-a: rgba(52, 211, 153, 0.11);
-    --iso-zone-emerald-b: rgba(16, 185, 129, 0.035);
-    --iso-zone-emerald-stroke: rgba(52, 211, 153, 0.32);
-    --iso-zone-emerald-corner: rgba(52, 211, 153, 0.68);
-    --iso-zone-emerald-text: #a7f3d0;
-    --iso-card-bg: rgba(13, 20, 36, 0.90);
-    --iso-card-solid-bg: #0d1424;
-    --iso-card-stroke: rgba(148, 163, 184, 0.22);
-    --iso-card-shadow: rgba(2, 6, 23, 0.52);
-    --iso-agent-card-bg: rgba(26, 14, 24, 0.92);
-    --iso-tether: rgba(148, 163, 184, 0.32);
-    --iso-hud-bg: rgba(13, 20, 36, 0.88);
-    --iso-hud-well: rgba(7, 11, 22, 0.86);
-    --iso-hud-border: rgba(148, 163, 184, 0.18);
+  #topo-stage #topoZonesLayer, #topo-stage #topoEdgesLayer, #topo-stage #topoNodesLayer, #topo-stage #topoTethersLayer { pointer-events: none; }
+  #topo-stage #topoNodesLayer g[data-node-id] { pointer-events: all; cursor: pointer; }
+  #topo-stage .topo-dimmable { transition: opacity 220ms cubic-bezier(0.22,1,0.36,1); }
+  #topo-stage .topo-dimmed { opacity: 0.14 !important; }
+  #topo-stage .topo-node { transition: opacity 220ms ease, transform 220ms ease; }
+  #topo-stage .topo-node:hover .iso-icon-lift { transform: translateY(-3px); }
+  #topo-stage .iso-icon-lift { transition: transform 220ms cubic-bezier(0.22,1,0.36,1); }
+  @keyframes topoDashFlow { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+  @keyframes topoPulseRing { 0%,100% { opacity:.84; } 50% { opacity:1; } }
+  #topo-stage .edge-risk-flow { stroke-dasharray:5 4.5; animation: topoDashFlow 2s linear infinite; }
+  #topo-stage .edge-neutral-dash { stroke-dasharray:3.5 4.5; }
+  #topo-stage .hit-ring-pulse { animation: topoPulseRing 3.6s ease-in-out infinite; }
+
+  #topo-stage .node-card { position: absolute; transform: translate(-50%, -100%);
+    min-width: 148px; max-width: 224px; padding: 6px 10px 7px; border-radius: 10px;
+    background: rgba(27,27,27,0.86); border: 1px solid rgba(255,255,255,0.075);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.42); backdrop-filter: blur(8px);
+    pointer-events: auto; cursor: pointer; white-space: nowrap; user-select: none;
+    transition: opacity 220ms ease, transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+  #topo-stage .node-card:hover, #topo-stage .node-card.is-selected {
+    transform: translate(-50%, calc(-100% - 3px)); border-color: rgba(255,255,255,0.64);
+    box-shadow: 0 12px 26px rgba(0,0,0,0.52); z-index: 60 !important; }
+  #topo-stage .node-card.is-hit { background: rgba(30,29,29,0.92); border-color: rgba(255,255,255,0.33); }
+  #topo-stage .node-card.agent { border-color: rgba(222,110,138,0.42); background: rgba(32,21,25,0.92); }
+  #topo-stage .node-card.core { border-color: rgba(139,195,220,0.36); }
+  #topo-stage .node-card.hp { min-width: 136px; max-width: 172px; padding: 5px 8px 6px; }
+  #topo-stage .node-card.internet { border-color: rgba(208,108,134,0.40); }
+  #topo-stage .node-card .row1 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  #topo-stage .node-card .row2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+  #topo-stage .node-card .name { display: flex; align-items: center; gap: 6px; min-width: 0;
+    font: 500 12px ui-monospace, "SF Mono", monospace; color: #e6e6e6; letter-spacing: -0.01em;
+    overflow: hidden; text-overflow: ellipsis; }
+  #topo-stage .node-card.hp .name { font-size: 11px; }
+  #topo-stage .node-card .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
+  #topo-stage .node-card .sub { color: #a3a3a3; font: 11px ui-monospace, "SF Mono", monospace;
+    overflow: hidden; text-overflow: ellipsis; }
+  #topo-stage .node-card.hp .sub { font-size: 10px; }
+  #topo-stage .node-badge { flex: 0 0 auto; font-size: 10px; line-height: 1; padding: 3px 5px;
+    border-radius: 4px; border: 1px solid rgba(255,255,255,0.09); color: #b8b8b8; background: rgba(255,255,255,0.045); }
+  #topo-stage .node-badge.risk { color: #d896a7; background: rgba(74,42,50,0.72); border-color: rgba(206,116,140,0.28); }
+  #topo-stage .node-badge.warn { color: #d4bc8c; background: rgba(66,56,36,0.72); border-color: rgba(204,174,110,0.28); }
+  #topo-stage .node-badge.ok { color: #9dd9b7; background: rgba(24,50,39,0.72); border-color: rgba(80,180,130,0.28); }
+  #topo-stage .node-badge.hit { color: #171717; background: #d4d4d4; font-weight: 600; }
+
+  #topo-stage .edge-pill { position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+    padding: 2px 7px; border-radius: 5px; font-size: 10px; line-height: 1.3; white-space: nowrap;
+    background: rgba(26,26,26,0.88); border: 1px solid rgba(255,255,255,0.09); color: #a3a3a3;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.38); }
+  #topo-stage .edge-pill.risk { color: #d698a8; border-color: rgba(214,118,144,0.34); background: rgba(45,31,34,0.92); }
+  #topo-stage .edge-pill.warning { color: #cfb98b; border-color: rgba(212,184,118,0.28); background: rgba(40,35,26,0.92); }
+
+  #topo-stage #topoInspector { position: absolute; top: 58px; right: 12px; bottom: 12px; width: min(360px, calc(100% - 24px));
+    z-index: 50; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px;
+    border: 1px solid rgba(255,255,255,0.09); background: rgba(26,26,26,0.92); backdrop-filter: blur(14px);
+    box-shadow: 0 18px 52px rgba(0,0,0,0.48); transition: transform .24s cubic-bezier(.22,1,.36,1), opacity .18s ease; }
+  #topo-stage #topoInspector.closed { transform: translateX(108%); opacity: 0; pointer-events: none; }
+  #topo-stage #topoInspector .insp-head { padding: 13px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); display:flex; gap:10px; align-items:flex-start; }
+  #topo-stage #topoInspector .insp-head .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: 0 0 8px; }
+  #topo-stage #topoInspector .insp-title { min-width:0; }
+  #topo-stage #topoInspector .insp-title h3 { margin: 0; color: #ececec; font: 600 13px ui-monospace, "SF Mono", monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #topo-stage #topoInspector .insp-title p { margin: 5px 0 0; color:#9a9a9a; font: 11px ui-monospace, "SF Mono", monospace; }
+  #topo-stage #topoInspector .insp-close { margin-left:auto; border:0; background:transparent; color:#a3a3a3; cursor:pointer; font-size:18px; line-height:1; padding:2px 4px; }
+  #topo-stage #topoInspector .insp-body { padding: 14px; overflow-y: auto; display:flex; flex-direction:column; gap:12px; font-size:12px; }
+  #topo-stage .insp-section { border:1px solid rgba(255,255,255,0.07); background:rgba(255,255,255,0.025); border-radius:12px; padding:11px 12px; }
+  #topo-stage .insp-label { color:#8f8f8f; font-size:10px; letter-spacing:.08em; text-transform:uppercase; margin-bottom:4px; }
+  #topo-stage .insp-value { color:#d7d7d7; line-height:1.65; overflow-wrap:anywhere; }
+  #topo-stage .insp-value code { color:#b9d3df; font:11px ui-monospace, monospace; }
+  #topo-stage .insp-list { display:flex; flex-direction:column; gap:6px; }
+  #topo-stage .insp-list-row { display:flex; justify-content:space-between; gap:8px; padding:5px 7px; border-radius:7px; background:rgba(255,255,255,0.03); color:#bdbdbd; font-size:11px; }
+  #topo-stage .insp-list-row span:last-child { color:#898989; }
+  #topo-stage .insp-links { display:flex; flex-wrap:wrap; gap:7px; }
+  #topo-stage .insp-link { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; border-radius:8px;
+    border:1px solid rgba(139,195,220,0.26); background:rgba(139,195,220,0.08); color:#a9d2e4; text-decoration:none; font-size:11px; }
+  #topo-stage .insp-link:hover { border-color:rgba(139,195,220,0.48); color:#d5eff8; }
+
+  @media (max-width: 900px) {
+    #topo-stage { height: 620px; border-radius: 12px; }
+    #topo-stage .hud-well input { width: 150px; }
+    #topo-stage .hud-count { display:none; }
   }
-  [data-theme="light"] #topo-canvas-wrap {
-    background: radial-gradient(ellipse 75% 70% at 50% 48%, #ffffff 0%, #f4f6fa 68%, #ebeef5 100%);
-    --iso-grid-line: rgba(59, 130, 246, 0.10);
-    --iso-hw-top: #f1f5f9;
-    --iso-hw-top-hi: #ffffff;
-    --iso-hw-left: #dbeafe;
-    --iso-hw-right: #bfdbfe;
-    --iso-hw-stroke: #64748b;
-    --iso-hw-stroke-hi: #2563eb;
-    --iso-hw-sub: rgba(30, 64, 175, 0.35);
-    --iso-ped-fill: rgba(59, 130, 246, 0.08);
-    --iso-ped-stroke: rgba(15, 23, 42, 0.16);
-    --iso-ped-hit-stroke: rgba(37, 99, 235, 0.78);
-    --iso-ped-hit-inner: rgba(37, 99, 235, 0.30);
-    --iso-hit-glow: #3b82f6;
-    --iso-shadow: #0f172a;
-    --iso-zone-pill-bg: rgba(255, 255, 255, 0.92);
-    --iso-zone-blue-a: rgba(59, 130, 246, 0.08);
-    --iso-zone-blue-b: rgba(37, 99, 235, 0.025);
-    --iso-zone-blue-stroke: rgba(37, 99, 235, 0.28);
-    --iso-zone-blue-corner: rgba(37, 99, 235, 0.68);
-    --iso-zone-blue-text: #1d4ed8;
-    --iso-zone-slate-a: rgba(100, 116, 139, 0.07);
-    --iso-zone-slate-b: rgba(100, 116, 139, 0.02);
-    --iso-zone-slate-stroke: rgba(71, 85, 105, 0.26);
-    --iso-zone-slate-corner: rgba(51, 65, 85, 0.56);
-    --iso-zone-slate-text: #334155;
-    --iso-zone-amber-a: rgba(245, 158, 11, 0.09);
-    --iso-zone-amber-b: rgba(217, 119, 6, 0.025);
-    --iso-zone-amber-stroke: rgba(217, 119, 6, 0.30);
-    --iso-zone-amber-corner: rgba(217, 119, 6, 0.68);
-    --iso-zone-amber-text: #b45309;
-    --iso-zone-crimson-a: rgba(244, 63, 94, 0.08);
-    --iso-zone-crimson-b: rgba(225, 29, 72, 0.02);
-    --iso-zone-crimson-stroke: rgba(225, 29, 72, 0.30);
-    --iso-zone-crimson-corner: rgba(225, 29, 72, 0.68);
-    --iso-zone-crimson-text: #be123c;
-    --iso-zone-emerald-a: rgba(16, 185, 129, 0.08);
-    --iso-zone-emerald-b: rgba(5, 150, 105, 0.02);
-    --iso-zone-emerald-stroke: rgba(5, 150, 105, 0.28);
-    --iso-zone-emerald-corner: rgba(5, 150, 105, 0.65);
-    --iso-zone-emerald-text: #047857;
-    --iso-card-bg: rgba(255, 255, 255, 0.94);
-    --iso-card-solid-bg: #ffffff;
-    --iso-card-stroke: rgba(15, 23, 42, 0.13);
-    --iso-card-shadow: rgba(15, 23, 42, 0.12);
-    --iso-agent-card-bg: rgba(255, 241, 242, 0.94);
-    --iso-tether: rgba(100, 116, 139, 0.42);
-    --iso-hud-bg: rgba(255, 255, 255, 0.90);
-    --iso-hud-well: #f1f5f9;
-    --iso-hud-border: rgba(15, 23, 42, 0.12);
-  }
-  .topo-vignette { pointer-events: none; position: absolute; inset: 0; z-index: 3;
-    background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 72%, rgba(2, 6, 23, .24) 100%); }
-  [data-theme="light"] .topo-vignette {
-    background: radial-gradient(ellipse 90% 85% at 50% 50%, transparent 76%, rgba(15, 23, 42, .06) 100%); }
-  #topo-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; background: transparent; }
-  #topo-svg.panning { cursor: grabbing; }
-  #topo-svg .edge { fill: none; stroke: rgba(96, 165, 250, .58); stroke-width: 1.5; stroke-dasharray: 5 4.5; stroke-linecap: round; }
-  [data-theme="light"] #topo-svg .edge { stroke: rgba(37, 99, 235, .55); }
-  #topo-svg .edge.dim { stroke: var(--muted-foreground); stroke-opacity: .50; stroke-width: 1.35; stroke-dasharray: 4 5; }
-  #topo-svg .edge.edge-agent { stroke: rgba(244, 63, 94, .88); stroke-width: 1.55; stroke-dasharray: 5 4.5; animation: topo-dash 2s linear infinite; }
-  #topo-svg .edge-flow { fill: none; stroke: var(--theme-accent, #3b82f6); stroke-opacity: .98; stroke-width: 1.85;
-    stroke-linecap: round; stroke-dasharray: 6 30; animation: topo-dash 1.9s linear infinite; }
-  #topo-svg .edge-flow.edge-flow-agent { stroke: #f43f5e; stroke-dasharray: 5 24; }
-  @keyframes topo-dash { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
-  @keyframes topo-pulse-ring { 0%, 100% { opacity: 0.84; } 50% { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) {
-    #topo-svg .edge-flow, #topo-svg .edge.edge-agent, #topo-svg .hit-ring-pulse { animation: none; }
-  }
-  #topo-svg .hit-ring-pulse { animation: topo-pulse-ring 3.6s ease-in-out infinite; }
-  .topo-hud { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 6;
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; pointer-events: none; }
-  .topo-hud > * { pointer-events: auto; }
-  .topo-dock { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 14px;
-    background: var(--iso-hud-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--iso-hud-border); box-shadow: 0 6px 20px var(--iso-card-shadow); }
-  .topo-tab { padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 600;
-    color: var(--muted-foreground); background: transparent; border: 1px solid transparent; }
-  .topo-tab.on { color: var(--theme-accent, #3b82f6); background: rgba(59, 130, 246, .12); border-color: rgba(59, 130, 246, .28); }
-  .topo-search-well { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
-    border-radius: 9px; background: var(--iso-hud-well); border: 1px solid var(--iso-hud-border); color: var(--muted-foreground); }
-  .topo-search-well:focus-within { border-color: var(--ring); color: var(--foreground); }
-  #topo-search { width: 204px; height: 100%; padding: 0; border: 0; outline: none;
-    background: transparent !important; color: var(--foreground) !important; font-size: 12.5px; box-shadow: none !important; }
-  #topo-search::placeholder { color: var(--muted-foreground); }
-  #topo-counts { margin-left: auto; display: flex; gap: 10px; font-size: 11.5px; color: var(--muted-foreground);
-    font-family: ui-monospace, "SF Mono", "Fira Code", monospace; background: var(--iso-hud-bg);
-    backdrop-filter: blur(12px); border: 1px solid var(--iso-hud-border);
-    border-radius: 999px; padding: 7px 14px; box-shadow: 0 6px 20px var(--iso-card-shadow); }
-  #topo-counts b { color: var(--foreground); margin-right: 2px; font-weight: 600; }
-  .topo-legend { position: absolute; left: 12px; bottom: 12px; z-index: 6;
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 7px 13px; border-radius: 12px;
-    font-size: 11.5px; color: var(--muted-foreground); background: var(--iso-hud-bg);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--iso-hud-border); box-shadow: 0 6px 20px var(--iso-card-shadow); }
-  .topo-legend .lgi { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); }
-  .topo-legend .lgi i { width: 14px; height: 0; border-top: 2px solid var(--theme-accent, #3b82f6); display: inline-block; }
-  .topo-legend .lgi.agent i { border-color: #f43f5e; }
-  .topo-legend .lgi.inet i { border-color: var(--muted-foreground); }
-  .topo-legend .hint { border-left: 1px solid var(--iso-hud-border); padding-left: 12px; color: var(--muted-foreground); }
-  body.topo-embed .topo-hud, body.topo-embed .topo-legend { display: none !important; }
-  #topo-svg .iso-icon-lift { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
-  #topo-svg .node:hover .iso-icon-lift,
-  #topo-svg g.anchor:hover .iso-icon-lift { transform: translateY(-3px); }
-  #topo-svg .snap-guide { stroke: #f43f5e; stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
-  #topo-svg .node { cursor: grab; transition: opacity 200ms ease; }
-  #topo-svg .node:active { cursor: grabbing; }
-  #topo-svg g.anchor { cursor: grab; }
-  #topo-svg g.anchor:active { cursor: grabbing; }
-  #topo-svg .core-card { fill: var(--iso-card-solid-bg); }
-  #topo-svg .iso-card { fill: var(--iso-card-bg); stroke: var(--iso-card-stroke); stroke-width: 1;
-    filter: drop-shadow(0 6px 14px var(--iso-card-shadow)); transition: stroke .16s ease; }
-  #topo-svg .node:hover .iso-card, #topo-svg g.anchor:hover .iso-card { stroke: var(--ring); }
-  #topo-svg .node.sel .iso-card { stroke: var(--theme-accent, #3b82f6); stroke-width: 1.5; }
-  #topo-svg .node.droptgt .iso-card { stroke: var(--success); stroke-width: 1.8; stroke-dasharray: 5 3; }
-  #topo-svg .node.agent-node .iso-card { fill: var(--iso-agent-card-bg); stroke: rgba(244, 63, 94, .44); }
-  #topo-svg .node.agent-node:hover .iso-card,
-  #topo-svg .node.agent-node.sel .iso-card { stroke: #f43f5e; }
-  #topo-svg text { fill: var(--foreground); font-family: "Fira Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif; pointer-events: none; }
-  #topo-svg .name { font-size: 11.5px; font-weight: 600; font-family: "Fira Code", ui-monospace, monospace; fill: var(--foreground); }
-  #topo-svg .meta { font-size: 10px; fill: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; }
-  #topo-svg .cfg { font-size: 9.5px; fill: var(--theme-accent, #3b82f6); font-family: "Fira Code", ui-monospace, monospace; }
-  #topo-svg .badge { font-size: 9.5px; font-family: "Fira Code", ui-monospace, monospace; }
-  #topo-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: flex; flex-direction: row; align-items: center; gap: 3px;
-    background: var(--iso-hud-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--iso-hud-border); border-radius: 12px; padding: 4px 6px;
-    box-shadow: 0 6px 20px var(--iso-card-shadow); }
-  #topo-zoom button { width: 28px; height: 28px; border-radius: 8px; border: 0;
-    background: transparent; color: var(--foreground); cursor: pointer; display: grid; place-items: center;
-    transition: background-color .15s ease, color .15s ease; padding: 0; }
-  #topo-zoom button:hover { background: var(--accent); color: var(--theme-accent, #3b82f6); }
-  #topo-zoom svg { width: 14px; height: 14px; }
-  #topo-zoom-pct { min-width: 40px; text-align: center; font: 11px "Fira Code", ui-monospace, monospace; color: var(--muted-foreground); }
-  #topo-tip { display: none; }
-  /* ── right inspector ────────────────────────────────────────────── */
-  #topo-inspector { flex: 0 0 304px; width: 304px; border: 1px solid var(--border); border-radius: 12px;
-    background: var(--card); padding: 14px; overflow: auto; max-height: 628px; position: relative; }
-  #topo-inspector[hidden] { display: none; }
-  .insp-close { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; border-radius: 8px;
-    border: 1px solid var(--border); background: none; color: var(--muted-foreground); cursor: pointer;
-    font-size: 14px; line-height: 1; }
-  .insp-close:hover { color: var(--foreground); border-color: var(--ring); }
-  .insp-kicker { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground);
-    font-family: "Fira Code", monospace; margin-bottom: 6px; }
-  .insp-name { font-size: 14.5px; font-weight: 700; margin: 0 0 2px; }
-  .insp-meta { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 2px; }
-  .insp-meta .row { display: flex; gap: 8px; font-size: 11.5px; align-items: baseline; }
-  .insp-meta .k { flex: 0 0 58px; color: var(--muted-foreground); }
-  .insp-meta .v { font-family: "Fira Code", monospace; font-size: 11px; word-break: break-all; }
-  .insp-sub { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground);
-    font-family: "Fira Code", monospace; margin: 14px 0 8px; padding-top: 10px; border-top: 1px solid var(--border); }
-  .insp-cfg { display: flex; gap: 9px; align-items: flex-start; border: 1px solid var(--border);
-    border-radius: 9px; background: var(--secondary); padding: 8px 10px; margin-bottom: 6px; }
-  .insp-cfg .dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
-  .insp-cfg .dot.api_route { background: #34d399; }
-  .insp-cfg .dot.credential { background: #fb7185; }
-  .insp-cfg .dot.file { background: #f59e0b; }
-  .insp-cfg .inf { flex: 1 1 auto; min-width: 0; }
-  .insp-cfg b { display: block; font-size: 12px; font-weight: 600; }
-  .insp-cfg code { display: block; font-size: 10.5px; color: var(--muted-foreground); word-break: break-all; margin-top: 1px; }
-  .insp-cfg form { margin: 0; flex: 0 0 auto; }
-  .insp-cfg form button { background: none; border: none; color: var(--muted-foreground); cursor: pointer;
-    font-size: 14px; line-height: 1; padding: 2px; }
-  .insp-cfg form button:hover { color: var(--danger); }
-  .insp-empty { font-size: 11.5px; color: var(--muted-foreground); padding: 6px 2px; }
-  #topo-inspector .stack { display: flex; flex-direction: column; gap: 8px; }
-  #topo-inspector .stack .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 11px;
-    color: var(--muted-foreground); }
-  #topo-inspector .stack input, #topo-inspector .stack select { font-size: 12px; }
-  @media (max-width: 1180px) {
-    #topo-app { flex-wrap: wrap; }
-    #topo-palette { width: 100%; flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center;
-      max-height: none; overflow: visible; }
-    .pal-title { width: 100%; }
-    .pal-block { width: auto; }
-    .pal-content { width: 100%; flex-direction: row; flex-wrap: wrap; }
-    .pal-row { width: auto; }
-    #topo-canvas-wrap { order: 3; flex: 1 1 100%; height: 460px; }
-    #topo-inspector { order: 4; width: 100%; flex: 1 1 100%; max-height: none; }
-  }
+
+  body.topo-full .pm-admin-scale-shell, body.topo-embed .pm-admin-scale-shell { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100vh !important; min-height: 100vh !important; transform: none !important; overflow: hidden !important; }
+  body.topo-full .page-header, body.topo-full .cards, body.topo-full .sidebar, body.topo-full .nav-backdrop,
+  body.topo-full .utility-strip { display:none !important; }
+  body.topo-full .layout, body.topo-full main.main-shell { display:block !important; width:100% !important; }
+  body.topo-full .workspace, body.topo-full .content { padding:0 !important; margin:0 !important; max-width:none !important; }
+  body.topo-full #topo-stage { height:100vh !important; border:0 !important; border-radius:0 !important; }
+  body.topo-full { overflow:hidden !important; }
+
+  body.topo-embed .page-header, body.topo-embed .cards, body.topo-embed .sidebar, body.topo-embed .nav-backdrop,
+  body.topo-embed .utility-strip { display:none !important; }
+  body.topo-embed .layout, body.topo-embed main.main-shell { display:block !important; width:100% !important; }
+  body.topo-embed .workspace, body.topo-embed .content { padding:0 !important; margin:0 !important; max-width:none !important; }
+  body.topo-embed #topo-stage { height:100vh !important; border:0 !important; border-radius:0 !important; }
+  body.topo-embed { overflow:hidden !important; }
 </style>
 
-{% set ns = namespace(api_configs=0, credential_configs=0, file_configs=0) %}
-{% for sys in systems %}{% for cfg in sys.configs %}{% if cfg.type == 'api_route' %}{% set ns.api_configs = ns.api_configs + 1 %}{% elif cfg.type == 'credential' %}{% set ns.credential_configs = ns.credential_configs + 1 %}{% elif cfg.type == 'file' %}{% set ns.file_configs = ns.file_configs + 1 %}{% endif %}{% endfor %}{% endfor %}
-{% for cfg in unassigned %}{% if cfg.type == 'api_route' %}{% set ns.api_configs = ns.api_configs + 1 %}{% elif cfg.type == 'credential' %}{% set ns.credential_configs = ns.credential_configs + 1 %}{% elif cfg.type == 'file' %}{% set ns.file_configs = ns.file_configs + 1 %}{% endif %}{% endfor %}
+<div id="topo-shell">
+  <div id="topo-stage">
+    <svg id="topoGridSvg" class="topo-grid" aria-hidden="true">
+      <defs>
+        <pattern id="topoIsoGrid" width="68" height="34" patternUnits="userSpaceOnUse">
+          <path d="M 0 0 L 68 34 M 68 0 L 0 34" fill="none" stroke="rgba(255,255,255,0.048)" stroke-width="0.9" />
+        </pattern>
+      </defs>
+      <rect id="topoGridRect" width="100%" height="100%" fill="url(#topoIsoGrid)" />
+    </svg>
 
-<div class="cards" style="margin-bottom:16px">
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('资产节点') }}</div><div class="stat-card-value">{{ systems|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('已绑定配置') }}</div><div class="stat-card-value">{{ total_configs - unassigned|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('未关联配置') }}</div><div class="stat-card-value">{{ unassigned|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('API 路由配置') }}</div><div class="stat-card-value">{{ ns.api_configs }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('上线 Agent') }}</div><div class="stat-card-value">{{ online_agents|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('运行中蜜罐') }}</div><div class="stat-card-value">{{ running_honeypots|length }}</div></div>
-</div>
-
-<div class="panel" style="padding:0; overflow:hidden">
-  <div id="topo-app">
-    <aside id="topo-palette">
-      <div class="pal-title">{{ _('拓扑内容') }}</div>
-      <div class="pal-content">
-        <div class="pal-row"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}<b>1</b></div>
-        <div class="pal-row"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}<b>1</b></div>
-        {% if running_honeypots|length %}<div class="pal-row"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务') }}<b>{{ running_honeypots|length }}</b></div>{% endif %}
-        {% if systems|length %}<div class="pal-row"><span class="lg" style="border:1.5px dashed var(--muted-foreground)"></span>{{ _('资产节点') }}<b>{{ systems|length }}</b></div>{% endif %}
-        {% if online_agents|length %}<div class="pal-row"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent') }}<b>{{ online_agents|length }}</b></div>{% endif %}
-      </div>
-      {% if systems %}
-      <div class="pal-title" style="margin-top:8px">{{ _('蜜饵组件') }}</div>
-      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="api_route">
-        <span class="pal-icon api"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
-        <span><b>{{ _('API 路由蜜饵') }}</b><small>{{ _('伪装接口 · 捕获探测') }}</small></span>
-      </div>
-      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="credential">
-        <span class="pal-icon credential"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
-        <span><b>{{ _('凭证蜜饵') }}</b><small>{{ _('假账号密码 · 溯源水印') }}</small></span>
-      </div>
-      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="file">
-        <span class="pal-icon file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-        <span><b>{{ _('文件蜜饵') }}</b><small>{{ _('诱饵文档 · 下载告警') }}</small></span>
-      </div>
-      <div class="pal-title" style="margin-top:8px">{{_('操作')}}</div>
-      <div class="pal-note">{{ _('把组件拖到资产节点上即可绑定；或单击节点后在右侧检查器中添加。拖动节点调整布局，拖动空白处平移，滚轮缩放。') }}</div>
-      {% endif %}
-      <div class="pal-title" style="margin-top:8px">{{ _('图例') }}</div>
-      <div class="pal-legend"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}</div>
-      <div class="pal-legend"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}</div>
-      {% if running_honeypots|length %}<div class="pal-legend"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务 · 单击查看部署') }}</div>{% endif %}
-      {% if online_agents|length %}<div class="pal-legend"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent · 黑客主机，单击进入控制') }}</div>{% endif %}
-      {% if ns.api_configs %}<div class="pal-legend"><span class="lg" style="background:#34d399"></span>{{ _('API 路由') }}</div>{% endif %}
-      {% if ns.credential_configs %}<div class="pal-legend"><span class="lg" style="background:#fb7185"></span>{{ _('凭证蜜饵') }}</div>{% endif %}
-      {% if ns.file_configs %}<div class="pal-legend"><span class="lg" style="background:#f59e0b"></span>{{ _('文件蜜饵') }}</div>{% endif %}
-      {% if total_configs %}<div class="pal-legend"><span class="lg" style="border:1.5px dashed var(--muted-foreground)"></span>{{ _('捕获链路') }}</div>{% endif %}
-    </aside>
-
-    <div id="topo-canvas-wrap">
-      <svg id="topo-svg" preserveAspectRatio="xMidYMid meet"></svg>
-      <div class="topo-vignette" aria-hidden="true"></div>
-      <div class="topo-hud">
-        <div class="topo-dock">
-          <span class="topo-tab on">{{ _( '拓扑全景' ) }}</span>
-          <div class="topo-search-well">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
-            <input type="search" id="topo-search" placeholder="{{ _( '搜索门户、域名或 Agent' ) }}">
-          </div>
-        </div>
-        <span id="topo-counts"></span>
-      </div>
-      <div class="topo-legend">
-        <span class="lgi"><i></i>{{ _( '接入 / 上报' ) }}</span>
-        <span class="lgi agent"><i></i>{{ _( '反制上线' ) }}</span>
-        <span class="lgi inet"><i></i>{{ _( '互联网入口' ) }}</span>
-        <span class="hint">{{ _( '拖拽编排 · 滚轮缩放 · 点击节点查看详情' ) }}</span>
-      </div>
-      <div id="topo-zoom">
-        <button type="button" id="z-out" title="{{ _('缩小') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-        <span id="topo-zoom-pct">100%</span>
-        <button type="button" id="z-in" title="{{ _('放大') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-        <button type="button" id="z-fit" title="{{ _('重置视图') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
-        <button type="button" id="z-reset" title="{{ _('重排布局') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+    <div id="topoViewport" class="topo-viewport">
+      <div id="topoWorld" class="topo-world">
+        <svg id="topoWorldSvg" width="2400" height="1600" viewBox="-1200 -400 2400 1600">
+          <defs>
+            <filter id="topoGlowSoft" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="1.8" result="blur" />
+              <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+            <linearGradient id="topoZonePortal" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#6fa6bf" stop-opacity="0.10" />
+              <stop offset="100%" stop-color="#58879e" stop-opacity="0.045" />
+            </linearGradient>
+            <linearGradient id="topoZoneHp" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.055" />
+              <stop offset="100%" stop-color="#d4d4d4" stop-opacity="0.025" />
+            </linearGradient>
+            <linearGradient id="topoZoneAgent" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#c46b7d" stop-opacity="0.10" />
+              <stop offset="100%" stop-color="#8f4656" stop-opacity="0.04" />
+            </linearGradient>
+            <linearGradient id="topoZoneCore" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#c9a568" stop-opacity="0.105" />
+              <stop offset="100%" stop-color="#9e7d47" stop-opacity="0.045" />
+            </linearGradient>
+            <radialGradient id="topoHitGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.13" />
+              <stop offset="60%" stop-color="#ffffff" stop-opacity="0.04" />
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="topoNodeShadow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#000000" stop-opacity="0.56" />
+              <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <g id="topoZonesLayer"></g>
+          <g id="topoEdgesLayer"></g>
+          <g id="topoNodesLayer"></g>
+          <g id="topoTethersLayer"></g>
+        </svg>
+        <div id="topoEdgeLabels" class="topo-dimmable" style="position:absolute;left:0;top:0;pointer-events:none"></div>
+        <div id="topoNodeCards" style="position:absolute;left:0;top:0;pointer-events:none"></div>
       </div>
     </div>
 
-    <aside id="topo-inspector" hidden>
-      <button type="button" class="insp-close" id="insp-close" title="{{ _('关闭') }}">✕</button>
-      {% for sys in systems %}
-      <div class="insp-body" id="insp-{{ sys.id }}" hidden>
-        <div class="insp-kicker">{{ _('节点检查器') }}</div>
-        <h4 class="insp-name">{{ sys.name }}</h4>
-        <div class="insp-meta">
-          <div class="row"><span class="k">{{ _('域名') }}</span><span class="v">{{ sys.domain }}</span></div>
-          <div class="row"><span class="k">{{ _('状态') }}</span>
-            <span class="v" style="color:{{ '#34d399' if sys.is_enabled else '#f59e0b' }}">{{ _('运行中') if sys.is_enabled else _('已暂停') }} · {{ sys.status }}</span></div>
-          <div class="row"><span class="k">{{ _('上游') }}</span><span class="v">{{ sys.upstream_url or '—' }}</span></div>
+    <div class="topo-vignette"></div>
+
+    <header class="topo-hud hud-top">
+      <div class="hud-dock hud-capsule">
+        <div class="hud-well">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+          <input id="topoSearch" type="text" placeholder="{{ _('搜索门户 / 蜜罐 / Agent / IP') }}" />
         </div>
-        <div class="insp-sub">{{ _('绑定配置') }} · {{ sys.configs|length }}</div>
-        {% for cfg in sys.configs %}
-        <div class="insp-cfg">
-          <span class="dot {{ cfg.type }}"></span>
-          <div class="inf"><b>{{ cfg.name }}</b><code>{{ cfg.path }}</code></div>
-          <form method="post" action="/admin/internet-topology/configs/{{ cfg.id }}/delete" data-confirm="{{ _('删除该配置？相关蜜饵部署与自动模板将一并移除。') }}">
-            <button type="submit" title="{{ _('删除') }}">✕</button>
-          </form>
-        </div>
-        {% else %}
-        <div class="insp-empty">{{ _('暂无绑定配置——从左侧拖入蜜饵组件，或使用下方表单。') }}</div>
-        {% endfor %}
-        <div class="insp-sub">{{ _('添加配置') }}</div>
-        <form method="post" action="/admin/internet-topology/configs/create" class="stack">
-          <input type="hidden" name="system_id" value="{{ sys.id }}">
-          <label class="field-label"><span>{{ _('配置类型') }}</span>
-            <select name="decoy_type" id="dtype-{{ sys.id }}">
-              <option value="api_route">{{ _('API 路由蜜饵') }}</option>
-              <option value="file">{{ _('文件蜜饵') }}</option>
-              <option value="credential">{{ _('凭证蜜饵') }}</option>
-            </select>
-          </label>
-          <label class="field-label"><span>{{ _('配置名称 *') }}</span><input name="name" required placeholder="{{ _('如 内部重建 API') }}"></label>
-          <label class="field-label"><span>{{ _('API 路由（仅 API 路由蜜饵需要）') }}</span><input name="route_path" placeholder="{{ _('如 /api/internal/reindex') }}"></label>
-          <label class="field-label"><span>{{ _('说明') }}</span><input name="description" placeholder="{{ _('用途说明（可选）') }}"></label>
-          <button type="submit" class="primary btn-sm">{{ _('创建并绑定到该节点') }}</button>
-        </form>
+        <div class="hud-count" id="topoCounts"></div>
       </div>
-      {% endfor %}
-      <div class="insp-body" id="insp-hp" hidden>
-        <div class="insp-kicker">{{ _('蜜罐服务检查器') }}</div>
-        <h4 class="insp-name" id="hp-insp-name"></h4>
-        <div class="insp-meta">
-          <div class="row"><span class="k">{{ _('类别') }}</span><span class="v" id="hp-insp-category"></span></div>
-          <div class="row"><span class="k">{{ _('端口') }}</span><span class="v" id="hp-insp-port"></span></div>
-          <div class="row"><span class="k">{{ _('状态') }}</span><span class="v" style="color:#34d399">● {{ _('运行中') }}</span></div>
-        </div>
-        <div class="insp-sub">{{ _('画布显示名') }}</div>
-        <form id="hp-alias-form" class="stack" onsubmit="return false">
-          <label class="field-label"><span>{{ _('仅更新拓扑显示，服务不停转') }}</span>
-            <input id="hp-alias-input" maxlength="40" placeholder="{{ _('留空则恢复默认名称') }}"></label>
-          <button type="button" class="secondary btn-sm" id="hp-alias-save">{{ _('保存显示名') }}</button>
-        </form>
-        <div class="insp-sub">{{ _('服务控制') }}</div>
-        <form method="post" id="hp-toggle-form" data-confirm="{{ _('确认变更该蜜罐服务的运行状态？') }}">
-          <input type="hidden" name="next" value="/admin/internet-topology">
-          <button type="submit" class="danger btn-sm" id="hp-toggle-btn" style="width:100%">{{ _('停止该蜜罐') }}</button>
-        </form>
-        <div style="margin-top:12px"><a class="chip" href="/admin/honeypots">{{ _('查看蜜罐部署') }}</a></div>
+      <div class="hud-capsule" style="padding:7px 10px;border-radius:12px;font-size:11px;color:#a3a3a3;display:flex;align-items:center;gap:9px">
+        <span style="width:6px;height:6px;border-radius:50%;background:#e4e4e4"></span>
+        <span id="topoSummary"></span>
+        <a class="hud-back" href="/admin">{{ _('控制台') }} ↗</a>
       </div>
+    </header>
+
+    <footer class="topo-hud hud-bottom">
+      <div class="hud-legend hud-capsule">
+        <span><i style="background:#8bc3dc"></i>{{ _('互联网入口') }}</span>
+        <span><i style="background:#e4e4e4"></i>{{ _('接入门户') }}</span>
+        <span><i style="background:#d6ba78"></i>{{ _('蜜罐服务') }}</span>
+        <span><i style="background:#dc7894"></i>{{ _('反制上线') }}</span>
+        <span><i style="background:#c9a568"></i>{{ _('平台控制') }}</span>
+        <span><i class="line" style="background:#cf6d87"></i>{{ _('风险链路') }}</span>
+        <span style="color:#737373">{{ _('拖拽节点自由布局 · 滚轮缩放 · 点击查看详情') }}</span>
+      </div>
+      <div class="hud-zoom hud-capsule">
+        <button id="topoZoomOut" type="button" title="{{ _('缩小') }}">−</button>
+        <span id="topoZoomPct">100%</span>
+        <button id="topoZoomIn" type="button" title="{{ _('放大') }}">+</button>
+        <button id="topoFit" type="button" title="{{ _('适配画布') }}">⛶</button>
+      </div>
+    </footer>
+
+    <aside id="topoInspector" class="closed">
+      <div class="insp-head">
+        <span class="dot" id="inspDot"></span>
+        <div class="insp-title">
+          <h3 id="inspTitle"></h3>
+          <p id="inspMeta"></p>
+        </div>
+        <button class="insp-close" id="inspClose" type="button" aria-label="{{ _('关闭') }}">✕</button>
+      </div>
+      <div class="insp-body" id="inspBody"></div>
     </aside>
   </div>
 </div>
 
-{% if unassigned %}
-<div style="margin-top:16px">
-  {{ section_header(_('未关联配置'), _('以下蜜饵部署未绑定到任何资产节点，可在对应系统节点中重新创建绑定。')) }}
-  <div class="table-wrap"><table>
-    <thead><tr><th>{{ _('类型') }}</th><th>{{ _('名称') }}</th><th>{{ _('路径') }}</th><th>{{ _('原部署位置') }}</th></tr></thead>
-    <tbody>
-      {% for cfg in unassigned %}
-      <tr>
-        <td>{{ cfg.type }}</td>
-        <td>{{ cfg.name }}</td>
-        <td><code style="font-size:11px">{{ cfg.path }}</code></td>
-        <td class="muted">{{ cfg.host or '—' }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table></div>
-</div>
-{% endif %}
-
 <script id="topo-data" type="application/json">{{ topo_data_json | safe }}</script>
-<script src="/static/iso-topo.js?v=2"></script>
 <script>
-  (function () {
-    var DATA = JSON.parse(document.getElementById('topo-data').textContent);
-    var LAYOUT_VERSION = 2;
-    var PREV_LAYOUT = DATA.layout || {};
-    if (PREV_LAYOUT.__v !== LAYOUT_VERSION) DATA.layout = { __v: LAYOUT_VERSION };
-    var PLATFORM_IP = DATA.platform_ip || '127.0.0.1';
-    var svg = document.getElementById('topo-svg');
-    var NS = 'http://www.w3.org/2000/svg';
-    var W = 1640, H = 680;
-    var FIT = { x: 0, y: 0, w: W, h: H };
-    var view = { x: 0, y: 0, w: W, h: H };
-    var hasSystems = (DATA.systems || []).length > 0;
-    var INT = {
-      cx: 156, cy: H / 2, ox: (DATA.layout.int || [0])[0] || 0, oy: (DATA.layout.int || [0, 0])[1] || 0,
-    };
-    // 4-column architecture: Internet (left) -> Portals + Agents (mid-left)
-    // -> Platform Core (mid-right) -> Running Honeypots (right grid).
-    var CORE = {
-      // No asset nodes yet: Internet -> honeypots -> platform, with the
-      // platform on the right. Once portals exist, the portal-centric
-      // layout keeps the core in the middle and honeypots to its right.
-      cx: 1120, cy: H / 2,
-      ox: (DATA.layout.core || [0])[0] || 0, oy: (DATA.layout.core || [0, 0])[1] || 0,
-    };
+  // =========================================================================
+  // 2.5D isometric asset topology — copied composition, AgentCapture data.
+  // =========================================================================
+  const SX = 68, SY = 34;
+  const STAGE = document.getElementById('topo-stage');
+  const VIEWPORT = document.getElementById('topoViewport');
+  const WORLD = document.getElementById('topoWorld');
+  const WORLD_SVG = document.getElementById('topoWorldSvg');
+  const GRID_PATTERN = document.getElementById('topoIsoGrid');
+  const ZONES_LAYER = document.getElementById('topoZonesLayer');
+  const EDGES_LAYER = document.getElementById('topoEdgesLayer');
+  const NODES_LAYER = document.getElementById('topoNodesLayer');
+  const TETHERS_LAYER = document.getElementById('topoTethersLayer');
+  const EDGE_LABELS = document.getElementById('topoEdgeLabels');
+  const NODE_CARDS = document.getElementById('topoNodeCards');
+  const INSPECTOR = document.getElementById('topoInspector');
 
-    function el(tag, attrs, parent) {
-      var e = document.createElementNS(NS, tag);
-      for (var k in attrs) e.setAttribute(k, attrs[k]);
-      (parent || svg).appendChild(e);
-      return e;
-    }
-    function apply() {
-      svg.setAttribute('viewBox', view.x + ' ' + view.y + ' ' + view.w + ' ' + view.h);
-      var pct = document.getElementById('topo-zoom-pct');
-      if (pct) pct.textContent = Math.round((FIT.w / view.w) * 100) + '%';
-      if (typeof syncGlobeCanvas === 'function') syncGlobeCanvas();
-    }
-    function clientToWorld(cx, cy) {
-      var pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy;
-      return pt.matrixTransform(svg.getScreenCTM().inverse());
-    }
-    function worldPerPx() {
-      var r = svg.getBoundingClientRect();
-      return { x: view.w / r.width, y: view.h / r.height };
-    }
-    function zoomAt(factor, cx, cy) {
-      var p = clientToWorld(cx, cy);
-      var nw = Math.min(W * 2, Math.max(320, view.w / factor));
-      var k = nw / view.w;
-      view.x = p.x - (p.x - view.x) * k;
-      view.y = p.y - (p.y - view.y) * k;
-      view.w = nw; view.h = view.h * k;
-      apply();
-    }
-    svg.addEventListener('wheel', function (ev) {
-      ev.preventDefault();
-      zoomAt(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX, ev.clientY);
-    }, { passive: false });
-    document.getElementById('z-in').addEventListener('click', function () {
-      var r = svg.getBoundingClientRect(); zoomAt(1.25, r.left + r.width / 2, r.top + r.height / 2);
+  const DATA = JSON.parse(document.getElementById('topo-data').textContent);
+  const PLATFORM_IP = DATA.platform_ip || '127.0.0.1';
+  const SYSTEMS = DATA.systems || [];
+  const HONEYPOTS = DATA.honeypots || [];
+  const AGENTS = DATA.agents || [];
+  const SAVED = DATA.layout || {};
+
+  const T = {
+    internet: {{ _('互联网 / 攻击者') | tojson }},
+    external: {{ _('外部入口') | tojson }},
+    portalZone: {{ _('接入区 · 门户') | tojson }},
+    hpZone: {{ _('蜜罐服务') | tojson }},
+    agentZone: {{ _('反制控制区') | tojson }},
+    coreZone: {{ _('平台控制区') | tojson }},
+    platform: {{ _('AgentCapture 平台') | tojson }},
+    control: {{ _('Control Plane · Core') | tojson }},
+    running: {{ _('运行中') | tojson }},
+    stopped: {{ _('已停用') | tojson }},
+    entryEdge: {{ _('互联网入口') | tojson }},
+    reportEdge: {{ _('接入上报') | tojson }},
+    counterEdge: {{ _('反制上线') | tojson }},
+    attackEdge: {{ _('攻击流量') | tojson }},
+    telemetryEdge: {{ _('遥测上报') | tojson }},
+    coreBadge: {{ _('核心') | tojson }},
+    agentBadge: {{ _('反制上线') | tojson }},
+    hpBadge: {{ _('运行中') | tojson }},
+    managePortal: {{ _('管理接入系统') | tojson }},
+    manageHp: {{ _('蜜罐部署') | tojson }},
+    manageAgent: {{ _('Agent 控制台') | tojson }},
+    manageCore: {{ _('平台服务') | tojson }},
+    portalLabel: {{ _('接入门户') | tojson }},
+    configLabel: {{ _('蜜饵配置') | tojson }},
+    noConfigs: {{ _('暂无绑定配置') | tojson }},
+    configCount: {{ _('个蜜饵配置') | tojson }},
+    hpLabel: {{ _('蜜罐服务') | tojson }},
+    agentLabel: {{ _('反制主机') | tojson }},
+    coreLabel: {{ _('平台控制面') | tojson }},
+    consoleLink: {{ _('命令控制台') | tojson }},
+    portLink: {{ _('端口服务') | tojson }},
+    coreDesc: {{ _('托管接入门户、蜜罐服务与反制 Agent。') | tojson }},
+    netDesc: {{ _('公网攻击流量从这里进入本拓扑，经门户与蜜罐服务分流。') | tojson }},
+    nodesLabel: {{ _('节点') | tojson }},
+    portalsLabel: {{ _('门户') | tojson }},
+    agentsLabel: {{ _('Agent') | tojson }},
+    matchLabel: {{ _('匹配') | tojson }},
+  };
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
-    document.getElementById('z-out').addEventListener('click', function () {
-      var r = svg.getBoundingClientRect(); zoomAt(1 / 1.25, r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  function gridToIso(u, v) {
+    return { x: (u - v) * SX, y: (u + v) * SY };
+  }
+  function isoToGrid(x, y) {
+    return { u: x / (2 * SX) + y / (2 * SY), v: -x / (2 * SX) + y / (2 * SY) };
+  }
+
+  // =========================================================================
+  // Zones — same four diamond slots as the reference composition.
+  // =========================================================================
+  const ZONES = [
+    { id: 'zone-portal', label: T.portalZone, u1: -0.1, v1: -0.1, u2: 4.1, v2: 4.1,
+      fill: 'url(#topoZonePortal)', stroke: 'rgba(139,195,220,0.24)', corner: 'rgba(139,195,220,0.48)',
+      textColor: 'rgba(182,206,218,0.58)', labelEdge: 'top-right' },
+    { id: 'zone-hp', label: T.hpZone, u1: 0.3, v1: 5.0, u2: 5.7, v2: 10.6,
+      fill: 'url(#topoZoneHp)', stroke: 'rgba(255,255,255,0.14)', corner: 'rgba(255,255,255,0.34)',
+      textColor: 'rgba(195,195,195,0.54)', labelEdge: 'bottom-left' },
+    { id: 'zone-agent', label: T.agentZone, u1: 5.3, v1: 0.4, u2: 10.6, v2: 5.2,
+      fill: 'url(#topoZoneAgent)', stroke: 'rgba(212,120,144,0.24)', corner: 'rgba(212,120,144,0.48)',
+      textColor: 'rgba(216,174,184,0.58)', labelEdge: 'bottom-right' },
+    { id: 'zone-core', label: T.coreZone, u1: 5.9, v1: 5.8, u2: 11.2, v2: 10.8,
+      fill: 'url(#topoZoneCore)', stroke: 'rgba(214,182,120,0.25)', corner: 'rgba(214,182,120,0.50)',
+      textColor: 'rgba(214,198,166,0.58)', labelEdge: 'bottom-left' },
+  ];
+
+  // =========================================================================
+  // Nodes
+  // =========================================================================
+  const SYS_SLOTS = [[3.1, 3.0], [3.1, 0.9], [1.7, 2.1], [2.2, 3.7], [3.5, 2.0], [1.2, 2.8]];
+  const HP_SLOTS = [
+    [1.8, 5.0], [1.8, 6.3], [1.8, 7.6], [1.8, 8.9], [1.8, 10.2],
+    [4.4, 5.0], [4.4, 6.3], [4.4, 7.6], [4.4, 8.9], [4.4, 10.2],
+    [3.1, 5.7], [3.1, 8.3]
+  ];
+  const AGENT_SLOTS = [[6.8, 1.8], [9.4, 1.7], [8.2, 4.4], [7.2, 3.2], [9.6, 3.3], [6.8, 4.6], [9.4, 4.6], [8.2, 1.0]];
+
+  function hpIcon(key, category) {
+    const k = (String(key || '') + ' ' + String(category || '')).toLowerCase();
+    if (k.indexOf('mysql') >= 0 || k.indexOf('redis') >= 0 || k.indexOf('elastic') >= 0 || k.indexOf('database') >= 0) return 'database';
+    if (k.indexOf('ftp') >= 0 || k.indexOf('smb') >= 0) return 'acl-slab';
+    if (k.indexOf('nginx') >= 0 || k.indexOf('gateway') >= 0) return 'gateway-cyan';
+    if (k.indexOf('ssh') >= 0 || k.indexOf('telnet') >= 0 || k.indexOf('modbus') >= 0) return 'ci-runner';
+    return 'api-tower';
+  }
+
+  function savedPair(key, fallback, allowObject) {
+    const raw = SAVED[key];
+    let pair = null;
+    if (Array.isArray(raw) && raw.length === 2 && isFinite(Number(raw[0])) && isFinite(Number(raw[1]))) {
+      pair = [Number(raw[0]), Number(raw[1])];
+    } else if (allowObject && raw && typeof raw === 'object' && isFinite(Number(raw.x)) && isFinite(Number(raw.y))) {
+      pair = [Number(raw.x), Number(raw.y)];
+    }
+    // The previous layout stored screen x/y in the hundreds. Those values are
+    // not valid iso-grid coordinates; fall back to the reference slots.
+    if (pair && Math.abs(pair[0]) < 40 && Math.abs(pair[1]) < 40) return pair;
+    return fallback;
+  }
+
+  const NODES = [];
+  const internetGrid = savedPair('int', [1.0, 0.9], false);
+  NODES.push({
+    id: 'internet', type: 'internet', name: T.internet, subtitle: '0.0.0.0/0 · External',
+    dot: '#dc7894', u: internetGrid[0], v: internetGrid[1], stemHeight: 38,
+    zone: 'zone-portal', icon: 'gateway-red', badge: T.external, badgeType: 'risk', hit: true,
+    detail: { kind: '外部攻击入口', desc: '公网流量从这里进入接入拓扑，经门户与蜜罐面分流。' },
+  });
+
+  SYSTEMS.forEach(function (s, i) {
+    const fallback = SYS_SLOTS[i] || [3.1 + (i % 3) * 0.4, 0.9 + Math.floor(i / 3) * 1.2];
+    const p = savedPair(String(s.id), fallback, false);
+    NODES.push({
+      id: 'sys:' + String(s.id), type: 'portal', name: s.name, subtitle: s.domain,
+      dot: '#8bc3dc', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-portal', icon: 'gateway-cyan',
+      badge: s.enabled ? T.running : T.stopped, badgeType: s.enabled ? 'ok' : 'risk', hit: s.enabled,
+      system: s, detail: { kind: '互联网接入门户', domain: s.domain, configs: s.configs || [], enabled: s.enabled },
     });
-    document.getElementById('z-fit').addEventListener('click', function () {
-      if (typeof fitView === 'function') fitView(); else { view = { x: 0, y: 0, w: W, h: H }; apply(); }
+  });
+
+  HONEYPOTS.forEach(function (h, i) {
+    const fallback = HP_SLOTS[i] || [3.1 + (i % 3) * 0.4, 5.0 + Math.floor(i / 3) * 1.2];
+    const p = savedPair('hp:' + String(h.key), fallback, true);
+    NODES.push({
+      id: 'hp:' + String(h.key), type: 'hp', name: h.name, subtitle: ':' + h.port + ' · ' + T.running,
+      dot: '#d6ba78', u: p[0], v: p[1], stemHeight: 36, zone: 'zone-hp',
+      icon: hpIcon(h.key, h.category), badge: null, badgeType: null, hit: false,
+      hp: h, detail: { kind: '蜜罐服务', port: h.port, category: h.category, serviceId: h.service_id },
     });
+  });
 
-    // ── world objects ──────────────────────────────────────────────
-    // Traffic order: Internet -> portal row -> honeypot grid -> core.
-    // Portals sit above the honeypot grid (agents above their portal), so
-    // honeypots stay on the left of the platform and every wire can stay
-    // outside card bodies. Saved positions always win.
-    var sysOrder = DATA.systems.slice().sort(function (a, b) {
-      return (b.domain || '').localeCompare(a.domain || '');
+  AGENTS.forEach(function (a, i) {
+    const fallback = AGENT_SLOTS[i] || [6.8 + (i % 3) * 1.4, 1.8 + Math.floor(i / 3) * 1.5];
+    const p = savedPair('agent:' + String(a.id), fallback, false);
+    NODES.push({
+      id: 'agent:' + String(a.id), type: 'agent', name: a.label, subtitle: a.ip,
+      dot: '#dc7894', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-agent', icon: 'iam-prism',
+      badge: T.agentBadge, badgeType: 'risk', hit: true,
+      agent: a, detail: { kind: a.kind === 'c2' ? 'C2 Agent' : 'Managed Beacon', ip: a.ip, systemId: a.system_id },
     });
-    var SYS_W = 190, SYS_H = 132, SYS_GAP = 40;
-    var hpCount = (DATA.honeypots || []).length;
-    var hpCols = hpCount > 6 ? 3 : 2;
-    var hpRows = Math.max(1, Math.ceil(hpCount / hpCols));
-    var hpTopApprox = H / 2 + CORE.oy - (hpRows * 94 - 16) / 2 + 140;
-    var sysBaseX = 340;
-    var sysBaseY = hpTopApprox - SYS_H - 96;
-    var sysNodes = sysOrder.map(function (sys, i) {
-      var saved = DATA.layout[sys.id];
-      return {
-        sys: sys,
-        x: saved ? saved[0] : sysBaseX + i * (SYS_W + SYS_GAP),
-        y: saved ? saved[1] : sysBaseY,
-        w: SYS_W, h: SYS_H,
-      };
-    });
-    var sysById = {};
-    sysNodes.forEach(function (n) { sysById[String(n.sys.id)] = n; });
-    // Online C2 / managed hosts share one sky-band row above the honeypot grid,
-    // to the right of the portal row. Cards sit above their icons now, so an
-    // agent stacked directly over a portal would either leave the canvas or
-    // need a wire through the portal card; beside the row keeps every edge on
-    // the node icons and leaves the entry rail visible.
-    var AGENT_BAND_Y = 52;
-    // recruited malicious hosts get one shared counter-control panel
-    var AGENT_ZONE_PAD_X = 14, AGENT_ZONE_PAD_TOP = 30, AGENT_ZONE_PAD_BOTTOM = 10;
-    var AGENT_BAND_X = Math.max(700, sysNodes.reduce(function (m, n) {
-      return Math.max(m, n.x + n.w);
-    }, 0) + 40);
-    var agentNodes = (DATA.agents || []).map(function (a, i) {
-      var saved = DATA.layout['agent:' + a.id];
-      var linked = a.system_id != null && sysById[String(a.system_id)];
-      if (saved && saved.length >= 2) {
-        // Saved positions are free in both axes; the counter-control panel
-        // follows the agent and fitView reserves room for its entry rail.
-        return { a: a, x: saved[0], y: saved[1], w: 184, h: 108 };
-      }
-      var x = Math.max(20, Math.min(W - 204, AGENT_BAND_X + i * 196));
-      return { a: a, x: x, y: AGENT_BAND_Y, w: 184, h: 108 };
-    });
-    var hpNodes = (DATA.honeypots || []).map(function (h, i) {
-      var saved = DATA.layout['hp:' + h.key];
-      var sx = null, sy = null, alias = '';
-      if (Array.isArray(saved)) { sx = saved[0]; sy = saved[1]; }
-      else if (saved && typeof saved === 'object') {
-        sx = saved.x; sy = saved.y; alias = saved.alias || '';
-      }
-      if (!alias) {
-        var oldAlias = PREV_LAYOUT['hp:' + h.key];
-        if (oldAlias && typeof oldAlias === 'object') alias = oldAlias.alias || '';
-      }
-      // With no portals, honeypots sit between the internet entry and the
-      // platform. Once portals exist, keep the original right-side grid.
-      var count = (DATA.honeypots || []).length;
-      var cols = count > 6 ? 3 : 2;
-      var rows = Math.max(1, Math.ceil(count / cols));
-      var colStep = 210, rowStep = 94;
-      var baseX = 340;
-      var baseY = CORE.cy + CORE.oy - (rows * rowStep - 16) / 2 + 140;
-      var dx = baseX + (i % cols) * colStep;
-      var dy = baseY + Math.floor(i / cols) * rowStep;
-      return {
-        hp: h, alias: alias, g: null, labelEl: null,
-        x: sx != null ? sx : dx, y: sy != null ? sy : dy, w: 146, h: 78,
-      };
-    });
+  });
 
-    if (hpNodes.length) {
-      // A platform offset saved under the old right-side layout can land the
-      // core inside the new left-side honeypot grid; clamp it to the right.
-      var hpRight = Math.max.apply(null, hpNodes.map(function (n) { return n.x + n.w; }));
-      var minCoreX = hpRight + 168;
-      if (CORE.cx + CORE.ox < minCoreX) CORE.ox = minCoreX - CORE.cx;
-    }
+  const coreGrid = savedPair('core', [8.5, 8.4], false);
+  NODES.push({
+    id: 'core', type: 'core', name: T.platform, subtitle: T.control + ' · ' + PLATFORM_IP,
+    dot: '#8bc3dc', u: coreGrid[0], v: coreGrid[1], stemHeight: 42, zone: 'zone-core', icon: 'k8s-worker',
+    badge: T.coreBadge, badgeType: 'ok', hit: true,
+    detail: { kind: '平台控制面', ip: PLATFORM_IP, desc: '托管门户接入、蜜罐采集与反制 Agent 数据。' },
+  });
 
-    var floorLayer = el('g', { style: 'pointer-events:none' });
-    if (window.IsoTopo) {
-      IsoTopo.ensureDefs(svg, 'tpiso');
-      el('rect', { x: -3200, y: -2400, width: 6400, height: 4800, fill: 'url(#tpiso-grid)' }, floorLayer);
-    }
-    var zoneLayer = el('g', { class: 'topo-zones', style: 'pointer-events:none' });
-    var edgeLayer = el('g', { style: 'pointer-events:none' });
-    // ── smart snap-align: dragged nodes snap to other nodes' centers and
-    // edges; red guide lines show the active alignment while dragging ──
-    var guideLayer = null;
-    var SNAP_TOL = 9; // screen px, converted per-frame
+  const NODE_BY_ID = {};
+  NODES.forEach(function (n) { NODE_BY_ID[n.id] = n; });
 
-    function snapGuides(n, w, h) {
-      var k = (worldPerPx().x + worldPerPx().y) / 2;
-      var tol = SNAP_TOL * k;
-      var targets = [];
-      function collect(arr, self) {
-        arr.forEach(function (o) { if (o !== self) targets.push(o); });
+  // =========================================================================
+  // Icons — the reference 2.5D hardware set.
+  // =========================================================================
+  function renderIsoIcon(kind) {
+    const topFill = '#2a2a2a';
+    const leftFill = '#1e1e1e';
+    const rightFill = '#161616';
+    const stroke = 'rgba(255,255,255,0.34)';
+    const subStroke = 'rgba(255,255,255,0.16)';
+    switch (kind) {
+      case 'gateway-red':
+      case 'gateway-cyan': {
+        const led = kind === 'gateway-red' ? '#dc7894' : '#8bc3dc';
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-16 24,-4 0,8 -24,-4" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-24,-4 0,8 0,18 -24,6" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="24,-4 0,8 0,18 24,6" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -7,-4 L 7,-4 M 0,-8 L 0,0" stroke="${led}" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="-13" cy="5" r="1.4" fill="${led}"/>
+          <circle cx="-8" cy="7.5" r="1.2" fill="rgba(255,255,255,0.26)"/>
+        </g>`;
       }
-      collect(sysNodes, n.hp ? null : n);
-      collect(agentNodes, n.a ? n : null);
-      collect(hpNodes, n.hp ? n : null);
-      if (n.anchorKey !== 'int') {
-        targets.push({ x: INT.cx + INT.ox - 46, y: INT.cy + INT.oy - 46, w: 92, h: 92 });
-      }
-      if (n.anchorKey !== 'core') {
-        targets.push({ x: CORE.cx + CORE.ox - 40, y: CORE.cy + CORE.oy - 40, w: 80, h: 80 });
-      }
+      case 'k8s-worker':
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-10 20,0 0,10 -20,0" fill="${topFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <polygon points="-20,0 0,10 0,20 -20,10" fill="${leftFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <polygon points="20,0 0,10 0,20 20,10" fill="${rightFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <polygon points="0,-24 18,-15 0,-6 -18,-15" fill="#303030" stroke="rgba(255,255,255,0.44)" stroke-width="1"/>
+          <polygon points="-18,-15 0,-6 0,4 -18,-5" fill="${leftFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <polygon points="18,-15 0,-6 0,4 18,-5" fill="${rightFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <line x1="-13" y1="-6" x2="-4" y2="-1.5" stroke="${subStroke}" stroke-width="1"/>
+          <line x1="-13" y1="6" x2="-4" y2="10.5" stroke="${subStroke}" stroke-width="1"/>
+          <circle cx="9" cy="-4" r="1.6" fill="#dc7894"/>
+          <circle cx="13" cy="-6" r="1.2" fill="rgba(255,255,255,0.38)"/>
+        </g>`;
+      case 'api-tower':
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-26 14,-19 0,-12 -14,-19" fill="#303030" stroke="rgba(255,255,255,0.40)" stroke-width="1"/>
+          <polygon points="-14,-19 0,-12 0,14 -14,7" fill="${leftFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <polygon points="14,-19 0,-12 0,14 14,7" fill="${rightFill}" stroke="${stroke}" stroke-width="0.95"/>
+          <line x1="-10" y1="-10" x2="-3" y2="-6.5" stroke="${subStroke}" stroke-width="1"/>
+          <line x1="-10" y1="-4" x2="-3" y2="-0.5" stroke="${subStroke}" stroke-width="1"/>
+          <line x1="-10" y1="2" x2="-3" y2="5.5" stroke="${subStroke}" stroke-width="1"/>
+          <circle cx="0" cy="-19" r="2" fill="#d6ba78"/>
+        </g>`;
+      case 'ci-runner':
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-18 17,-9.5 0,-1 -17,-9.5" fill="${topFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="-17,-9.5 0,-1 0,15 -17,6.5" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="17,-9.5 0,-1 0,15 17,6.5" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <line x1="-11" y1="0" x2="-3" y2="4" stroke="${subStroke}" stroke-width="1.1"/>
+          <line x1="-11" y1="5" x2="-3" y2="9" stroke="${subStroke}" stroke-width="1.1"/>
+          <circle cx="7" cy="5" r="1.8" fill="#8bc3dc"/>
+        </g>`;
+      case 'acl-slab':
+        return `<g class="iso-icon-lift">
+          <polygon points="-14,-18 10,-6 16,-9 -8,-21" fill="#323232" stroke="rgba(255,255,255,0.44)" stroke-width="1"/>
+          <polygon points="-14,-18 10,-6 10,16 -14,4" fill="${leftFill}" stroke="rgba(255,255,255,0.38)" stroke-width="1"/>
+          <polygon points="10,-6 16,-9 16,13 10,16" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <line x1="-9" y1="-9" x2="5" y2="-2" stroke="${subStroke}" stroke-width="1.2"/>
+          <line x1="-9" y1="-3" x2="5" y2="4" stroke="${subStroke}" stroke-width="1.2"/>
+          <circle cx="-2" cy="4" r="2.1" fill="#d6ba78"/>
+        </g>`;
+      case 'database':
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-22 18,-13 0,-4 -18,-13" fill="#2e2e2e" stroke="rgba(255,255,255,0.42)" stroke-width="1"/>
+          <polygon points="-18,-13 0,-4 0,15 -18,6" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="18,-13 0,-4 0,15 18,6" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <path d="M -18,-6 L 0,3 L 18,-6" fill="none" stroke="${subStroke}" stroke-width="1"/>
+          <path d="M -18,0 L 0,9 L 18,0" fill="none" stroke="${subStroke}" stroke-width="1"/>
+          <circle cx="-11" cy="-3" r="1.5" fill="#d6ba78"/>
+          <circle cx="-11" cy="3" r="1.5" fill="#dc7894"/>
+        </g>`;
+      case 'iam-prism':
+        return `<g class="iso-icon-lift">
+          <polygon points="0,-16 14,-9 0,-2 -14,-9" fill="#323232" stroke="rgba(255,255,255,0.52)" stroke-width="1.1"/>
+          <polygon points="-14,-9 0,-2 0,10 -14,3" fill="${leftFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="14,-9 0,-2 0,10 14,3" fill="${rightFill}" stroke="${stroke}" stroke-width="1"/>
+          <polygon points="0,-28 7,-21 0,-15 -7,-21" fill="#242424" stroke="rgba(255,255,255,0.68)" stroke-width="1.1"/>
+          <circle cx="0" cy="-21" r="1.9" fill="#dc7894"/>
+        </g>`;
+      default:
+        return `<g class="iso-icon-lift"><polygon points="0,-14 18,0 0,14 -18,0" fill="${topFill}" stroke="${stroke}" stroke-width="1"/></g>`;
+    }
+  }
 
-      var guides = [];
-      // nearest (mine, theirs) pair per axis across centers + edges
-      function bestAxis(mineList, theirList) {
-        var bv = null, bt = null, bd = tol;
-        mineList.forEach(function (mv) {
-          theirList.forEach(function (tv) {
-            var d = Math.abs(mv - tv);
-            if (d < bd) { bd = d; bv = mv; bt = tv; }
-          });
-        });
-        return bv === null ? null : { mine: bv, theirs: bt };
+  // =========================================================================
+  // Rounded path & label midpoint
+  // =========================================================================
+  function buildRoundedPath(points, radius = 15) {
+    if (points.length < 2) return '';
+    if (points.length === 2) {
+      return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+    }
+    let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const p0 = points[i - 1], p1 = points[i], p2 = points[i + 1];
+      const v1x = p0.x - p1.x, v1y = p0.y - p1.y;
+      const v2x = p2.x - p1.x, v2y = p2.y - p1.y;
+      const len1 = Math.hypot(v1x, v1y), len2 = Math.hypot(v2x, v2y);
+      if (!len1 || !len2) continue;
+      const r = Math.min(radius, len1 * 0.45, len2 * 0.45);
+      const sx = p1.x + (v1x / len1) * r, sy = p1.y + (v1y / len1) * r;
+      const ex = p1.x + (v2x / len2) * r, ey = p1.y + (v2y / len2) * r;
+      d += ` L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+    }
+    const last = points[points.length - 1];
+    d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+    return d;
+  }
+  function polylineMidpoint(points, t = 0.5) {
+    let total = 0;
+    const segs = [];
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const len = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+      segs.push({ a: points[i], b: points[i + 1], len });
+      total += len;
+    }
+    let target = total * t;
+    for (const seg of segs) {
+      if (target <= seg.len || seg === segs[segs.length - 1]) {
+        const ratio = seg.len ? Math.max(0, Math.min(1, target / seg.len)) : 0;
+        return { x: seg.a.x + (seg.b.x - seg.a.x) * ratio, y: seg.a.y + (seg.b.y - seg.a.y) * ratio };
       }
-      var xT = [], yT = [];
-      targets.forEach(function (o) {
-        xT.push(o.x, o.x + o.w / 2, o.x + o.w);
-        yT.push(o.y, o.y + o.h / 2, o.y + o.h);
-      });
-      var bx = bestAxis([n.x, n.x + w / 2, n.x + w], xT);
-      var by = bestAxis([n.y, n.y + h / 2, n.y + h], yT);
-      var meCx = n.x + w / 2, meCy = n.y + h / 2;
-      if (bx) {
-        n.x += bx.theirs - bx.mine;
-        meCx = bx.theirs;
-        guides.push({ x1: bx.theirs, y1: by ? by.theirs : n.y - 24, x2: bx.theirs, y2: n.y + h + 24 });
-      }
-      if (by) {
-        n.y += by.theirs - by.mine;
-        meCy = by.theirs;
-        guides.push({ x1: bx ? bx.theirs : n.x - 24, y1: by.theirs, x2: n.x + w + 24, y2: by.theirs });
-      }
-      return guides;
+      target -= seg.len;
     }
-    function renderGuides(guides) {
-      if (!guideLayer) guideLayer = el('g', { style: 'pointer-events:none' });
-      guideLayer.innerHTML = '';
-      guides.forEach(function (g) {
-        el('line', { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, class: 'snap-guide' }, guideLayer);
-      });
-    }
-    function orthPath(x1, y1, x2, y2) {
-      // Direction-aware orthogonal router. The old version always approached
-      // x2 from the right, which drew a visible backward hook whenever the
-      // target sat left of the source (core -> right-side honeypots).
-      if (Math.abs(y2 - y1) < 3) return 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
-      if (Math.abs(x2 - x1) < 3) return 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
-      var r = Math.min(14, Math.abs(y2 - y1) / 2, Math.abs(x2 - x1) / 2);
-      var mx = (x1 + x2) / 2;
-      var sx = x2 >= x1 ? 1 : -1;
-      var sy = y2 >= y1 ? 1 : -1;
-      return 'M' + x1 + ' ' + y1 +
-        'L' + (mx - sx * r) + ' ' + y1 + 'Q' + mx + ' ' + y1 + ' ' + mx + ' ' + (y1 + sy * r) +
-        'L' + mx + ' ' + (y2 - sy * r) + 'Q' + mx + ' ' + y2 + ' ' + (mx + sx * r) + ' ' + y2 +
-        'L' + x2 + ' ' + y2;
-    }
-    // Pick the side of each box that faces the other endpoint. Agents can be
-    // dragged above/below/beside a portal; a fixed top/bottom anchor would
-    // draw the line through the cards instead of from the facing side.
-    // Rounded orthogonal polyline for zone-to-zone routes. Corners are
-    // rounded with the same radius budget as orthPath so a multi-bend bus
-    // still reads as one wire and never shows a hard right-angle.
-    function roundedPolyline(points) {
-      var pts = [];
-      points.forEach(function (p) {
-        var last = pts[pts.length - 1];
-        if (!last || Math.abs(last.x - p.x) > 0.01 || Math.abs(last.y - p.y) > 0.01) pts.push({ x: p.x, y: p.y });
-      });
-      if (pts.length < 2) return '';
-      var d = 'M' + pts[0].x + ' ' + pts[0].y;
-      for (var i = 1; i < pts.length - 1; i += 1) {
-        var cur = pts[i], prev = pts[i - 1], next = pts[i + 1];
-        var lenIn = Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
-        var lenOut = Math.abs(next.x - cur.x) + Math.abs(next.y - cur.y);
-        var r = Math.min(14, lenIn / 2, lenOut / 2);
-        if (r < 1) { d += 'L' + cur.x + ' ' + cur.y; continue; }
-        var before = {
-          x: cur.x + (prev.x > cur.x ? r : prev.x < cur.x ? -r : 0),
-          y: cur.y + (prev.y > cur.y ? r : prev.y < cur.y ? -r : 0),
-        };
-        var after = {
-          x: cur.x + (next.x > cur.x ? r : next.x < cur.x ? -r : 0),
-          y: cur.y + (next.y > cur.y ? r : next.y < cur.y ? -r : 0),
-        };
-        d += 'L' + before.x + ' ' + before.y +
-          'Q' + cur.x + ' ' + cur.y + ' ' + after.x + ' ' + after.y;
-      }
-      var end = pts[pts.length - 1];
-      d += 'L' + end.x + ' ' + end.y;
-      return d;
-    }
-    // Flow-side rule: the zone's vertical range is the horizontal line. A
-    // source above the zone enters the icon's top edge; a source below enters
-    // its bottom edge. Only sources level with the zone use left/right sides.
-    function zoneSideAnchor(box, zone, py) {
-      if (!zone) return null;
-      var cx = box.x + box.w / 2;
-      if (py < zone.y) return { x: cx, y: box.y };
-      if (py > zone.y + zone.h) return { x: cx, y: box.y + box.h };
-      return null;
-    }
-    function anchorFromZone(box, zone, px, py) {
-      return zoneSideAnchor(box, zone, py) || boxAnchorToward(box, px, py);
-    }
-    function boxAnchorToward(box, px, py) {
-      var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-      var dx = px - cx, dy = py - cy;
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        return {x: dx >= 0 ? box.x + box.w : box.x, y: cy};
-      }
-      return {x: cx, y: dy >= 0 ? box.y + box.h : box.y};
-    }
-    function anchorsBetween(a, b) {
-      var acx = a.x + a.w / 2, acy = a.y + a.h / 2;
-      var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
-      var dx = bcx - acx, dy = bcy - acy;
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        return dx >= 0
-          ? {x1: a.x + a.w, y1: acy, x2: b.x, y2: bcy}
-          : {x1: a.x, y1: acy, x2: b.x + b.w, y2: bcy};
-      }
-      return dy >= 0
-        ? {x1: acx, y1: a.y + a.h, x2: bcx, y2: b.y}
-        : {x1: acx, y1: a.y, x2: bcx, y2: b.y + b.h};
-    }
-    function pathBetween(a, b) {
-      var p = anchorsBetween(iconBox(a), iconBox(b));
-      return orthPath(p.x1, p.y1, p.x2, p.y2);
-    }
-    function iconBox(n) {
-      var cy = n.y + n.h - (n.hp ? 14 : (n.a ? 16 : 18));
-      var cx = n.x + n.w / 2;
-      return { x: cx - 28, y: cy - 20, w: 56, h: 40 };
-    }
-    function intIconBox() {
-      return { x: INT.cx + INT.ox - 28, y: INT.cy + INT.oy + 14 - 20, w: 56, h: 40 };
-    }
-    function coreIconBox() {
-      return { x: CORE.cx + CORE.ox - 28, y: CORE.cy + CORE.oy + 16 - 20, w: 56, h: 40 };
-    }
-    function iconCenterY(n) {
-      var box = iconBox(n);
-      return box.y + box.h / 2;
-    }
-    function coreZoneBox() {
-      return { x: CORE.cx + CORE.ox - 98, y: CORE.cy + CORE.oy - 122, w: 196, h: 186 };
-    }
-    function sysZoneBox() {
-      return zoneBoxFor(sysNodes, 18, 30, 8);
-    }
-    function intZoneBox() {
-      return { x: INT.cx + INT.ox - 92, y: INT.cy + INT.oy - 108, w: 184, h: 170 };
-    }
-    function zoneForKind(kind, n) {
-      if (kind === 'int') return intZoneBox();
-      if (kind === 'core') return coreZoneBox();
-      if (kind === 'sys') return sysZoneBox();
-      if (kind === 'agent') return zoneBoxFor(agentNodes, AGENT_ZONE_PAD_X, AGENT_ZONE_PAD_TOP, AGENT_ZONE_PAD_BOTTOM);
-      if (kind === 'hp') return zoneBoxFor(hpNodes, 32, 36, 34);
-      return null;
-    }
+    return points[0];
+  }
 
-    function sideAnchor(box, side) {
-      var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-      if (side === 'left') return { x: box.x, y: cy };
-      if (side === 'right') return { x: box.x + box.w, y: cy };
-      if (side === 'top') return { x: cx, y: box.y };
-      return { x: cx, y: box.y + box.h };
-    }
-    function pathPointToSide(px, py, box, side) {
-      var a = sideAnchor(box, side);
-      return orthPath(px, py, a.x, a.y);
-    }
-    function pathPointToBox(px, py, box) {
-      var a = boxAnchorToward(box, px, py);
-      return orthPath(px, py, a.x, a.y);
-    }
-    function pathBoxToPoint(box, px, py) {
-      var a = boxAnchorToward(box, px, py);
-      return orthPath(a.x, a.y, px, py);
-    }
-
-    // ── position-aware minimal link router ─────────────────────────
-    // Every node-to-node wire is recomputed from the current icon positions:
-    // pick the shortest orthogonal route between facing sides while treating
-    // the other node cards/icons as obstacles. This is what lets users drag
-    // the layout freely without fixed rails producing long detours.
-    function intCardBox() {
-      return { x: INT.cx + INT.ox - 78, y: INT.cy + INT.oy - 80, w: 156, h: 44 };
-    }
-    function coreCardBox() {
-      return { x: CORE.cx + CORE.ox - 86, y: CORE.cy + CORE.oy - 92, w: 172, h: 64 };
-    }
-    function cardBoxFor(n, kind) {
-      if (kind === 'int') return intCardBox();
-      if (kind === 'core') return coreCardBox();
-      if (!n) return null;
-      if (n.hp) return { x: n.x + 4, y: n.y + 2, w: n.w - 8, h: 36 };
-      if (n.a) return { x: n.x + 5, y: n.y + 2, w: n.w - 10, h: 44 };
-      return { x: n.x + 5, y: n.y + 2, w: n.w - 10, h: 58 };
-    }
-    function sameBox(a, b) {
-      return a && b && Math.abs(a.x - b.x) < 0.1 && Math.abs(a.y - b.y) < 0.1 &&
-        Math.abs(a.w - b.w) < 0.1 && Math.abs(a.h - b.h) < 0.1;
-    }
-    function inflateBox(box, pad) {
-      return { x0: box.x - pad, y0: box.y - pad, x1: box.x + box.w + pad, y1: box.y + box.h + pad };
-    }
-    function segHitsBox(x1, y1, x2, y2, box) {
-      if (Math.abs(y1 - y2) < 0.01) {
-        var xa = Math.min(x1, x2), xb = Math.max(x1, x2);
-        return y1 > box.y0 && y1 < box.y1 && xa < box.x1 && xb > box.x0;
-      }
-      if (Math.abs(x1 - x2) < 0.01) {
-        var ya = Math.min(y1, y2), yb = Math.max(y1, y2);
-        return x1 > box.x0 && x1 < box.x1 && ya < box.y1 && yb > box.y0;
-      }
-      return true;
-    }
-    function cleanRoutePoints(points) {
-      var out = [];
-      points.forEach(function (p) {
-        var last = out[out.length - 1];
-        if (!last || Math.abs(last.x - p.x) > 0.01 || Math.abs(last.y - p.y) > 0.01) {
-          out.push({ x: p.x, y: p.y });
-        }
-      });
-      for (var i = out.length - 2; i >= 1; i -= 1) {
-        var a = out[i - 1], b = out[i], c = out[i + 1];
-        if ((Math.abs(a.x - b.x) < 0.01 && Math.abs(b.x - c.x) < 0.01) ||
-            (Math.abs(a.y - b.y) < 0.01 && Math.abs(b.y - c.y) < 0.01)) {
-          out.splice(i, 1);
-        }
-      }
-      return out;
-    }
-    function routeLength(points) {
-      var total = 0;
-      for (var i = 1; i < points.length; i += 1) {
-        total += Math.abs(points[i].x - points[i - 1].x) + Math.abs(points[i].y - points[i - 1].y);
-      }
-      return total;
-    }
-    function routeFirstOutward(points, side) {
-      var a = points[0], b = points[1];
-      if (!b) return false;
-      if (side === 'left') return b.x < a.x - 0.01;
-      if (side === 'right') return b.x > a.x + 0.01;
-      if (side === 'top') return b.y < a.y - 0.01;
-      return b.y > a.y + 0.01;
-    }
-    function routeLastInward(points, side) {
-      var a = points[points.length - 2], b = points[points.length - 1];
-      if (!a) return false;
-      if (side === 'left') return a.x < b.x - 0.01;
-      if (side === 'right') return a.x > b.x + 0.01;
-      if (side === 'top') return a.y < b.y - 0.01;
-      return a.y > b.y + 0.01;
-    }
-    function linkObstacles(srcIcon, dstIcon, dstCard, srcKind, dstKind) {
-      var hard = [], soft = [];
-      function addCard(n, kind) {
-        var box = cardBoxFor(n, kind);
-        if (box) hard.push(inflateBox(box, 5));
-      }
-      function addIcon(n, kind) {
-        var box = kind === 'int' ? intIconBox() : kind === 'core' ? coreIconBox() : iconBox(n);
-        if (!sameBox(box, srcIcon) && !sameBox(box, dstIcon)) hard.push(inflateBox(box, 5));
-      }
-      sysNodes.forEach(function (n) { addCard(n, 'sys'); addIcon(n, 'sys'); });
-      agentNodes.forEach(function (n) { addCard(n, 'agent'); addIcon(n, 'agent'); });
-      hpNodes.forEach(function (n) { addCard(n, 'hp'); addIcon(n, 'hp'); });
-      addCard(null, 'int');
-      addCard(null, 'core');
-      addIcon(null, 'int');
-      addIcon(null, 'core');
-      // Avoid cutting through unrelated zone panels; the source/target zones
-      // stay open so wires can leave and enter their own areas.
-      [['int', null], ['core', null], ['sys', null], ['agent', null], ['hp', null]].forEach(function (item) {
-        var kind = item[0];
-        if (kind === srcKind || kind === dstKind) return;
-        var box = zoneForKind(kind);
-        if (box) hard.push(inflateBox(box, 4));
-      });
-      if (dstCard) {
-        var softBox = inflateBox(dstCard, 5);
-        hard = hard.filter(function (r) {
-          return !(Math.abs(r.x0 - softBox.x0) < 0.1 && Math.abs(r.y0 - softBox.y0) < 0.1 &&
-            Math.abs(r.x1 - softBox.x1) < 0.1 && Math.abs(r.y1 - softBox.y1) < 0.1);
-        });
-        soft.push(softBox);
-      }
-      return { hard: hard, soft: soft };
-    }
-    function routeClear(points, hard, soft, allowSoftLast) {
-      for (var i = 1; i < points.length; i += 1) {
-        var a = points[i - 1], b = points[i];
-        for (var h = 0; h < hard.length; h += 1) {
-          if (segHitsBox(a.x, a.y, b.x, b.y, hard[h])) return false;
-        }
-        if (!(allowSoftLast && i === points.length - 1)) {
-          for (var s = 0; s < soft.length; s += 1) {
-            if (segHitsBox(a.x, a.y, b.x, b.y, soft[s])) return false;
-          }
-        }
-      }
-      return true;
-    }
-    function routeChannels(axis, as, bs, boxes) {
-      var values = [as, bs, (as + bs) / 2, Math.min(as, bs) - 32, Math.max(as, bs) + 32];
-      boxes.forEach(function (box) {
-        if (axis === 'x') { values.push(box.x0 - 2, box.x1 + 2); }
-        else { values.push(box.y0 - 2, box.y1 + 2); }
-      });
-      var out = [];
-      values.forEach(function (v) {
-        if (!out.some(function (u) { return Math.abs(u - v) < 0.1; })) out.push(v);
-      });
-      return out;
-    }
-    function minimalLinkPath(srcIcon, dstIcon, srcKind, dstKind, srcNode, dstNode) {
-      var dstCard = cardBoxFor(dstNode, dstKind);
-      var obstacles = linkObstacles(srcIcon, dstIcon, dstCard, srcKind, dstKind);
-      var hard = obstacles.hard, soft = obstacles.soft;
-      var allBoxes = hard.concat(soft);
-      var xChannels = routeChannels('x', srcIcon.x + srcIcon.w / 2, dstIcon.x + dstIcon.w / 2, allBoxes);
-      var yChannels = routeChannels('y', srcIcon.y + srcIcon.h / 2, dstIcon.y + dstIcon.h / 2, allBoxes);
-      var sides = ['left', 'right', 'top', 'bottom'];
-      var best = null;
-      sides.forEach(function (srcSide) {
-        var srcA = sideAnchor(srcIcon, srcSide), srcH = srcSide === 'left' || srcSide === 'right';
-        sides.forEach(function (dstSide) {
-          var dstA = sideAnchor(dstIcon, dstSide), dstH = dstSide === 'left' || dstSide === 'right';
-          var candidates = [];
-          if (srcH && dstH) {
-            if (Math.abs(srcA.y - dstA.y) < 0.01) {
-              candidates.push([srcA, dstA]);
-            } else {
-              xChannels.forEach(function (cx) {
-                var out = srcSide === 'right' ? cx > srcA.x + 0.01 : cx < srcA.x - 0.01;
-                var inward = dstSide === 'left' ? cx < dstA.x - 0.01 : cx > dstA.x + 0.01;
-                if (out && inward) candidates.push([srcA, { x: cx, y: srcA.y }, { x: cx, y: dstA.y }, dstA]);
-              });
-            }
-          } else if (!srcH && !dstH) {
-            if (Math.abs(srcA.x - dstA.x) < 0.01) {
-              candidates.push([srcA, dstA]);
-            } else {
-              yChannels.forEach(function (cy) {
-                var out = srcSide === 'bottom' ? cy > srcA.y + 0.01 : cy < srcA.y - 0.01;
-                var inward = dstSide === 'top' ? cy < dstA.y - 0.01 : cy > dstA.y + 0.01;
-                if (out && inward) candidates.push([srcA, { x: srcA.x, y: cy }, { x: dstA.x, y: cy }, dstA]);
-              });
-            }
-          } else if (srcH) {
-            candidates.push([srcA, { x: dstA.x, y: srcA.y }, dstA]);
-          } else {
-            candidates.push([srcA, { x: srcA.x, y: dstA.y }, dstA]);
-          }
-          var pairHad = false;
-          candidates.forEach(function (raw) {
-            var pts = cleanRoutePoints(raw);
-            if (pts.length < 2) return;
-            if (!routeFirstOutward(pts, srcSide) || !routeLastInward(pts, dstSide)) return;
-            var allowSoftLast = dstSide === 'top';
-            if (!routeClear(pts, hard, soft, allowSoftLast)) return;
-            pairHad = true;
-            var cost = routeLength(pts) + (pts.length - 2) * 18;
-            if (!best || cost < best.cost) best = { cost: cost, points: pts };
-          });
-          // A single Z/L can still be blocked by an unrelated zone between
-          // the endpoints. Fall back to a two-channel detour around that
-          // obstacle instead of returning no route (and then a fixed fallback).
-          if (!pairHad && srcH && dstH && Math.abs(srcA.y - dstA.y) > 0.01) {
-            var xsBetween = xChannels.filter(function (v) {
-              return v > Math.min(srcA.x, dstA.x) - 24 && v < Math.max(srcA.x, dstA.x) + 24;
-            });
-            var ysBetween = yChannels.filter(function (v) {
-              return v > Math.min(srcA.y, dstA.y) - 24 && v < Math.max(srcA.y, dstA.y) + 24;
-            });
-            ysBetween.forEach(function (cy) {
-              xsBetween.forEach(function (x1) {
-                var out = srcSide === 'right' ? x1 > srcA.x + 0.01 : x1 < srcA.x - 0.01;
-                if (!out) return;
-                xsBetween.forEach(function (x2) {
-                  var inward = dstSide === 'left' ? x2 < dstA.x - 0.01 : x2 > dstA.x + 0.01;
-                  if (!inward) return;
-                  var raw = [srcA, { x: x1, y: srcA.y }, { x: x1, y: cy },
-                    { x: x2, y: cy }, { x: x2, y: dstA.y }, dstA];
-                  var pts = cleanRoutePoints(raw);
-                  if (!routeFirstOutward(pts, srcSide) || !routeLastInward(pts, dstSide)) return;
-                  if (!routeClear(pts, hard, soft, dstSide === 'top')) return;
-                  var cost = routeLength(pts) + (pts.length - 2) * 18;
-                  if (!best || cost < best.cost) best = { cost: cost, points: pts };
-                });
-              });
-            });
-          } else if (!pairHad && !srcH && !dstH && Math.abs(srcA.x - dstA.x) > 0.01) {
-            var xsGap = xChannels.filter(function (v) {
-              return v > Math.min(srcA.x, dstA.x) - 24 && v < Math.max(srcA.x, dstA.x) + 24;
-            });
-            var ysGap = yChannels.filter(function (v) {
-              return v > Math.min(srcA.y, dstA.y) - 24 && v < Math.max(srcA.y, dstA.y) + 24;
-            });
-            xsGap.forEach(function (cx) {
-              ysGap.forEach(function (y1) {
-                var out = srcSide === 'bottom' ? y1 > srcA.y + 0.01 : y1 < srcA.y - 0.01;
-                if (!out) return;
-                ysGap.forEach(function (y2) {
-                  var inward = dstSide === 'top' ? y2 < dstA.y - 0.01 : y2 > dstA.y + 0.01;
-                  if (!inward) return;
-                  var raw = [srcA, { x: srcA.x, y: y1 }, { x: cx, y: y1 },
-                    { x: cx, y: y2 }, { x: dstA.x, y: y2 }, dstA];
-                  var pts = cleanRoutePoints(raw);
-                  if (!routeFirstOutward(pts, srcSide) || !routeLastInward(pts, dstSide)) return;
-                  if (!routeClear(pts, hard, soft, dstSide === 'top')) return;
-                  var cost = routeLength(pts) + (pts.length - 2) * 18;
-                  if (!best || cost < best.cost) best = { cost: cost, points: pts };
-                });
-              });
-            });
-          }
-        });
-      });
-      return best ? roundedPolyline(best.points) : null;
-    }
-
-    function honeypotTree() {
-      // Honeypots sit in a right-side grid; a direct fan from every card to
-      // one core point crosses cards and collapses into a knot. Build a
-      // compact orthogonal bus instead: core -> trunk -> top rail -> column
-      // channels -> card stubs. Saved scatter layouts fall back to direct
-      // links if no clean channel exists.
-      if (hpNodes.length < 2) return null;
-      var coreX = CORE.cx + CORE.ox + 52;
-      var coreY = CORE.cy + CORE.oy - 8;
-      var cols = [];
-      hpNodes.slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); })
-        .forEach(function (n) {
-          var col = null;
-          for (var i = 0; i < cols.length; i++) {
-            if (Math.abs(cols[i].x - n.x) < 6) { col = cols[i]; break; }
-          }
-          if (!col) { col = { x: n.x, nodes: [] }; cols.push(col); }
-          col.nodes.push(n);
-          col.x = Math.min(col.x, n.x);
-        });
-      if (cols.length > 5) return null;
-      cols.sort(function (a, b) { return a.x - b.x; });
-      var railY = Math.min.apply(null, hpNodes.map(function (n) { return n.y; })) - 24;
-      var channels = [];
-      for (var ci = 0; ci < cols.length; ci++) {
-        var col = cols[ci];
-        var colLeft = Math.min.apply(null, col.nodes.map(function (n) { return n.x; }));
-        var prevRight = ci === 0
-          ? coreX
-          : Math.max.apply(null, cols[ci - 1].nodes.map(function (n) { return n.x + n.w; }));
-        var channelX = ci === 0 ? colLeft - 28 : (prevRight + colLeft) / 2;
-        if (channelX <= coreX + 8 || channelX <= prevRight + 2 || channelX >= colLeft - 2) return null;
-        if (col.nodes.some(function (n) { return n.x <= channelX + 2; })) return null;
-        channels.push({
-          x: channelX,
-          maxY: Math.max.apply(null, col.nodes.map(function (n) { return n.y + n.h / 2; })),
-          nodes: col.nodes,
-        });
-      }
-      var paths = [{ d: orthPath(channels[0].x, railY, coreX, coreY), flow: true }];
-      if (channels.length > 1) {
-        paths.push({ d: 'M' + channels[channels.length - 1].x + ' ' + railY +
-          'L' + channels[0].x + ' ' + railY, flow: true });
-      }
-      channels.forEach(function (ch) {
-        paths.push({ d: 'M' + ch.x + ' ' + ch.maxY + 'L' + ch.x + ' ' + railY, flow: true });
-        ch.nodes.forEach(function (n) {
-          var y = n.y + n.h / 2;
-          paths.push({ d: 'M' + n.x + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
-        });
-      });
-      return paths;
-    }
-
-    function dualHoneypotBuses() {
-      // No portals yet: place the honeypot grid between the internet entry
-      // and the platform. Two compact buses make the traffic direction
-      // explicit: Internet -> ingress rail -> honeypot, and honeypot ->
-      // report rail -> platform.
-      if (hpNodes.length < 2) return null;
-      var cols = [];
-      hpNodes.slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); })
-        .forEach(function (n) {
-          var col = null;
-          for (var i = 0; i < cols.length; i++) {
-            if (Math.abs(cols[i].x - n.x) < 6) { col = cols[i]; break; }
-          }
-          if (!col) { col = { x: n.x, nodes: [] }; cols.push(col); }
-          col.nodes.push(n);
-          col.x = Math.min(col.x, n.x);
-        });
-      if (cols.length > 5) return null;
-      cols.sort(function (a, b) { return a.x - b.x; });
-      var rowTops = [];
-      hpNodes.forEach(function (n) {
-        if (rowTops.indexOf(n.y) < 0) rowTops.push(n.y);
-      });
-      rowTops.sort(function (a, b) { return a - b; });
-      var hpZone = zoneBoxFor(hpNodes, 32, 36, 34);
-      var zoneCenterY = hpZone.y + hpZone.h / 2;
-      var rowGaps = [];
-      for (var ri = 1; ri < rowTops.length; ri += 1) {
-        rowGaps.push((rowTops[ri - 1] + 78 + rowTops[ri]) / 2);
-      }
-      var busY = rowGaps.length
-        ? rowGaps.reduce(function (best, y) {
-            return Math.abs(y - zoneCenterY) < Math.abs(best - zoneCenterY) ? y : best;
-          }, rowGaps[0])
-        : zoneCenterY;
-      var ingressStartX = INT.cx + INT.ox + 28;
-      var ingressStartY = INT.cy + INT.oy + 14;
-      var ingress = [], report = [];
-      var inChannels = [], outChannels = [];
-      for (var ci = 0; ci < cols.length; ci++) {
-        var col = cols[ci];
-        var colLeft = Math.min.apply(null, col.nodes.map(function (n) { return n.x; }));
-        var colRight = Math.max.apply(null, col.nodes.map(function (n) { return n.x + n.w; }));
-        var inX = colLeft - 20;
-        var outX = colRight + 20;
-        if (inX <= INT.cx + INT.ox + 60) return null;
-        if (ci > 0) {
-          var prevOut = outChannels[ci - 1].x;
-          if (inX - prevOut < 6) return null;
-        }
-        if (ci < cols.length - 1) {
-          var nextColLeft = Math.min.apply(null, cols[ci + 1].nodes.map(function (n) { return n.x; }));
-          if (nextColLeft - outX < 6) return null;
-        }
-        inChannels.push({
-          x: inX,
-          minY: Math.min.apply(null, col.nodes.map(iconCenterY)),
-          maxY: Math.max.apply(null, col.nodes.map(iconCenterY)),
-          nodes: col.nodes,
-        });
-        outChannels.push({
-          x: outX,
-          minY: Math.min.apply(null, col.nodes.map(iconCenterY)),
-          maxY: Math.max.apply(null, col.nodes.map(iconCenterY)),
-          nodes: col.nodes,
-        });
-      }
-      // ingress: internet -> the honeypot zone's left edge at its adaptive
-      // centre line -> column channels -> node left edges. The entry sits on
-      // the zone boundary (not on a card row) and the feeder runs through a
-      // gap between rows.
-      ingress.push({ d: orthPath(ingressStartX, ingressStartY, hpZone.x, busY), flow: true });
-      ingress.push({ d: 'M' + hpZone.x + ' ' + busY + 'L' + inChannels[inChannels.length - 1].x + ' ' + busY, flow: true });
-      inChannels.forEach(function (ch) {
-        ingress.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
-        ch.nodes.forEach(function (n) {
-          var ib = iconBox(n), y = ib.y + ib.h / 2;
-          ingress.push({ d: 'M' + ch.x + ' ' + y + 'L' + ib.x + ' ' + y, dim: true });
-        });
-      });
-      // report: node right edges -> column channels -> zone right edge at the
-      // same adaptive centre line -> platform's left icon edge. No bottom rail
-      // and no right-side hook around the platform card.
-      report.push({ d: 'M' + outChannels[0].x + ' ' + busY + 'L' + (hpZone.x + hpZone.w) + ' ' + busY, flow: true });
-      var cb = coreIconBox();
-      var coreZone = coreZoneBox();
-      var reportSide = zoneSideAnchor(cb, coreZone, busY);
-      if (reportSide && (reportSide.y === cb.y || reportSide.y === cb.y + cb.h)) {
-        // Honeypot bus is below the platform zone: run under the panel and
-        // enter the platform icon from below, not through the left channel.
-        report.push({
-          d: roundedPolyline([
-            { x: hpZone.x + hpZone.w, y: busY },
-            { x: reportSide.x, y: busY },
-            reportSide,
-          ]),
-          flow: true,
-        });
+  // =========================================================================
+  // Zones
+  // =========================================================================
+  function renderZones() {
+    let html = '';
+    for (const z of ZONES) {
+      if (z.id === 'zone-hp' && !HONEYPOTS.length) continue;
+      if (z.id === 'zone-agent' && !AGENTS.length) continue;
+      const pTop = gridToIso(z.u1, z.v1), pRight = gridToIso(z.u2, z.v1);
+      const pBottom = gridToIso(z.u2, z.v2), pLeft = gridToIso(z.u1, z.v2);
+      const pts = `${pTop.x},${pTop.y} ${pRight.x},${pRight.y} ${pBottom.x},${pBottom.y} ${pLeft.x},${pLeft.y}`;
+      const tick = 0.28;
+      const corners = [
+        [gridToIso(z.u1 + tick, z.v1), pTop, gridToIso(z.u1, z.v1 + tick)],
+        [gridToIso(z.u2 - tick, z.v1), pRight, gridToIso(z.u2, z.v1 + tick)],
+        [gridToIso(z.u2 - tick, z.v2), pBottom, gridToIso(z.u2, z.v2 - tick)],
+        [gridToIso(z.u1 + tick, z.v2), pLeft, gridToIso(z.u1, z.v2 - tick)],
+      ];
+      const cornerPaths = corners.map(([a, b, c]) =>
+        `<polyline points="${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y}" fill="none" stroke="${z.corner}" stroke-width="1.35"/>`).join('');
+      let label = '';
+      if (z.labelEdge === 'top-right') {
+        const mid = gridToIso((z.u1 + z.u2) / 2, z.v1 - 0.16);
+        label = `<g transform="matrix(0.894,0.447,-0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
+          <rect x="-90" y="-10" width="180" height="20" rx="3" fill="rgba(10,12,16,0.74)" stroke="${z.stroke}" stroke-width="0.8"/>
+          <text x="0" y="4" text-anchor="middle" fill="${z.textColor}" font-size="12" font-weight="500">${esc(z.label)} · ${z.id === 'zone-portal' ? SYSTEMS.length : ''}</text></g>`;
+      } else if (z.labelEdge === 'bottom-left') {
+        const mid = gridToIso((z.u1 + z.u2) / 2, z.v2 + 0.22);
+        const count = z.id === 'zone-hp' ? HONEYPOTS.length : '';
+        label = `<g transform="matrix(0.894,0.447,-0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
+          <rect x="-108" y="-10" width="216" height="20" rx="3" fill="rgba(10,12,16,0.74)" stroke="${z.stroke}" stroke-width="0.8"/>
+          <text x="0" y="4" text-anchor="middle" fill="${z.textColor}" font-size="12" font-weight="500">${esc(z.label)}${count !== '' ? ' · ' + count : ''}</text></g>`;
       } else {
-        var coreLeftX = cb.x, coreCenterY = cb.y + cb.h / 2, coreChannelX = cb.x - 74;
-        report.push({
-          d: 'M' + (hpZone.x + hpZone.w) + ' ' + busY +
-            'L' + coreChannelX + ' ' + busY +
-            'L' + coreChannelX + ' ' + coreCenterY +
-            'L' + coreLeftX + ' ' + coreCenterY,
-          flow: true,
-        });
+        const mid = gridToIso(z.u2 + 0.22, (z.v1 + z.v2) / 2);
+        label = `<g transform="matrix(0.894,-0.447,0.894,0.447,${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
+          <rect x="-86" y="-10" width="172" height="20" rx="3" fill="rgba(10,12,16,0.74)" stroke="${z.stroke}" stroke-width="0.8"/>
+          <text x="0" y="4" text-anchor="middle" fill="${z.textColor}" font-size="12" font-weight="500">${esc(z.label)} · ${AGENTS.length}</text></g>`;
       }
-      outChannels.forEach(function (ch) {
-        report.push({ d: 'M' + ch.x + ' ' + ch.minY + 'L' + ch.x + ' ' + ch.maxY, flow: true });
-        ch.nodes.forEach(function (n) {
-          var ib = iconBox(n), y = ib.y + ib.h / 2;
-          report.push({ d: 'M' + (ib.x + ib.w) + ' ' + y + 'L' + ch.x + ' ' + y, dim: true });
-        });
-      });
-      return { ingress: ingress, report: report };
+      html += `<g data-zone="${z.id}">
+        <polygon points="${pts}" fill="${z.fill}" stroke="${z.stroke}" stroke-width="1" stroke-dasharray="4 4"/>
+        ${cornerPaths}${label}
+      </g>`;
     }
+    ZONES_LAYER.innerHTML = html;
+  }
 
-    function drawEdgesRaw() {
-      // Edge pool: one slot per rendered link, base + optional flow path.
-      // Inbound links (internet -> agent/honeypot) render dim without flow;
-      // capture/report links (-> platform) carry the marching pulse.
-      var edgePool = edgeLayer.__pool || (edgeLayer.__pool = []);
-      var i = 0;
-      function emit(d, dim, withFlow, red) {
-        var p = edgeSlot(i++);
-        p.base.setAttribute('d', d);
-        p.base.setAttribute('class', 'edge' + (dim ? ' dim' : '') + (red ? ' edge-agent' : ''));
-        p.base.style.display = '';
-        p.flow.setAttribute('class', 'edge-flow' + (red ? ' edge-flow-agent' : ''));
-        if (withFlow) {
-          p.flow.setAttribute('d', d);
-          p.flow.style.display = '';
-        } else {
-          p.flow.style.display = 'none';
-        }
-      }
-      // Every node-to-node wire is routed from its current geometry: the
-      // shortest orthogonal path between facing icon sides, around the other
-      // cards/icons. Dragging any node therefore picks the minimal route.
-      var orderedSys = sysNodes.slice().sort(function (a, b) { return a.x - b.x; });
-      var intX = INT.cx + INT.ox + 28, intY = INT.cy + INT.oy + 14;
-      var intIcon = intIconBox();
-      orderedSys.forEach(function (n) {
-        var ib = iconBox(n);
-        emit(minimalLinkPath(intIcon, ib, 'int', 'sys', null, n) ||
-          pathPointToSide(intX, intY, ib, 'left'), false, true);
-      });
-      if (orderedSys.length) {
-        var coreIcon = coreIconBox();
-        orderedSys.forEach(function (n) {
-          var ib = iconBox(n);
-          emit(minimalLinkPath(ib, coreIcon, 'sys', 'core', n, null) ||
-            pathBoxToPoint(ib, coreIcon.x, coreIcon.y + coreIcon.h / 2), false, true);
-        });
-      }
-      var linkedAgents = [], freeAgents = [];
-      agentNodes.forEach(function (n) {
-        var sys = null;
-        if (n.a.system_id != null) {
-          for (var s = 0; s < sysNodes.length; s++) {
-            if (sysNodes[s].sys.id === n.a.system_id) { sys = sysNodes[s]; break; }
-          }
-        }
-        if (sys) linkedAgents.push({ n: n, sys: sys });
-        else freeAgents.push(n);
-      });
-      linkedAgents.forEach(function (item) {
-        var path = minimalLinkPath(iconBox(item.sys), iconBox(item.n), 'sys', 'agent', item.sys, item.n);
-        emit(path || pathBetween(item.sys, item.n), false, true, true);
-      });
-      freeAgents.forEach(function (n) {
-        var ib = iconBox(n);
-        emit(minimalLinkPath(intIcon, ib, 'int', 'agent', null, n) ||
-          pathPointToSide(intX, intY, ib, 'left'), true, false);
-      });
-      var hpBuses = dualHoneypotBuses();
-      if (hpBuses) {
-        hpBuses.ingress.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
-        hpBuses.report.forEach(function (seg) { emit(seg.d, !!seg.dim, !!seg.flow); });
-      } else {
-        var fallbackCore = coreIconBox();
-        hpNodes.forEach(function (n) {
-          // custom scatter: connect directly to the platform icon
-          var ib = iconBox(n);
-          emit(pathBoxToPoint(ib, fallbackCore.x, fallbackCore.y + fallbackCore.h / 2), false, true);
-        });
-      }
-      for (; i < edgePool.length; i++) {
-        edgePool[i].base.style.display = 'none';
-        edgePool[i].flow.style.display = 'none';
+  // =========================================================================
+  // Edges — recomputed from current u/v on every render/drag.
+  // =========================================================================
+  function gridPoint(n) { return { u: n.u, v: n.v }; }
+  function edgeWaypoints(sourceId, targetId, kind) {
+    const s = NODE_BY_ID[sourceId], t = NODE_BY_ID[targetId];
+    if (!s || !t) return [];
+    if (kind === 'hp-ingress') {
+      return [gridPoint(s), { u: s.u, v: 4.65 }, { u: t.u, v: 4.65 }, gridPoint(t)];
+    }
+    if (kind === 'hp-report') {
+      return [gridPoint(s), { u: s.u, v: 11.15 }, { u: 5.75, v: 11.15 }, { u: 5.75, v: t.v }, gridPoint(t)];
+    }
+    if (kind === 'portal-core') {
+      return [gridPoint(s), { u: 5.35, v: s.v }, { u: 5.35, v: t.v }, gridPoint(t)];
+    }
+    if (kind === 'agent') {
+      return [gridPoint(s), { u: t.u, v: s.v }, gridPoint(t)];
+    }
+    return [gridPoint(s), { u: s.u, v: t.v }, gridPoint(t)];
+  }
+
+  function buildEdges() {
+    const edges = [];
+    const portals = NODES.filter(n => n.type === 'portal');
+    const hps = NODES.filter(n => n.type === 'hp');
+    const agents = NODES.filter(n => n.type === 'agent');
+    portals.forEach(function (p, i) {
+      edges.push({ id: 'e-int-portal-' + i, source: 'internet', target: p.id, kind: 'risk',
+        label: T.entryEdge, labelT: 0.50, mode: 'int-portal' });
+      edges.push({ id: 'e-portal-core-' + i, source: p.id, target: 'core', kind: 'warning',
+        label: T.reportEdge, labelT: 0.52, mode: 'portal-core' });
+    });
+    agents.forEach(function (a, i) {
+      const src = a.agent && a.agent.system_id != null
+        ? (portals.find(p => p.system && String(p.system.id) === String(a.agent.system_id)) || NODE_BY_ID['internet'])
+        : NODE_BY_ID['internet'];
+      edges.push({ id: 'e-agent-' + i, source: src.id, target: a.id, kind: 'risk',
+        label: T.counterEdge, labelT: 0.54, mode: 'agent' });
+    });
+    hps.forEach(function (h, i) {
+      edges.push({ id: 'e-hp-in-' + i, source: 'internet', target: h.id, kind: 'neutral',
+        label: i === 0 ? T.attackEdge : '', labelT: 0.22, mode: 'hp-ingress' });
+      edges.push({ id: 'e-hp-out-' + i, source: h.id, target: 'core', kind: 'warning',
+        label: i === 0 ? T.telemetryEdge : '', labelT: 0.45, mode: 'hp-report' });
+    });
+    return edges;
+  }
+
+  function renderEdges(edges) {
+    let html = '', labels = '';
+    for (const e of edges) {
+      const grid = edgeWaypoints(e.source, e.target, e.mode);
+      const pts = grid.map(p => gridToIso(p.u, p.v));
+      const d = buildRoundedPath(pts, 15);
+      const labelMid = e.label ? polylineMidpoint(pts, e.labelT || 0.5) : null;
+      html += `<g class="topo-dimmable" data-edge-id="${esc(e.id)}" data-source="${esc(e.source)}" data-target="${esc(e.target)}">
+        <path d="${d}" fill="none" stroke="${e.kind === 'risk' ? 'rgba(208,108,134,0.82)' : e.kind === 'warning' ? 'rgba(216,184,114,0.78)' : 'rgba(255,255,255,0.18)'}"
+          stroke-width="${e.kind === 'neutral' ? 1.05 : 1.25}" stroke-linecap="round"${e.kind === 'neutral' ? ' class="edge-neutral-dash"' : e.kind === 'risk' ? ' class="edge-risk-flow"' : ''}/>
+      </g>`;
+      if (labelMid) {
+        labels += `<div class="edge-pill ${e.kind} topo-dimmable" data-edge-pill="${esc(e.id)}" data-source="${esc(e.source)}" data-target="${esc(e.target)}"
+          style="left:${labelMid.x.toFixed(1)}px;top:${labelMid.y.toFixed(1)}px">${esc(e.label)}</div>`;
       }
     }
-    function edgeSlot(i) {
-      var pool = edgeLayer.__pool || (edgeLayer.__pool = []);
-      while (pool.length <= i) {
-        var idx = pool.length;
-        var pair = {
-          base: el('path', { class: 'edge' }, edgeLayer),
-          flow: el('path', { class: 'edge-flow' }, edgeLayer),
-        };
-        pair.flow.style.animationDelay = (-((idx * 0.7) % 2.4)).toFixed(2) + 's';
-        pool.push(pair);
-      }
-      return pool[i];
+    EDGES_LAYER.innerHTML = html;
+    EDGE_LABELS.innerHTML = labels;
+  }
+
+  // =========================================================================
+  // Nodes / cards
+  // =========================================================================
+  function pedestalSvg(n) {
+    if (n.hit) {
+      return `<g class="hit-ring-pulse">
+        <ellipse cx="0" cy="6" rx="44" ry="22" fill="url(#topoHitGlow)"/>
+        <polygon points="0,-19 34,0 0,19 -34,0" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.60)" stroke-width="1.2" filter="url(#topoGlowSoft)"/>
+        <polygon points="0,-13 24,0 0,13 -24,0" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="0.8"/>
+      </g>`;
     }
+    return `<ellipse cx="0" cy="7" rx="30" ry="15" fill="url(#topoNodeShadow)"/>
+      <polygon points="0,-14 26,0 0,14 -26,0" fill="rgba(255,255,255,0.015)" stroke="rgba(255,255,255,0.09)" stroke-width="0.8"/>`;
+  }
 
-    function drawInternet() {
-      var holder = el('g', { class: 'anchor' });
-      INT.holder = holder;
-      holder.setAttribute('transform', 'translate(' + INT.ox + ',' + INT.oy + ')');
-      el('rect', { x: INT.cx - 86, y: INT.cy - 92, width: 172, height: 140, fill: 'transparent',
-        style: 'pointer-events:all' }, holder);
-      if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(holder, INT.cx, INT.cy + 14, 'internet-hub', {
-          prefix: 'tpiso', isHit: false, accent: 'var(--theme-accent, #3b82f6)', scale: 1.15,
-        });
-      }
-      var cardX = INT.cx - 78, cardY = INT.cy - 80, cardW = 156, cardH = 44;
-      el('line', {
-        x1: INT.cx, y1: INT.cy - 18, x2: INT.cx, y2: cardY + cardH + 2,
-        stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
-      }, holder);
-      el('circle', { cx: INT.cx, cy: cardY + cardH + 2, r: 1.7, fill: 'var(--theme-accent, #3b82f6)' }, holder);
-      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, holder);
-      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: 'var(--theme-accent, #3b82f6)' }, holder);
-      var t = el('text', { x: cardX + 21, y: cardY + 20, class: 'name' }, holder);
-      t.textContent = {{ _('互联网 / 攻击者') | tojson }};
-      var sub = el('text', { x: cardX + 12, y: cardY + 35, class: 'meta' }, holder);
-      sub.textContent = '0.0.0.0/0 · External';
-      return holder;
+  function cardBadge(n) {
+    if (!n.badge) return '';
+    return `<span class="node-badge ${esc(n.badgeType || '')}">${esc(n.badge)}</span>`;
+  }
+  function renderCards(nodes) {
+    return nodes.map(function (n) {
+      const pos = gridToIso(n.u, n.v);
+      const cls = `node-card ${n.type} ${n.hit ? 'is-hit' : ''}`;
+      return `<div class="${cls}" data-node-id="${esc(n.id)}" tabindex="0"
+        style="left:${pos.x.toFixed(1)}px;top:${(pos.y - n.stemHeight - 4).toFixed(1)}px;z-index:${n.hit ? 24 : 12};">
+        <div class="row1">
+          <span class="name"><span class="dot" style="background:${n.dot}"></span>${esc(n.name)}</span>
+          ${cardBadge(n)}
+        </div>
+        <div class="row2"><span class="sub">${esc(n.subtitle)}</span></div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderNodes(edges) {
+    const sorted = NODES.filter(n => !(n.type === 'agent' && !AGENTS.length)).slice().sort((a, b) => (a.u + a.v) - (b.u + b.v));
+    let nodesSvg = '', tethers = '';
+    for (const n of sorted) {
+      const pos = gridToIso(n.u, n.v);
+      nodesSvg += `<g class="topo-node topo-dimmable" data-node-id="${esc(n.id)}" transform="translate(${pos.x.toFixed(1)},${pos.y.toFixed(1)})">
+        ${pedestalSvg(n)}
+        <g transform="translate(0,-6)">${renderIsoIcon(n.icon)}</g>
+      </g>`;
+      const cardY = pos.y - n.stemHeight;
+      tethers += `<g class="topo-dimmable" data-tether-id="${esc(n.id)}">
+        <line x1="${pos.x.toFixed(1)}" y1="${(pos.y - 18).toFixed(1)}" x2="${pos.x.toFixed(1)}" y2="${cardY.toFixed(1)}"
+          stroke="${n.hit ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.13)'}" stroke-width="1" stroke-dasharray="${n.hit ? '' : '2 2'}"/>
+        <circle cx="${pos.x.toFixed(1)}" cy="${cardY.toFixed(1)}" r="1.8" fill="${n.hit ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.28)'}"/>
+      </g>`;
     }
-    function startGlobe() {}
-    function syncGlobeCanvas() {}
-    function drawCore() {
-      var cx = CORE.cx, cy = CORE.cy;
-      var holder = el('g', { class: 'anchor' });
-      CORE.holder = holder;
-      holder.setAttribute('transform', 'translate(' + CORE.ox + ',' + CORE.oy + ')');
-      var g = el('g', {}, holder);
-      el('rect', { x: cx - 94, y: cy - 94, width: 188, height: 146, fill: 'transparent',
-        style: 'pointer-events:all' }, g);
-      if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(g, cx, cy + 16, 'k8s-worker', {
-          prefix: 'tpiso', isHit: true, accent: 'var(--theme-accent, #3b82f6)', scale: 1.18,
-        });
-      }
-      var cardX = cx - 86, cardY = cy - 92, cardW = 172, cardH = 64;
-      el('line', {
-        x1: cx, y1: cy - 4, x2: cx, y2: cardY + cardH + 2,
-        stroke: 'var(--iso-tether)', 'stroke-width': 1,
-      }, g);
-      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.8, fill: 'var(--theme-accent, #3b82f6)' }, g);
-      el('rect', {
-        class: 'iso-card core-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9,
-        style: 'stroke:var(--theme-accent, #3b82f6);stroke-opacity:.55',
-      }, g);
-      el('circle', { cx: cardX + 12, cy: cardY + 16, r: 3, fill: 'var(--theme-accent, #3b82f6)' }, g);
-      var t = el('text', { x: cardX + 21, y: cardY + 20, class: 'name' }, g);
-      t.textContent = {{ _('AgentCapture 平台') | tojson }};
-      var sub = el('text', { x: cardX + 12, y: cardY + 36, class: 'meta' }, g);
-      sub.textContent = 'Control Plane · Core';
-      var ip = el('text', { x: cardX + 12, y: cardY + 52, class: 'meta',
-        style: 'fill:var(--foreground);font-size:9.5px' }, g);
-      ip.textContent = 'IP · ' + PLATFORM_IP;
-      return g;
+    NODES_LAYER.innerHTML = nodesSvg;
+    TETHERS_LAYER.innerHTML = tethers;
+    NODE_CARDS.innerHTML = renderCards(sorted);
+    bindNodeInteractions();
+    applySearch();
+    applySpotlight();
+  }
+
+  // =========================================================================
+  // Interactions — free node drag in iso space, selection, spotlight
+  // =========================================================================
+  const state = { selected: null, hovered: null, search: '', drag: null, pan: null,
+    suppressClick: false, tx: 0, ty: 0, scale: 0.85 };
+  let currentEdges = [];
+
+  function applySearch() {
+    const q = state.search.trim().toLowerCase();
+    const matches = new Set();
+    if (q) {
+      NODES.forEach(function (n) {
+        const hay = `${n.name} ${n.subtitle} ${n.id}`.toLowerCase();
+        if (hay.indexOf(q) >= 0) matches.add(n.id);
+      });
     }
+    document.querySelectorAll('#topo-stage [data-node-id]').forEach(function (el) {
+      const id = el.getAttribute('data-node-id');
+      el.classList.toggle('topo-dimmed', Boolean(q) && !matches.has(id));
+    });
+    document.querySelectorAll('#topo-stage [data-tether-id]').forEach(function (el) {
+      const id = el.getAttribute('data-tether-id');
+      el.classList.toggle('topo-dimmed', Boolean(q) && !matches.has(id));
+    });
+    document.querySelectorAll('#topo-stage [data-edge-id], #topo-stage [data-edge-pill]').forEach(function (el) {
+      const s = el.getAttribute('data-source'), t = el.getAttribute('data-target');
+      el.classList.toggle('topo-dimmed', Boolean(q) && !matches.has(s) && !matches.has(t));
+    });
+    const summary = q ? `${T.matchLabel} ${matches.size} / ${NODES.length}` : `${T.nodesLabel} ${NODES.length} · ${T.portalsLabel} ${SYSTEMS.length} · ${T.hpLabel} ${HONEYPOTS.length} · ${T.agentsLabel} ${AGENTS.length}`;
+    document.getElementById('topoSummary').textContent = summary;
+    const counts = document.getElementById('topoCounts');
+    if (counts) {
+      counts.innerHTML = `${T.entryEdge} <b>1</b> · ${T.portalsLabel} <b>${SYSTEMS.length}</b> · ${T.hpLabel} <b>${HONEYPOTS.length}</b> · ${T.agentsLabel} <b>${AGENTS.length}</b>`;
+    }
+  }
 
-    drawInternet();
-    drawCore();
-    drawEdges();
+  function applySpotlight() {
+    const focus = state.hovered || state.selected;
+    if (!focus) {
+      document.querySelectorAll('#topo-stage .topo-dimmed').forEach(function (el) { el.classList.remove('topo-dimmed'); });
+      applySearch();
+      return;
+    }
+    const active = new Set([focus]);
+    currentEdges.forEach(function (e) {
+      if (e.source === focus) active.add(e.target);
+      if (e.target === focus) active.add(e.source);
+    });
+    document.querySelectorAll('#topo-stage [data-node-id]').forEach(function (el) {
+      el.classList.toggle('topo-dimmed', !active.has(el.getAttribute('data-node-id')));
+    });
+    document.querySelectorAll('#topo-stage [data-tether-id]').forEach(function (el) {
+      el.classList.toggle('topo-dimmed', !active.has(el.getAttribute('data-tether-id')));
+    });
+    document.querySelectorAll('#topo-stage [data-edge-id], #topo-stage [data-edge-pill]').forEach(function (el) {
+      const s = el.getAttribute('data-source'), t = el.getAttribute('data-target');
+      el.classList.toggle('topo-dimmed', !(s === focus || t === focus));
+    });
+  }
 
-    sysNodes.forEach(function (n) {
-      var g = el('g', { class: 'node', id: 'node-' + n.sys.id });
-      n.g = g;
-      g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
-      var dotColor = n.sys.enabled ? 'var(--success, #34d399)' : 'var(--warning, #f59e0b)';
-      var iconCx = n.w / 2, iconCy = n.h - 18;
-      if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(g, iconCx, iconCy, n.sys.enabled ? 'gateway-cyan' : 'gateway-red', {
-          prefix: 'tpiso', isHit: false, accent: dotColor, scale: 0.88,
-        });
-      }
-      var cardX = 5, cardY = 2, cardW = n.w - 10, cardH = 58;
-      el('line', {
-        x1: iconCx, y1: iconCy - 30, x2: iconCx, y2: cardY + cardH + 2,
-        stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
-      }, g);
-      el('circle', { cx: iconCx, cy: cardY + cardH + 2, r: 1.6, fill: dotColor }, g);
-      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 9 }, g);
-      el('circle', { cx: cardX + 12, cy: cardY + 17, r: 3, fill: dotColor }, g);
-      var name = el('text', { x: cardX + 21, y: cardY + 21, class: 'name' }, g);
-      name.textContent = n.sys.name.length > 14 ? n.sys.name.slice(0, 13) + '…' : n.sys.name;
-      var domain = el('text', { x: cardX + 12, y: cardY + 38, class: 'meta' }, g);
-      var domStr = n.sys.domain || '';
-      domain.textContent = domStr.length > 22 ? domStr.slice(0, 21) + '…' : domStr;
-      var st = el('text', { x: cardX + 12, y: cardY + 54, class: 'badge',
-        style: 'fill:' + dotColor }, g);
-      st.textContent = n.sys.enabled ? {{ _('运行中') | tojson }} : {{ _('已暂停') | tojson }};
-      if (n.sys.configs.length) {
-        var count = String(n.sys.configs.length);
-        var bw = 28 + count.length * 7;
-        el('rect', { x: cardX + cardW - bw - 8, y: cardY + 40, width: bw, height: 16, rx: 4,
-          style: 'fill:rgba(59,130,246,0.12);stroke:rgba(59,130,246,0.35);stroke-width:0.8' }, g);
-        var cnt = el('text', { x: cardX + cardW - 8 - bw / 2, y: cardY + 51, 'text-anchor': 'middle', class: 'cfg',
-          style: 'fill:var(--theme-accent, #3b82f6)' }, g);
-        cnt.textContent = count + ' 配置';
-      }
-
-      // ── drag (move/up on window: gestures survive leaving bounds) ──
-      var drag = null;
-      g.addEventListener('pointerdown', function (ev) {
-        drag = { cx: ev.clientX, cy: ev.clientY, ox: n.x, oy: n.y, moved: false };
+  function bindNodeInteractions() {
+    document.querySelectorAll('#topo-stage [data-node-id]').forEach(function (el) {
+      if (el.__topoBound) return;
+      el.__topoBound = true;
+      el.addEventListener('pointerdown', function (ev) {
+        if (ev.button !== 0) return;
+        const id = el.getAttribute('data-node-id');
+        const n = NODE_BY_ID[id];
+        if (!n) return;
+        ev.stopPropagation();
         ev.preventDefault();
+        state.drag = { id: id, startX: ev.clientX, startY: ev.clientY, u0: n.u, v0: n.v, moved: false };
       });
-      window.addEventListener('pointermove', function (ev) {
-        if (!drag) return;
-        var k = worldPerPx();
-        var dxw = (ev.clientX - drag.cx) * k.x, dyw = (ev.clientY - drag.cy) * k.y;
-        if (Math.abs(ev.clientX - drag.cx) + Math.abs(ev.clientY - drag.cy) > 4) drag.moved = true;
-        // no bounds: nodes follow the pointer freely (pan to recover strays)
-        n.x = drag.ox + dxw;
-        n.y = drag.oy + dyw;
-        renderGuides(snapGuides(n, n.w, n.h));
-        g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-        drawEdges();
+      el.addEventListener('mouseenter', function () { state.hovered = el.getAttribute('data-node-id'); applySpotlight(); });
+      el.addEventListener('mouseleave', function () { state.hovered = null; applySpotlight(); });
+      el.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (state.suppressClick) { state.suppressClick = false; return; }
+        openInspector(el.getAttribute('data-node-id'));
       });
-      window.addEventListener('pointerup', function () {
-        if (!drag) return;
-        var wasDrag = drag;
-        drag = null;
-        renderGuides([]);
-        if (wasDrag.moved) {
-          fetchSaveLayout();
-        } else {
-          select(n.sys.id);
-        }
-      });
-
-      // ── palette drop target ──────────────────────────────────────
-      g.addEventListener('dragover', function (ev) { ev.preventDefault(); g.classList.add('droptgt'); });
-      g.addEventListener('dragleave', function () { g.classList.remove('droptgt'); });
-      g.addEventListener('drop', function (ev) {
-        ev.preventDefault();
-        g.classList.remove('droptgt');
-        var type = ev.dataTransfer.getData('text/decoy-type');
-        select(n.sys.id);
-        if (type) {
-          var sel = document.getElementById('dtype-' + n.sys.id);
-          if (sel) sel.value = type;
-        }
-        var nameInput = document.querySelector('#insp-' + n.sys.id + ' input[name="name"]');
-        if (nameInput) nameInput.focus();
+      el.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); openInspector(el.getAttribute('data-node-id')); }
       });
     });
+  }
 
-    // ── online agent hosts (top row) ────────────────────────────────
-    function collectLayout() {
-      var layout = { __v: LAYOUT_VERSION };
-      sysNodes.forEach(function (sn) { layout[sn.sys.id] = [Math.round(sn.x), Math.round(sn.y)]; });
-      agentNodes.forEach(function (an) { layout['agent:' + an.a.id] = [Math.round(an.x), Math.round(an.y)]; });
-      hpNodes.forEach(function (hn) {
-        layout['hp:' + hn.hp.key] = {
-          x: Math.round(hn.x), y: Math.round(hn.y), alias: hn.alias || '',
-        };
-      });
-      layout.int = [Math.round(INT.ox), Math.round(INT.oy)];
-      layout.core = [Math.round(CORE.ox), Math.round(CORE.oy)];
-      return layout;
+  window.addEventListener('pointermove', function (ev) {
+    if (state.pan) {
+      state.tx = state.pan.tx + (ev.clientX - state.pan.x);
+      state.ty = state.pan.ty + (ev.clientY - state.pan.y);
+      applyTransform();
+      return;
     }
-    function fetchSaveLayout() {
-      fetch('/admin/internet-topology/layout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layout: collectLayout() }),
-      }).catch(function () {});
+    if (!state.drag) return;
+    const dx = (ev.clientX - state.drag.startX) / state.scale;
+    const dy = (ev.clientY - state.drag.startY) / state.scale;
+    if (Math.abs(dx) + Math.abs(dy) > 4) state.drag.moved = true;
+    if (!state.drag.moved) return;
+    const n = NODE_BY_ID[state.drag.id];
+    if (!n) return;
+    const d = isoToGrid(dx, dy);
+    n.u = state.drag.u0 + d.u;
+    n.v = state.drag.v0 + d.v;
+    renderGraph();
+  });
+  function endPointer() {
+    if (state.drag) {
+      const n = NODE_BY_ID[state.drag.id];
+      const moved = state.drag.moved;
+      if (moved && n) {
+        saveLayout();
+        state.suppressClick = true;
+        setTimeout(function () { state.suppressClick = false; }, 0);
+      }
+      state.drag = null;
     }
-    // endpoint anchors (internet / platform) are draggable too: offsets
-    // shift the drawn group and every edge anchor follows
-    function attachAnchorDrag(state, w, h, anchorKey) {
-      var drag = null;
-      state.w = w; state.h = h; state.anchorKey = anchorKey;
-      state.holder.addEventListener('pointerdown', function (ev) {
-        drag = { cx: ev.clientX, cy: ev.clientY, ox: state.ox, oy: state.oy };
-        ev.preventDefault();
-      });
-      window.addEventListener('pointermove', function (ev) {
-        if (!drag) return;
-        var k = worldPerPx();
-        state.ox = drag.ox + (ev.clientX - drag.cx) * k.x;
-        state.oy = drag.oy + (ev.clientY - drag.cy) * k.y;
-        var proxy = { x: state.cx + state.ox - w / 2, y: state.cy + state.oy - h / 2, anchorKey: anchorKey };
-        renderGuides(snapGuides(proxy, w, h));
-        state.ox = proxy.x - state.cx + w / 2;
-        state.oy = proxy.y - state.cy + h / 2;
-        state.holder.setAttribute('transform', 'translate(' + state.ox + ',' + state.oy + ')');
-        drawEdges();
-      });
-      window.addEventListener('pointerup', function () {
-        if (!drag) return;
-        drag = null;
-        renderGuides([]);
-        fetchSaveLayout();
-      });
-    }
+    if (state.pan) state.pan = null;
+    VIEWPORT.classList.remove('is-panning');
+  }
+  window.addEventListener('pointerup', endPointer);
 
-    // shared mini-node drag (same window-level gesture pattern)
-    function attachMiniDrag(g, n, onClick) {
-      var drag = null;
-      g.addEventListener('pointerdown', function (ev) {
-        drag = { cx: ev.clientX, cy: ev.clientY, ox: n.x, oy: n.y, moved: false };
-        ev.preventDefault();
-      });
-      window.addEventListener('pointermove', function (ev) {
-        if (!drag) return;
-        var k = worldPerPx();
-        var dxw = (ev.clientX - drag.cx) * k.x, dyw = (ev.clientY - drag.cy) * k.y;
-        if (Math.abs(ev.clientX - drag.cx) + Math.abs(ev.clientY - drag.cy) > 4) drag.moved = true;
-        // no bounds: nodes follow the pointer freely (pan to recover strays).
-        // The counter-control panel and entry rail follow the agent; fitView
-        // expands the viewBox so no artificial top limit is needed.
-        n.x = drag.ox + dxw;
-        n.y = drag.oy + dyw;
-        renderGuides(snapGuides(n, n.w, n.h));
-        g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-        drawEdges();
-      });
-      window.addEventListener('pointerup', function () {
-        if (!drag) return;
-        var wasDrag = drag;
-        drag = null;
-        renderGuides([]);
-        if (wasDrag.moved) fetchSaveLayout();
-        else onClick();
-      });
-    }
-    agentNodes.forEach(function (n) {
-      var g = el('g', { class: 'node agent-node' });
-      n.g = g;
-      g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      var title = el('title', {}, g);
-      title.textContent = (n.a.kind === 'c2' ? 'C2 Agent' : 'Managed Beacon') + ' · ' + n.a.id;
-      if (n.a.system_domain) {
-        title.textContent += ' · ' + {{ _('上线于') | tojson }} + ' ' + n.a.system_domain;
-      }
-      el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
-      var iconCx = n.w / 2, iconCy = n.h - 16;
-      if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(g, iconCx, iconCy, 'iam-prism', {
-          prefix: 'tpiso', isHit: true, accent: '#f43f5e', scale: 0.72,
-        });
-      }
-      var cardX = 5, cardY = 2, cardW = n.w - 10, cardH = 44;
-      el('line', {
-        x1: iconCx, y1: iconCy - 28, x2: iconCx, y2: cardY + cardH + 2,
-        stroke: 'rgba(220,120,148,0.55)', 'stroke-width': 1,
-      }, g);
-      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 8 }, g);
-      el('circle', { cx: cardX + 10, cy: cardY + 15, r: 2.8, fill: '#f43f5e' }, g);
-      var label = el('text', { x: cardX + 18, y: cardY + 19, class: 'name', style: 'font-size:11px' }, g);
-      label.textContent = n.a.label.length > 12 ? n.a.label.slice(0, 11) + '…' : n.a.label;
-      var ip = el('text', { x: cardX + 10, y: cardY + 35, class: 'meta', style: 'fill:#f43f5e' }, g);
-      ip.textContent = n.a.ip;
-      attachMiniDrag(g, n, function () {
-        window.location.assign(n.a.kind === 'c2'
-          ? '/admin/c2/agents/' + n.a.id : '/admin/c2/console');
+  VIEWPORT.addEventListener('pointerdown', function (ev) {
+    if (ev.button !== 0) return;
+    if (ev.target.closest('.node-card') || ev.target.closest('[data-node-id]')) return;
+    if (ev.target.closest('.hud-capsule') || ev.target.closest('#topoInspector')) return;
+    state.pan = { x: ev.clientX, y: ev.clientY, tx: state.tx, ty: state.ty };
+    VIEWPORT.classList.add('is-panning');
+  });
+  VIEWPORT.addEventListener('wheel', function (ev) {
+    ev.preventDefault();
+    const rect = VIEWPORT.getBoundingClientRect();
+    zoomAt(ev.clientX - rect.left, ev.clientY - rect.top, ev.deltaY < 0 ? 1.1 : 1 / 1.1);
+  }, { passive: false });
+
+  // =========================================================================
+  // Pan / zoom / fit
+  // =========================================================================
+  function applyTransform() {
+    WORLD.style.transform = `translate3d(${state.tx.toFixed(1)}px,${state.ty.toFixed(1)}px,0) scale(${state.scale.toFixed(4)})`;
+    GRID_PATTERN.setAttribute('patternTransform', `translate(${state.tx.toFixed(1)} ${state.ty.toFixed(1)}) scale(${state.scale.toFixed(4)})`);
+    document.getElementById('topoZoomPct').textContent = Math.round(state.scale * 100) + '%';
+  }
+  function sceneBounds() {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    function add(x, y) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
+    ZONES.forEach(function (z) {
+      [[z.u1,z.v1],[z.u2,z.v1],[z.u2,z.v2],[z.u1,z.v2]].forEach(function (p) {
+        const s = gridToIso(p[0], p[1]); add(s.x, s.y);
       });
     });
-    attachAnchorDrag(INT, 92, 92, 'int');
-    attachAnchorDrag(CORE, 80, 80, 'core');
-
-    // ── running honeypots: 2.5D Obsidian hardware pedestals + floating cards ──
-    hpNodes.forEach(function (n) {
-      var g = el('g', { class: 'node' });
-      n.g = g;
-      g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      var title = el('title', {}, g);
-      title.textContent = {{ _('蜜罐服务') | tojson }} + ' · ' + n.hp.name + ' · ' + {{ _('单击编辑') | tojson }};
-      el('rect', { x: 0, y: 0, width: n.w, height: n.h, fill: 'transparent' }, g);
-      var cx = n.w / 2;
-      if (window.IsoTopo) {
-        IsoTopo.drawPedestalNode(g, cx, n.h - 14, IsoTopo.iconForService(n.hp.key, n.hp.kind), {
-          prefix: 'tpiso', isHit: false, accent: 'var(--warning, #f59e0b)', scale: 0.78,
-        });
-      }
-      var cardX = 4, cardY = 2, cardW = n.w - 8, cardH = 36;
-      el('line', {
-        x1: cx, y1: n.h - 30, x2: cx, y2: cardY + cardH + 2,
-        stroke: 'var(--iso-tether)', 'stroke-width': 1, 'stroke-dasharray': '2 2',
-      }, g);
-      el('circle', { cx: cx, cy: cardY + cardH + 2, r: 1.5, fill: 'var(--warning, #f59e0b)' }, g);
-      el('rect', { class: 'iso-card', x: cardX, y: cardY, width: cardW, height: cardH, rx: 7 }, g);
-      el('circle', { cx: cardX + 10, cy: cardY + 13, r: 2.5, fill: 'var(--warning, #f59e0b)' }, g);
-      var name = el('text', { x: cardX + 18, y: cardY + 16, class: 'name', style: 'font-size:10.5px' }, g);
-      n.labelEl = name;
-      var shown = n.alias || n.hp.name;
-      name.textContent = shown.length > 13 ? shown.slice(0, 12) + '…' : shown;
-      var st = el('text', { x: cardX + 10, y: cardY + 30, class: 'meta', style: 'fill:var(--success, #34d399);font-size:9px' }, g);
-      st.textContent = (n.hp.port ? (':' + n.hp.port + ' · ') : '') + {{ _('运行中') | tojson }};
-      attachMiniDrag(g, n, function () {
-        openHpInspector(n);
-      });
+    NODES.forEach(function (n) {
+      const s = gridToIso(n.u, n.v);
+      add(s.x - 90, s.y - n.stemHeight - 52); add(s.x + 90, s.y + 38);
     });
+    return { x0: minX - 50, y0: minY - 50, x1: maxX + 50, y1: maxY + 60 };
+  }
+  function fitView() {
+    const rect = VIEWPORT.getBoundingClientRect();
+    const b = sceneBounds();
+    const sceneW = Math.max(240, b.x1 - b.x0);
+    const sceneH = Math.max(220, b.y1 - b.y0);
+    const padX = rect.width < 700 ? 20 : 40;
+    const padTop = 56, padBottom = 46;
+    const availW = Math.max(240, rect.width - padX * 2);
+    const availH = Math.max(220, rect.height - padTop - padBottom);
+    state.scale = Math.min(1.05, Math.max(0.30, Math.min(availW / sceneW, availH / sceneH)));
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    state.tx = rect.width / 2 - cx * state.scale;
+    state.ty = padTop + availH / 2 - cy * state.scale;
+    applyTransform();
+  }
+  function zoomAt(mx, my, factor) {
+    const next = Math.min(1.9, Math.max(0.3, state.scale * factor));
+    const ratio = next / state.scale;
+    state.tx = mx - (mx - state.tx) * ratio;
+    state.ty = my - (my - state.ty) * ratio;
+    state.scale = next;
+    applyTransform();
+  }
 
-    // ── Obsidian mineral zone panels ──
-    function zoneBoxFor(nodes, padX, padTop, padBottom) {
-      if (!nodes.length) return null;
-      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      nodes.forEach(function (n) {
-        x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y);
-        x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h);
-      });
-      return {
-        x: x0 - padX, y: y0 - padTop,
-        w: (x1 - x0) + padX * 2, h: (y1 - y0) + padTop + padBottom,
-      };
+  // =========================================================================
+  // Inspector
+  // =========================================================================
+  function closeInspector() {
+    state.selected = null;
+    INSPECTOR.classList.add('closed');
+    applySpotlight();
+  }
+  function openInspector(id) {
+    const n = NODE_BY_ID[id];
+    if (!n) return;
+    state.selected = id;
+    applySpotlight();
+    document.getElementById('inspDot').style.background = n.dot;
+    document.getElementById('inspTitle').textContent = n.name;
+    document.getElementById('inspMeta').textContent = n.subtitle;
+    let body = '';
+    if (n.type === 'portal') {
+      const configs = (n.detail.configs || []).map(c => `<div class="insp-list-row"><span>${esc(c.name)}</span><span>${esc(c.path)}</span></div>`).join('');
+      body = `<div class="insp-section"><div class="insp-label">${esc(T.portalLabel)}</div><div class="insp-value"><code>${esc(n.system.domain)}</code><br>${n.system.enabled ? T.running : T.stopped} · ${(n.system.configs || []).length} ${esc(T.configCount)}</div></div>
+        <div class="insp-section"><div class="insp-label">${esc(T.configLabel)}</div><div class="insp-list">${configs || `<div class="insp-list-row"><span>${esc(T.noConfigs)}</span></div>`}</div></div>
+        <div class="insp-links"><a class="insp-link" href="/admin/internet-systems">${esc(T.managePortal)} ↗</a></div>`;
+    } else if (n.type === 'hp') {
+      body = `<div class="insp-section"><div class="insp-label">${esc(T.hpLabel)}</div><div class="insp-value"><code>:${esc(n.hp.port)}</code> · ${esc(n.hp.category || 'service')}<br>${esc(T.running)}</div></div>
+        <div class="insp-links"><a class="insp-link" href="/admin/honeypots">${esc(T.manageHp)} ↗</a><a class="insp-link" href="/admin/services">${esc(T.portLink)} ↗</a></div>`;
+    } else if (n.type === 'agent') {
+      body = `<div class="insp-section"><div class="insp-label">${esc(T.agentLabel)}</div><div class="insp-value"><code>${esc(n.agent.ip)}</code><br>${esc(n.agent.label || n.agent.id)}</div></div>
+        <div class="insp-links"><a class="insp-link" href="/admin/c2/agents">${esc(T.manageAgent)} ↗</a><a class="insp-link" href="/admin/c2/console">${esc(T.consoleLink)} ↗</a></div>`;
+    } else if (n.type === 'core') {
+      body = `<div class="insp-section"><div class="insp-label">${esc(T.coreLabel)}</div><div class="insp-value"><code>${esc(PLATFORM_IP)}</code><br>${esc(T.coreDesc)}</div></div>
+        <div class="insp-links"><a class="insp-link" href="/admin">${esc(T.manageCore)} ↗</a></div>`;
+    } else {
+      body = `<div class="insp-section"><div class="insp-label">${esc(T.external)}</div><div class="insp-value">${esc(T.netDesc)}</div></div>`;
     }
-    function zonePanel(box, theme, label, count) {
-      if (!box || !window.IsoTopo) return;
-      IsoTopo.drawZone(zoneLayer, box.x, box.y, box.x + box.w, box.y + box.h, {
-        prefix: 'tpiso',
-        theme: theme,
-        label: label,
-        count: count != null ? String(count) : '',
-        className: 'topo-zone',
-      });
-    }
-    function drawZones() {
-      zoneLayer.innerHTML = '';
-      // internet boundary
-      zonePanel({ x: INT.cx + INT.ox - 92, y: INT.cy + INT.oy - 108, w: 184, h: 170 },
-                'blue', {{ _('互联网入口') | tojson }}, null);
-      // platform control zone — taller top so the title pill clears the card
-      zonePanel(coreZoneBox(), 'blue', {{ _('平台控制区') | tojson }}, null);
-      // recruited malicious hosts: one shared counter-control panel
-      if (agentNodes.length) {
-        zonePanel(zoneBoxFor(agentNodes, AGENT_ZONE_PAD_X, AGENT_ZONE_PAD_TOP, AGENT_ZONE_PAD_BOTTOM),
-                  'crimson', {{ _('反制控制区') | tojson }}, agentNodes.length);
-      }
-      // honeypot services zone
-      zonePanel(zoneBoxFor(hpNodes, 32, 36, 34), 'amber',
-                {{ _('蜜罐服务') | tojson }}, hpNodes.length);
-      // portals zone
-      if (sysNodes.length) {
-        zonePanel(sysZoneBox(), 'slate', {{ _('接入区 · 门户') | tojson }}, sysNodes.length);
-      }
-    }
-    function drawEdges() { drawEdgesRaw(); drawZones(); }
+    document.getElementById('inspBody').innerHTML = body;
+    INSPECTOR.classList.remove('closed');
+  }
+  document.getElementById('inspClose').addEventListener('click', closeInspector);
+  document.addEventListener('click', function (ev) {
+    if (ev.target.closest('.node-card') || ev.target.closest('[data-node-id]') ||
+        ev.target.closest('#topoInspector') || ev.target.closest('.hud-capsule')) return;
+    closeInspector();
+  });
 
-    // HUD counts + search highlight
-    (function () {
-      var counts = document.getElementById('topo-counts');
-      if (counts) {
-        counts.innerHTML = {{ _('门户') | tojson }} + ' <b>' + sysNodes.length + '</b> · ' +
-          'Agent <b>' + agentNodes.length + '</b> · ' +
-          {{ _('蜜罐') | tojson }} + ' <b>' + hpNodes.length + '</b>';
-      }
-      var search = document.getElementById('topo-search');
-      function applyFilter() {
-        var q = (search && search.value || '').trim().toLowerCase();
-        function dim(g, hay) {
-          if (!g) return;
-          g.style.opacity = (!q || hay.toLowerCase().indexOf(q) >= 0) ? '' : '.2';
-        }
-        sysNodes.forEach(function (n) { dim(n.g, n.sys.name + ' ' + n.sys.domain); });
-        agentNodes.forEach(function (n) { dim(n.g, n.a.label + ' ' + n.a.ip + ' ' + (n.a.system_domain || '')); });
-        hpNodes.forEach(function (n) { dim(n.g, n.hp.name + ' ' + (n.hp.key || '')); });
-      }
-      if (search) search.addEventListener('input', applyFilter);
-    })();
-
-    function fitView() {
-      var x0 = Math.min(INT.cx + INT.ox - 104, CORE.cx + CORE.ox - 108);
-      var y0 = Math.min(INT.cy + INT.oy - 118, CORE.cy + CORE.oy - 120);
-      var x1 = Math.max(INT.cx + INT.ox + 104, CORE.cx + CORE.ox + 108);
-      var y1 = Math.max(INT.cy + INT.oy + 76, CORE.cy + CORE.oy + 76);
-      function expand(arr, padTop, padSide) {
-        arr.forEach(function (n) {
-          x0 = Math.min(x0, n.x - padSide);
-          y0 = Math.min(y0, n.y - padTop);
-          x1 = Math.max(x1, n.x + n.w + padSide);
-          y1 = Math.max(y1, n.y + n.h + 24);
-        });
-      }
-      expand(sysNodes, 44, 28);
-      expand(agentNodes, 44, 24);
-      expand(hpNodes, 46, 28);
-      var padX = 56, padTop = 76, padBottom = 64;
-      x0 -= padX; y0 -= padTop; x1 += padX; y1 += padBottom;
-      FIT = { x: x0, y: y0, w: Math.max(960, x1 - x0), h: Math.max(460, y1 - y0) };
-      view = { x: FIT.x, y: FIT.y, w: FIT.w, h: FIT.h };
-      apply();
-    }
-
-    function resetLayout() {
-      INT.ox = 0; INT.oy = 0;
-      CORE.ox = 0; CORE.oy = 0;
-      if (INT.holder) INT.holder.setAttribute('transform', 'translate(0,0)');
-      if (CORE.holder) CORE.holder.setAttribute('transform', 'translate(0,0)');
-      sysNodes.forEach(function (n, i) {
-        n.x = sysBaseX + i * (SYS_W + SYS_GAP);
-        n.y = sysBaseY;
-        if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      });
-      var bandX = Math.max(700, sysNodes.reduce(function (m, n) {
-        return Math.max(m, n.x + n.w);
-      }, 0) + 40);
-      agentNodes.forEach(function (n, i) {
-        n.x = Math.max(20, Math.min(W - 204, bandX + i * 196));
-        n.y = AGENT_BAND_Y;
-        if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      });
-      var hpCount = hpNodes.length;
-      var cols = hpCount > 6 ? 3 : 2;
-      var rows = Math.max(1, Math.ceil(hpCount / cols));
-      var baseX = 340;
-      var baseY = CORE.cy - (rows * 94 - 16) / 2 + 140;
-      hpNodes.forEach(function (n, i) {
-        n.x = baseX + (i % cols) * 210;
-        n.y = baseY + Math.floor(i / cols) * 94;
-        if (n.g) n.g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
-      });
-      drawEdges();
-      fitView();
-      fetchSaveLayout();
-    }
-    var resetBtn = document.getElementById('z-reset');
-    if (resetBtn) resetBtn.addEventListener('click', resetLayout);
-
-    drawZones();
-    fitView();
-
-    // ── canvas pan + click-empty deselect ───────────────────────────
-    var pan = null;
-    svg.addEventListener('pointerdown', function (ev) {
-      if (ev.target !== svg) return;
-      pan = { cx: ev.clientX, cy: ev.clientY, vx: view.x, vy: view.y, moved: false };
-      svg.classList.add('panning');
+  // =========================================================================
+  // Layout persistence
+  // =========================================================================
+  function saveLayout() {
+    const layout = { int: [NODES.find(n => n.id === 'internet').u, NODES.find(n => n.id === 'internet').v],
+      core: [NODES.find(n => n.id === 'core').u, NODES.find(n => n.id === 'core').v] };
+    NODES.forEach(function (n) {
+      if (n.type === 'portal') layout[String(n.system.id)] = [n.u, n.v];
+      if (n.type === 'agent') layout['agent:' + String(n.agent.id)] = [n.u, n.v];
+      if (n.type === 'hp') layout['hp:' + String(n.hp.key)] = [n.u, n.v];
     });
-    window.addEventListener('pointermove', function (ev) {
-      if (!pan) return;
-      var k = worldPerPx();
-      if (Math.abs(ev.clientX - pan.cx) + Math.abs(ev.clientY - pan.cy) > 4) pan.moved = true;
-      view.x = Math.max(FIT.x - FIT.w, Math.min(FIT.x + FIT.w, pan.vx - (ev.clientX - pan.cx) * k.x));
-      view.y = Math.max(FIT.y - FIT.h, Math.min(FIT.y + FIT.h, pan.vy - (ev.clientY - pan.cy) * k.y));
-      apply();
-    });
-    window.addEventListener('pointerup', function () {
-      if (!pan) return;
-      var wasPan = pan;
-      pan = null;
-      svg.classList.remove('panning');
-      if (!wasPan.moved) deselect();
-    });
+    fetch('/admin/internet-topology/layout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ layout: layout }),
+    }).catch(function () {});
+  }
 
-    // ── inspector ───────────────────────────────────────────────────
-    var inspector = document.getElementById('topo-inspector');
-    var current = null;
-    var currentHp = null;
-    function clearHpSelection() {
-      if (currentHp && currentHp.g) currentHp.g.classList.remove('sel');
-      currentHp = null;
-    }
-    function select(sysId) {
-      clearHpSelection();
-      if (current !== null) {
-        var prev = document.getElementById('node-' + current);
-        if (prev) prev.classList.remove('sel');
-      }
-      current = sysId;
-      var g = document.getElementById('node-' + sysId);
-      if (g) g.classList.add('sel');
-      inspector.hidden = false;
-      var bodies = inspector.querySelectorAll('.insp-body');
-      for (var i = 0; i < bodies.length; i++) bodies[i].hidden = bodies[i].id !== 'insp-' + sysId;
-    }
-    function openHpInspector(n) {
-      if (current !== null) {
-        var prev = document.getElementById('node-' + current);
-        if (prev) prev.classList.remove('sel');
-        current = null;
-      }
-      clearHpSelection();
-      currentHp = n;
-      if (n.g) n.g.classList.add('sel');
-      inspector.hidden = false;
-      var bodies = inspector.querySelectorAll('.insp-body');
-      for (var i = 0; i < bodies.length; i++) bodies[i].hidden = bodies[i].id !== 'insp-hp';
-      var shown = n.alias || n.hp.name;
-      document.getElementById('hp-insp-name').textContent = shown;
-      document.getElementById('hp-insp-category').textContent =
-        n.hp.kind === 'docker' ? {{ _('Docker 镜像蜜罐') | tojson }} : n.hp.category;
-      document.getElementById('hp-insp-port').textContent = n.hp.port || '—';
-      document.getElementById('hp-alias-input').value = n.alias || '';
-      var form = document.getElementById('hp-toggle-form');
-      if (n.hp.kind === 'service') {
-        form.style.display = '';
-        form.action = '/admin/services/' + n.hp.service_id + '/stop';
-      } else {
-        form.style.display = 'none';
-      }
-    }
-    function deselect() {
-      clearHpSelection();
-      if (current !== null) {
-        var g = document.getElementById('node-' + current);
-        if (g) g.classList.remove('sel');
-      }
-      current = null;
-      inspector.hidden = true;
-    }
-    document.getElementById('insp-close').addEventListener('click', deselect);
-    // honeypot alias: canvas metadata only — saved with the layout, the
-    // running service is never touched (不停转)
-    document.getElementById('hp-alias-save').addEventListener('click', function () {
-      if (!currentHp) return;
-      currentHp.alias = document.getElementById('hp-alias-input').value.trim();
-      var shown = currentHp.alias || currentHp.hp.name;
-      if (currentHp.labelEl) {
-        currentHp.labelEl.textContent = shown.length > 15 ? shown.slice(0, 14) + '…' : shown;
-      }
-      document.getElementById('hp-insp-name').textContent = shown;
-      fetchSaveLayout();
-      var btn = document.getElementById('hp-alias-save');
-      var old = btn.textContent;
-      btn.textContent = {{ _('已保存（服务未受影响）') | tojson }};
-      setTimeout(function () { btn.textContent = old; }, 1600);
-    });
+  // =========================================================================
+  // Render
+  // =========================================================================
+  function renderGraph() {
+    currentEdges = buildEdges();
+    renderZones();
+    renderEdges(currentEdges);
+    renderNodes(currentEdges);
+  }
 
-    // ── palette: HTML5 drag to nodes, click applies to selection ────
-    var palBlocks = document.querySelectorAll('.pal-block');
-    palBlocks.forEach(function (b) {
-      b.addEventListener('dragstart', function (ev) {
-        ev.dataTransfer.setData('text/decoy-type', b.getAttribute('data-decoy-type'));
-        ev.dataTransfer.effectAllowed = 'copy';
-      });
-      b.addEventListener('click', function () {
-        applyPalette(b);
-      });
-      b.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); applyPalette(b); }
-      });
-    });
-    function applyPalette(b) {
-      if (current === null) return;
-      var sel = document.getElementById('dtype-' + current);
-      if (sel) sel.value = b.getAttribute('data-decoy-type');
-      var nameInput = document.querySelector('#insp-' + current + ' input[name="name"]');
-      if (nameInput) nameInput.focus();
-    }
+  document.getElementById('topoSearch').addEventListener('input', function (ev) {
+    state.search = ev.target.value;
+    applySearch();
+    applySpotlight();
+  });
+  document.getElementById('topoZoomIn').addEventListener('click', function () {
+    const r = VIEWPORT.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.15);
+  });
+  document.getElementById('topoZoomOut').addEventListener('click', function () {
+    const r = VIEWPORT.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.15);
+  });
+  document.getElementById('topoFit').addEventListener('click', fitView);
+  window.addEventListener('resize', fitView);
 
-    apply();
-  })();
-  </script>
+  renderGraph();
+  fitView();
+  requestAnimationFrame(fitView);
+  window.addEventListener('load', fitView);
+  setTimeout(fitView, 120);
+</script>
 {% endblock %}
