@@ -976,7 +976,7 @@
   NODES.push({
     id: 'internet', type: 'internet', name: T.internet, subtitle: '0.0.0.0/0 · External',
     dot: 'var(--topo-accent-rose)', u: internetGrid[0], v: internetGrid[1], stemHeight: 38,
-    zone: 'zone-portal', icon: 'network-router-red', badge: T.external, badgeType: 'risk', hit: true,
+    zone: 'zone-portal', icon: 'globe-mesh', badge: T.external, badgeType: 'risk', hit: true,
     detail: { kind: '外部攻击入口', desc: '公网流量从这里进入接入拓扑，经门户与蜜罐面分流。' },
   });
 
@@ -1105,6 +1105,32 @@
           <polygon points="0,-28 7,-21 0,-15 -7,-21" fill="var(--topo-icon-deep)" stroke="var(--topo-icon-hi-stroke)" stroke-width="1.1"/>
           <circle cx="0" cy="-21" r="1.9" fill="var(--topo-accent-rose)"/>
         </g>`;
+      case 'globe-mesh': {
+        const rim = 'var(--topo-accent-rose)';
+        const wire = 'var(--topo-accent-cyan)';
+        return `<g class="iso-icon-lift">
+          <ellipse cx="0" cy="12" rx="24" ry="7" fill="none" stroke="${wire}" stroke-width="0.9" opacity="0.5"/>
+          <path d="M -17,13 L -4,10 L 10,13" fill="none" stroke="${wire}" stroke-width="0.7" opacity="0.5"/>
+          <circle cx="-21" cy="10" r="1.4" fill="${wire}"/>
+          <circle cx="21" cy="10" r="1.3" fill="${rim}"/>
+          <circle cx="0" cy="-6" r="20" fill="${topFill}" stroke="${rim}" stroke-width="1.3"/>
+          <path d="M 0,-26 A 20,20 0 0 1 0,14 L 0,-26 Z" fill="${rightFill}" opacity="0.6"/>
+          <ellipse cx="0" cy="-6" rx="20" ry="5" fill="none" stroke="${wire}" stroke-width="0.8" opacity="0.8"/>
+          <ellipse cx="0" cy="-16" rx="14" ry="3.4" fill="none" stroke="${wire}" stroke-width="0.8" opacity="0.7"/>
+          <ellipse cx="0" cy="4" rx="14" ry="3.4" fill="none" stroke="${wire}" stroke-width="0.8" opacity="0.7"/>
+          <ellipse cx="0" cy="-23" rx="4" ry="1.4" fill="none" stroke="${wire}" stroke-width="0.7" opacity="0.55"/>
+          <ellipse cx="0" cy="11" rx="4" ry="1.4" fill="none" stroke="${wire}" stroke-width="0.7" opacity="0.55"/>
+          <ellipse cx="0" cy="-6" rx="13" ry="20" fill="none" stroke="${wire}" stroke-width="0.8" opacity="0.55"/>
+          <ellipse cx="0" cy="-6" rx="5" ry="20" fill="none" stroke="${wire}" stroke-width="0.8" opacity="0.65"/>
+          <line x1="0" y1="-26" x2="0" y2="14" stroke="${wire}" stroke-width="0.7" opacity="0.6"/>
+          <path d="M -17,-16 A 20,20 0 0 1 10,-23" fill="none" stroke="var(--topo-icon-hi-stroke)" stroke-width="1" opacity="0.8"/>
+          <path d="M -13,-10 Q 0,-16 10,-14" fill="none" stroke="${wire}" stroke-width="0.9" opacity="0.85"/>
+          <path d="M 10,-14 Q 16,-8 15,0" fill="none" stroke="${rim}" stroke-width="0.9" opacity="0.8"/>
+          <circle cx="-13" cy="-10" r="1.6" fill="${rim}"/>
+          <circle cx="10" cy="-14" r="1.4" fill="${wire}"/>
+          <circle cx="15" cy="0" r="1.6" fill="${rim}"/>
+        </g>`;
+      }
       case 'network-router':
       case 'network-router-red': {
         const accent = kind === 'network-router-red' ? 'var(--topo-accent-rose)' : 'var(--topo-accent-cyan)';
