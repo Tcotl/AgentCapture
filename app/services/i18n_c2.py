@@ -415,6 +415,7 @@ EN = {
     "载荷类型": "Payload type",
     "部署模式": "Deploy mode",
     "风险策略": "Risk policy",
+    "把组件拖到资产节点上即可绑定；或单击节点后在右侧检查器中添加。拖动节点调整布局，拖动空白处平移，滚轮缩放。拖动区域可移动，拖拽边角可缩放。": "Drop components onto an asset node to bind them, or click a node to add them in the inspector. Drag nodes to arrange, drag blank space to pan and use the wheel to zoom. Drag a zone to move it; drag its handles to resize.",
     "命中": "Hits",
     "实时数据流": "Live data flow",
     "逆时针旋转": "Rotate counter-clockwise",

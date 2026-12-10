@@ -7380,7 +7380,24 @@ async def internet_topology_save_layout(request: Request):
     if len(layout) > LAYOUT_MAX_KEYS:
         raise HTTPException(status_code=400, detail="too many layout entries")
     clean = {}
+    zone_ids = {"zone-portal", "zone-hp", "zone-agent", "zone-core"}
     for key, xy in layout.items():
+        if isinstance(key, str) and key.startswith("zone:"):
+            if key[5:] not in zone_ids or not isinstance(xy, dict):
+                continue
+            coords = [_layout_coord(xy.get(name)) for name in ("u1", "v1", "u2", "v2")]
+            if any(value is None for value in coords):
+                continue
+            u1, v1, u2, v2 = coords
+            if float(u2) - float(u1) < 0.8 or float(v2) - float(v1) < 0.8:
+                continue
+            clean[key] = {
+                "u1": round(float(u1), 1),
+                "v1": round(float(v1), 1),
+                "u2": round(float(u2), 1),
+                "v2": round(float(v2), 1),
+            }
+            continue
         pair = _layout_pair(xy)
         if pair is None:
             continue

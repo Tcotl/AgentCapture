@@ -306,6 +306,17 @@
   #topo-stage .topo-zone-label { fill: var(--topo-zone-label-bg); stroke: var(--topo-zone-stroke); stroke-width:0.8; }
   #topo-stage .topo-zone-text { fill: var(--topo-zone-text); font-size:12px; font-weight:500; }
   #topo-stage .topo-zone-subtext { fill: var(--topo-zone-text); opacity:.72; font-size:10px; font-weight:400; }
+  #topo-stage .topo-zone-shape { pointer-events:all; cursor:move; transition:stroke .15s ease, stroke-width .15s ease; }
+  #topo-stage [data-zone]:hover .topo-zone-shape { stroke:var(--topo-zone-corner); stroke-width:1.4; }
+  #topo-stage .topo-zone-label { pointer-events:all; cursor:move; }
+  #topo-stage .topo-zone-text { pointer-events:none; }
+  #topo-stage .topo-zone-handle { fill:var(--topo-accent-cyan); stroke:var(--topo-card-bg); stroke-width:1.5;
+    opacity:0; pointer-events:all; transition:opacity .16s ease; }
+  #topo-stage [data-zone]:hover .topo-zone-handle, #topo-stage.is-zone-editing .topo-zone-handle { opacity:1; }
+  #topo-stage .topo-zone-handle.h-nw, #topo-stage .topo-zone-handle.h-se { cursor:nwse-resize; }
+  #topo-stage .topo-zone-handle.h-ne, #topo-stage .topo-zone-handle.h-sw { cursor:nesw-resize; }
+  #topo-stage .topo-zone-handle.h-n, #topo-stage .topo-zone-handle.h-s { cursor:ns-resize; }
+  #topo-stage .topo-zone-handle.h-e, #topo-stage .topo-zone-handle.h-w { cursor:ew-resize; }
   #topo-stage [data-zone="zone-portal"] { --topo-zone-fill:rgba(111,166,191,0.09); --topo-zone-stroke:rgba(139,195,220,0.24); --topo-zone-corner:rgba(139,195,220,0.48); --topo-zone-text:rgba(182,206,218,0.58); }
   #topo-stage [data-zone="zone-hp"] { --topo-zone-fill:rgba(255,255,255,0.055); --topo-zone-stroke:rgba(255,255,255,0.14); --topo-zone-corner:rgba(255,255,255,0.34); --topo-zone-text:rgba(195,195,195,0.54); }
   #topo-stage [data-zone="zone-agent"] { --topo-zone-fill:rgba(196,107,125,0.08); --topo-zone-stroke:rgba(212,120,144,0.24); --topo-zone-corner:rgba(212,120,144,0.48); --topo-zone-text:rgba(216,174,184,0.58); }
@@ -549,7 +560,7 @@
         <span><b>{{ _('文件蜜饵') }}</b><small>{{ _('诱饵文档 · 下载告警') }}</small></span>
       </div>
       <div class="pal-title" style="margin-top:8px">{{ _('操作') }}</div>
-      <div class="pal-note">{{ _('把组件拖到资产节点上即可绑定；或单击节点后在右侧检查器中添加。拖动节点调整布局，拖动空白处平移，滚轮缩放。') }}</div>
+      <div class="pal-note">{{ _('把组件拖到资产节点上即可绑定；或单击节点后在右侧检查器中添加。拖动节点调整布局，拖动空白处平移，滚轮缩放。拖动区域可移动，拖拽边角可缩放。') }}</div>
       {% endif %}
       <div class="pal-title" style="margin-top:8px">{{ _('图例') }}</div>
       <div class="pal-legend"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}</div>
@@ -908,6 +919,15 @@
       fill: 'url(#topoZoneCore)', stroke: 'rgba(214,182,120,0.25)', corner: 'rgba(214,182,120,0.50)',
       textColor: 'rgba(214,198,166,0.58)', labelEdge: 'bottom-left' },
   ];
+
+  ZONES.forEach(function (z) {
+    const saved = SAVED['zone:' + z.id];
+    if (!saved || typeof saved !== 'object') return;
+    const coords = [saved.u1, saved.v1, saved.u2, saved.v2].map(Number);
+    if (coords.some(function (v) { return !Number.isFinite(v); })) return;
+    if (coords[2] - coords[0] < 0.8 || coords[3] - coords[1] < 0.8) return;
+    z.u1 = coords[0]; z.v1 = coords[1]; z.u2 = coords[2]; z.v2 = coords[3];
+  });
 
   // =========================================================================
   // Nodes
@@ -1390,12 +1410,47 @@
       label = `<g transform="matrix(${matrix},${mid.x.toFixed(1)},${mid.y.toFixed(1)})">
         <rect class="topo-zone-label" x="${-labelW / 2}" y="-17" width="${labelW}" height="30" rx="3"/>
         <text class="topo-zone-text" x="0" y="-3" text-anchor="middle">${esc(line1)}<tspan class="topo-zone-subtext" x="0" dy="12">${esc(sub)}</tspan></text></g>`;
+      const midU = (z.u1 + z.u2) / 2, midV = (z.v1 + z.v2) / 2;
+      const handlePoints = {
+        nw: gridToIso(z.u1, z.v1), n: gridToIso(midU, z.v1), ne: gridToIso(z.u2, z.v1),
+        e: gridToIso(z.u2, midV), se: gridToIso(z.u2, z.v2), s: gridToIso(midU, z.v2),
+        sw: gridToIso(z.u1, z.v2), w: gridToIso(z.u1, midV),
+      };
+      const handles = Object.keys(handlePoints).map(function (side) {
+        const p = handlePoints[side];
+        return `<circle class="topo-zone-handle h-${side}" data-handle="${side}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9"/>`;
+      }).join('');
       html += `<g data-zone="${z.id}">
         <polygon class="topo-zone-shape" points="${pts}"/>
         ${cornerPaths}${label}
+        <g class="topo-zone-handles">${handles}</g>
       </g>`;
     }
     ZONES_LAYER.innerHTML = html;
+    bindZoneInteractions();
+  }
+
+  function bindZoneInteractions() {
+    document.querySelectorAll('#topoZonesLayer [data-zone]').forEach(function (group) {
+      group.addEventListener('pointerdown', function (ev) {
+        const handle = ev.target.closest('.topo-zone-handle');
+        const surface = ev.target.closest('.topo-zone-shape, .topo-zone-label');
+        if (!handle && !surface) return;
+        const zone = ZONES.find(function (z) { return z.id === group.getAttribute('data-zone'); });
+        if (!zone) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        state.zoneEdit = {
+          id: zone.id,
+          handle: handle ? handle.getAttribute('data-handle') : 'move',
+          startX: ev.clientX,
+          startY: ev.clientY,
+          u1: zone.u1, v1: zone.v1, u2: zone.u2, v2: zone.v2,
+          moved: false,
+        };
+        STAGE.classList.add('is-zone-editing');
+      });
+    });
   }
 
   // =========================================================================
@@ -1561,7 +1616,7 @@
   // Interactions — free node drag in iso space, selection, spotlight
   // =========================================================================
   const state = { selected: null, hovered: null, search: '', drag: null, pan: null,
-    suppressClick: false, mode: 'graph', orbit: null, tx: 0, ty: 0, scale: 0.85 };
+    suppressClick: false, mode: 'graph', orbit: null, zoneEdit: null, tx: 0, ty: 0, scale: 0.85 };
   let currentEdges = [];
 
   function applySearch() {
@@ -1728,6 +1783,30 @@
   }
 
   window.addEventListener('pointermove', function (ev) {
+    if (state.zoneEdit) {
+      const zone = ZONES.find(function (z) { return z.id === state.zoneEdit.id; });
+      if (!zone) return;
+      const edit = state.zoneEdit;
+      const rawX = ev.clientX - edit.startX;
+      const rawY = ev.clientY - edit.startY;
+      if (!edit.moved && Math.abs(rawX) + Math.abs(rawY) <= 2) return;
+      edit.moved = true;
+      const dx = rawX / state.scale;
+      const dy = rawY / state.scale;
+      const d = isoToGrid(dx, dy);
+      const minSpan = 0.9;
+      if (edit.handle === 'move') {
+        zone.u1 = edit.u1 + d.u; zone.u2 = edit.u2 + d.u;
+        zone.v1 = edit.v1 + d.v; zone.v2 = edit.v2 + d.v;
+      } else {
+        if (edit.handle.indexOf('w') >= 0) zone.u1 = Math.min(edit.u2 - minSpan, edit.u1 + d.u);
+        if (edit.handle.indexOf('e') >= 0) zone.u2 = Math.max(edit.u1 + minSpan, edit.u2 + d.u);
+        if (edit.handle.indexOf('n') >= 0) zone.v1 = Math.min(edit.v2 - minSpan, edit.v1 + d.v);
+        if (edit.handle.indexOf('s') >= 0) zone.v2 = Math.max(edit.v1 + minSpan, edit.v2 + d.v);
+      }
+      renderZones();
+      return;
+    }
     if (state.orbit) {
       const dx = ev.clientX - state.orbit.x;
       const dy = ev.clientY - state.orbit.y;
@@ -1766,6 +1845,15 @@
         setTimeout(function () { state.suppressClick = false; }, 0);
       }
       state.drag = null;
+    }
+    if (state.zoneEdit) {
+      const zoneMoved = state.zoneEdit.moved;
+      state.zoneEdit = null;
+      STAGE.classList.remove('is-zone-editing');
+      if (zoneMoved) {
+        saveLayout();
+        fitView();
+      }
     }
     if (state.orbit) {
       state.orbit = null;
@@ -2104,6 +2192,9 @@
   function saveLayout() {
     const layout = { int: [NODES.find(n => n.id === 'internet').u, NODES.find(n => n.id === 'internet').v],
       core: [NODES.find(n => n.id === 'core').u, NODES.find(n => n.id === 'core').v] };
+    ZONES.forEach(function (z) {
+      layout['zone:' + z.id] = { u1: z.u1, v1: z.v1, u2: z.u2, v2: z.v2 };
+    });
     NODES.forEach(function (n) {
       if (n.type === 'portal') layout[String(n.system.id)] = [n.u, n.v];
       if (n.type === 'agent') layout['agent:' + String(n.agent.id)] = [n.u, n.v];
