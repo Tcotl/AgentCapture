@@ -440,7 +440,8 @@
   #topo-stage #topoHorizontalView { position:absolute; top:60px; left:12px; right:12px; bottom:12px; z-index:22; overflow:auto;
     border:1px solid var(--topo-list-border); border-radius:12px; background:var(--topo-list-bg); color:var(--topo-text); }
   #topo-stage #topoHorizontalView.is-hidden { display:none !important; }
-  #topo-stage #topoHorizontalView .hz-shell { min-width:1100px; min-height:100%; padding:14px 16px 16px; }
+  #topo-stage #topoHorizontalView .hz-shell { min-width:1100px; min-height:100%; height:100%; padding:14px 16px 16px;
+    display:flex; flex-direction:column; }
   #topo-stage .hz-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding-bottom:10px;
     border-bottom:1px solid var(--topo-list-border); }
   #topo-stage .hz-title { font-size:14px; font-weight:600; color:var(--topo-text-strong); letter-spacing:-.01em; }
@@ -449,9 +450,9 @@
     border:1px solid var(--topo-badge-ok-border); background:var(--topo-badge-ok-bg); color:var(--topo-badge-ok-text);
     font-size:10.5px; white-space:nowrap; }
   #topo-stage .hz-status .dot { width:6px; height:6px; border-radius:50%; background:var(--topo-accent-emerald); }
-  #topo-stage .hz-canvas { position:relative; margin-top:10px; }
+  #topo-stage .hz-canvas { position:relative; margin-top:10px; flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   #topo-stage .hz-links { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; overflow:visible; }
-  #topo-stage .hz-lanes { position:relative; z-index:1; display:grid;
+  #topo-stage .hz-lanes { position:relative; z-index:1; display:grid; flex:1 1 auto;
     grid-template-columns:130px 210px minmax(400px,1fr) 208px; gap:27px; align-items:stretch; min-height:400px; }
   #topo-stage .hz-col { display:flex; flex-direction:column; min-width:0; }
   #topo-stage .hz-col-head { display:flex; align-items:baseline; justify-content:space-between; gap:6px;
@@ -459,7 +460,7 @@
     color:var(--topo-text-soft); font-size:11px; font-weight:600; letter-spacing:.02em; white-space:nowrap; }
   #topo-stage .hz-col-head b { color:var(--topo-text-faint); font:10px ui-monospace,monospace; font-weight:400; }
   #topo-stage .hz-col-body { flex:1; display:flex; flex-direction:column; justify-content:center; gap:10px; min-height:0; }
-  #topo-stage .hz-col-body.is-top { justify-content:flex-start; }
+  #topo-stage .hz-col-body.is-top { justify-content:space-between; }
   #topo-stage .hz-node { position:relative; display:flex; align-items:center; gap:8px; padding:8px 9px;
     border:1px solid var(--topo-card-border); border-radius:10px; background:var(--topo-card-bg);
     box-shadow:var(--topo-card-shadow); cursor:pointer; transition:border-color .15s ease, transform .15s ease, opacity .15s ease; }
@@ -500,7 +501,7 @@
   #topo-stage .hz-link.report { stroke:var(--topo-accent-amber); stroke-dasharray:5 4; }
   #topo-stage .hz-link.counter { stroke:var(--topo-accent-rose); stroke-dasharray:6 4; }
   #topo-stage .hz-junction { fill:var(--topo-accent-emerald); }
-  #topo-stage .hz-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+  #topo-stage .hz-foot { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
     margin-top:10px; padding-top:9px; border-top:1px solid var(--topo-list-border); color:var(--topo-text-faint); font-size:10px; }
   #topo-stage .hz-key { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   #topo-stage .hz-key i { display:inline-block; width:18px; height:2px; margin-right:4px; vertical-align:middle; }
@@ -899,6 +900,9 @@
     modeGraph: {{ _('拓扑视图') | tojson }},
     modeHorizontal: {{ _('横向拓扑') | tojson }},
     hzWeb: {{ _('Web 应用') | tojson }},
+    hzRemote: {{ _('远程接入') | tojson }},
+    hzData: {{ _('文件与数据') | tojson }},
+    hzIndustrial: {{ _('工业控制') | tojson }},
     hzDocker: {{ _('容器蜜罐') | tojson }},
     hzEmpty: {{ _('暂无数据') | tojson }},
     hzHint: {{ _('点击节点打开详情') | tojson }},
@@ -1888,19 +1892,30 @@
     return h.kind !== 'docker' && (text.indexOf('thinkphp') >= 0 || text.indexOf('web') >= 0 || text.indexOf('http') >= 0);
   }
 
+  function hzHpFamily(h) {
+    if (h.kind === 'docker') return 'docker';
+    if (hzIsWebHp(h)) return 'web';
+    const text = `${String(h.key || '')} ${String(h.category || '')}`.toLowerCase();
+    if (/ssh|telnet|remote/.test(text)) return 'remote';
+    if (/modbus|industrial|plc|scada/.test(text)) return 'industrial';
+    if (/ftp|smb|file|mysql|database|redis|cache|elastic|search|data/.test(text)) return 'data';
+    return 'port';
+  }
+
   function renderHorizontal() {
     if (!HZ_LANES) return;
-    const web = HONEYPOTS.filter(hzIsWebHp);
-    const ports = HONEYPOTS.filter(function (h) { return h.kind !== 'docker' && !hzIsWebHp(h); });
-    const docker = HONEYPOTS.filter(function (h) { return h.kind === 'docker'; });
     const nodeFor = function (prefix, item) { return NODE_BY_ID[prefix + String(item.id !== undefined ? item.id : item.key)]; };
-    const groups = [];
-    const webNodes = web.map(function (h) { return nodeFor('hp:', h); }).filter(Boolean);
-    const portNodes = ports.map(function (h) { return nodeFor('hp:', h); }).filter(Boolean);
-    const dockerNodes = docker.map(function (h) { return nodeFor('hp:', h); }).filter(Boolean);
-    if (webNodes.length) groups.push(hzGroup('hp-web', T.hzWeb, webNodes, true, 'grid'));
-    if (portNodes.length) groups.push(hzGroup('hp-port', T.portLink, portNodes, true, 'grid'));
-    if (dockerNodes.length) groups.push(hzGroup('hp-docker', T.hzDocker, dockerNodes, true, 'grid'));
+    const grouped = { web: [], remote: [], data: [], industrial: [], port: [], docker: [] };
+    HONEYPOTS.forEach(function (h) {
+      const node = nodeFor('hp:', h);
+      if (node) grouped[hzHpFamily(h)].push(node);
+    });
+    const groups = [
+      ['web', T.hzWeb], ['remote', T.hzRemote], ['data', T.hzData],
+      ['industrial', T.hzIndustrial], ['port', T.portLink], ['docker', T.hzDocker],
+    ].map(function (pair) {
+      return hzGroup('hp-' + pair[0], pair[1], grouped[pair[0]], true, 'grid');
+    }).filter(Boolean);
     const portalNodes = SYSTEMS.map(function (s) { return NODE_BY_ID['sys:' + String(s.id)]; }).filter(Boolean);
     const agentNodes = AGENTS.map(function (a) { return NODE_BY_ID['agent:' + String(a.id)]; }).filter(Boolean);
     const netNode = NODE_BY_ID['internet'];
