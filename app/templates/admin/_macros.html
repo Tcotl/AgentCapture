@@ -100,7 +100,7 @@
       <span class="page-title-icon">{{ icon(name=icon_name, class_name='ui-icon ui-icon-lg') }}</span>
       <span>{{ title }}</span>
     </h1>
-    {% if description %}<p class="page-description">{{ description }}</p>{% endif %}
+    {% if description %}<p class="page-description" title="{{ description|striptags }}">{{ description }}</p>{% endif %}
   </div>
   <div class="page-header-actions">
     {% if actions %}{{ actions|safe }}{% endif %}

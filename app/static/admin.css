@@ -379,7 +379,8 @@
         background: rgba(59, 130, 246, 0.14);
         border: 1px solid rgba(96, 165, 250, 0.22);
       }
-      .page-description { margin: 8px 0 0; max-width: 92ch; color: var(--muted-foreground); font-size: 13px; line-height: 1.65; }
+      .page-description { margin: 8px 0 0; max-width: 100%; color: var(--muted-foreground); font-size: 13px; line-height: 1.65;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .page-header-actions { display: flex; align-items: flex-start; justify-content: flex-start; flex-wrap: wrap; gap: 8px; position: relative; z-index: 1; }
 
       .chip, .pill {
