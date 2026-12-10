@@ -522,17 +522,13 @@
   body.topo-embed { overflow:hidden !important; }
 </style>
 
-{% set ns = namespace(api_configs=0, credential_configs=0, file_configs=0) %}
-{% for sys in systems %}{% for cfg in sys.configs %}{% if cfg.type == 'api_route' %}{% set ns.api_configs = ns.api_configs + 1 %}{% elif cfg.type == 'credential' %}{% set ns.credential_configs = ns.credential_configs + 1 %}{% elif cfg.type == 'file' %}{% set ns.file_configs = ns.file_configs + 1 %}{% endif %}{% endfor %}{% endfor %}
-{% for cfg in unassigned %}{% if cfg.type == 'api_route' %}{% set ns.api_configs = ns.api_configs + 1 %}{% elif cfg.type == 'credential' %}{% set ns.credential_configs = ns.credential_configs + 1 %}{% elif cfg.type == 'file' %}{% set ns.file_configs = ns.file_configs + 1 %}{% endif %}{% endfor %}
-
 <div class="cards" style="margin-bottom:16px">
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('资产节点') }}</div><div class="stat-card-value">{{ systems|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('已绑定配置') }}</div><div class="stat-card-value">{{ total_configs - unassigned|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('未关联配置') }}</div><div class="stat-card-value">{{ unassigned|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('API 路由配置') }}</div><div class="stat-card-value">{{ ns.api_configs }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('上线 Agent') }}</div><div class="stat-card-value">{{ online_agents|length }}</div></div>
-  <div class="card metric-card"><div class="muted metric-card-label">{{ _('运行中蜜罐') }}</div><div class="stat-card-value">{{ running_honeypots|length }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('互联网事件') }}</div><div class="stat-card-value">{{ topology_metrics.events_24h }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('攻击来源') }}</div><div class="stat-card-value">{{ topology_metrics.sources_24h }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('高危事件') }}</div><div class="stat-card-value">{{ topology_metrics.high_risk_24h }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('蜜罐会话') }}</div><div class="stat-card-value">{{ topology_metrics.honeypot_sessions_24h }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('交互命令') }}</div><div class="stat-card-value">{{ topology_metrics.honeypot_commands_24h }}</div></div>
+  <div class="card metric-card"><div class="muted metric-card-label">{{ _('反制任务') }}</div><div class="stat-card-value">{{ topology_metrics.agent_tasks_total }}</div></div>
 </div>
 
 <div class="panel" style="padding:0; overflow:hidden">

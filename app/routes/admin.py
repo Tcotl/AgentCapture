@@ -7313,6 +7313,23 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         "high_risk_24h": high_risk_24h,
         "last_event": last_event.isoformat() if last_event else "",
     }
+    topology_metrics = {
+        "events_24h": events_24h,
+        "sources_24h": sources_24h,
+        "high_risk_24h": high_risk_24h,
+        "honeypot_sessions_24h": sum(
+            int((item.get("stats") or {}).get("sessions_24h") or 0)
+            for item in honeypots
+        ),
+        "honeypot_commands_24h": sum(
+            int((item.get("stats") or {}).get("commands_24h") or 0)
+            for item in honeypots
+        ),
+        "agent_tasks_total": sum(
+            int((agent.get("stats") or {}).get("total") or 0)
+            for agent in online_agents
+        ),
+    }
 
     canvas_data = {
         "platform_ip": platform_ip,
@@ -7360,6 +7377,7 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
             "total_configs": len(deployments),
             "online_agents": online_agents,
             "running_honeypots": honeypots,
+            "topology_metrics": topology_metrics,
             # JSON-in-script: neutralize "<" so autoescape/HTML parsing can
             # never break the payload; values remain intact after JSON.parse.
             "topo_data_json": _json.dumps(canvas_data, ensure_ascii=False).replace("<", "\\u003c"),
