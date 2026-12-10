@@ -359,7 +359,7 @@
   #topo-stage .node-card.is-hit { background: var(--topo-card-hit-bg); border-color: var(--topo-card-hit-border); }
   #topo-stage .node-card.agent { border-color: var(--topo-card-agent-border); background: var(--topo-card-agent-bg); }
   #topo-stage .node-card.core { border-color: var(--topo-card-core-border); }
-  #topo-stage .node-card.hp { min-width: 136px; max-width: 172px; padding: 5px 8px 6px; }
+  #topo-stage .node-card.hp { min-width: 178px; max-width: 198px; padding: 5px 8px 6px; }
   #topo-stage .node-card.internet { border-color: var(--topo-card-internet-border); }
   #topo-stage .node-card .row1 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   #topo-stage .node-card .row2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
@@ -375,6 +375,7 @@
   #topo-stage .node-metrics b { color:var(--topo-card-name); font-weight:600; }
   #topo-stage.is-viewed .node-metrics { display:none; }
   #topo-stage .node-card.hp .sub { font-size: 10px; }
+  #topo-stage .node-card.hp .node-metrics { font-size: 8.5px; gap: 3px; }
   #topo-stage .node-badge { flex: 0 0 auto; font-size: 10px; line-height: 1; padding: 3px 5px;
     border-radius: 4px; border: 1px solid var(--topo-badge-border); color: var(--topo-badge-text); background: var(--topo-badge-bg); }
   #topo-stage .node-badge.risk { color: var(--topo-badge-risk-text); background: var(--topo-badge-risk-bg); border-color: var(--topo-badge-risk-border); }
@@ -994,10 +995,10 @@
     const fallback = HP_SLOTS[i] || [3.1 + (i % 3) * 0.4, 5.0 + Math.floor(i / 3) * 1.2];
     const p = savedPair('hp:' + String(h.key), fallback, true);
     NODES.push({
-      id: 'hp:' + String(h.key), type: 'hp', name: h.name, subtitle: ':' + h.port + ' · ' + T.running,
+      id: 'hp:' + String(h.key), type: 'hp', name: h.name, subtitle: PLATFORM_IP + ':' + h.port,
       dot: 'var(--topo-accent-amber)', u: p[0], v: p[1], stemHeight: 36, zone: 'zone-hp',
-      icon: hpIcon(h.key, h.category), badge: null, badgeType: null, hit: false,
-      hp: h, detail: { kind: '蜜罐服务', port: h.port, category: h.category, serviceId: h.service_id },
+      icon: hpIcon(h.key, h.category), badge: T.running, badgeType: 'ok', hit: false,
+      hp: h, detail: { kind: '蜜罐服务', ip: PLATFORM_IP, port: h.port, category: h.category, serviceId: h.service_id },
     });
   });
 
@@ -1577,13 +1578,17 @@
     return nodes.map(function (n) {
       const pos = gridToIso(n.u, n.v);
       const cls = `node-card ${n.type} ${n.hit ? 'is-hit' : ''}`;
+      const isHp = n.type === 'hp';
+      const metrics = `<span class="node-metrics">${cardMetrics(n).map(function (m) { return `<span>${esc(m[0])} <b>${esc(m[1])}</b></span>`; }).join('')}</span>`;
+      const row1Tail = isHp ? metrics : cardBadge(n);
+      const row2Tail = isHp ? cardBadge(n) : metrics;
       return `<div class="${cls}" data-node-id="${esc(n.id)}" tabindex="0" title="${esc(n.name)} · ${esc(n.subtitle)}"
         style="left:${pos.x.toFixed(1)}px;top:${(pos.y - n.stemHeight - 4).toFixed(1)}px;z-index:${n.hit ? 24 : 12};">
         <div class="row1">
           <span class="name"><span class="dot" style="background:${n.dot}"></span>${esc(n.name)}</span>
-          ${cardBadge(n)}
+          ${row1Tail}
         </div>
-        <div class="row2"><span class="sub">${esc(n.subtitle)}</span><span class="node-metrics">${cardMetrics(n).map(function (m) { return `<span>${esc(m[0])} <b>${esc(m[1])}</b></span>`; }).join('')}</span></div>
+        <div class="row2"><span class="sub">${esc(n.subtitle)}</span>${row2Tail}</div>
       </div>`;
     }).join('');
   }
@@ -2096,6 +2101,7 @@
         { label: T.kCredentials, value: st.credentials || 0 },
       ])) + sectionBox(T.secIdentity, kvRows([
         [T.lCategory, n.hp.category || T.blank],
+        [T.lAddress, PLATFORM_IP, 'code'],
         [T.lPort, ':' + n.hp.port, 'code'],
         [T.lProtocols, (n.hp.protocols || []).join(' · ') || T.blank],
         [T.lStatus, T.running],
