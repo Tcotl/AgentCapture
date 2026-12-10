@@ -453,7 +453,7 @@
   #topo-stage .hz-canvas { position:relative; margin-top:10px; flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   #topo-stage .hz-links { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; overflow:visible; }
   #topo-stage .hz-lanes { position:relative; z-index:1; display:grid; flex:1 1 auto;
-    grid-template-columns:130px 210px minmax(400px,1fr) 208px; gap:27px; align-items:stretch; min-height:400px; }
+    grid-template-columns:124px 190px minmax(360px,1fr) 180px 190px; gap:18px; align-items:stretch; min-height:400px; }
   #topo-stage .hz-col { display:flex; flex-direction:column; min-width:0; }
   #topo-stage .hz-col-head { display:flex; align-items:baseline; justify-content:space-between; gap:6px;
     padding:0 2px 7px; margin-bottom:6px; border-bottom:1px solid var(--topo-list-border);
@@ -491,7 +491,7 @@
   #topo-stage .hz-group-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;
     color:var(--topo-accent-emerald); font:10px ui-monospace,monospace; white-space:nowrap; }
   #topo-stage .hz-group-head b { font-weight:500; color:var(--topo-text-soft); }
-  #topo-stage .hz-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:6px; }
+  #topo-stage .hz-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   #topo-stage .hz-single .hz-node { width:100%; }
   #topo-stage .hz-agent-list { display:flex; flex-direction:column; gap:6px; }
   #topo-stage .hz-empty { padding:16px 10px; text-align:center; border:1px dashed var(--topo-list-border); border-radius:9px;
@@ -760,7 +760,7 @@
     <div id="topoHorizontalView" class="is-hidden">
       <div class="hz-shell">
         <div class="hz-top">
-          <div class="hz-title">{{ _('横向拓扑') }}<small>{{ _('互联网 → 门户 → 蜜罐 → 平台') }}</small></div>
+          <div class="hz-title">{{ _('横向拓扑') }}<small>{{ _('互联网 → 门户 → 蜜罐 → 控制 → 平台') }}</small></div>
           <div class="hz-status"><span class="dot"></span>{{ _('运行中') }}</div>
         </div>
         <div class="hz-canvas" id="topoHzCanvas">
@@ -910,6 +910,7 @@
     hzAccess: {{ _('接入区') | tojson }},
     hzSecure: {{ _('安全区') | tojson }},
     hzControl: {{ _('控制区') | tojson }},
+    hzPlatform: {{ _('平台区') | tojson }},
     modeList: {{ _('列表结果') | tojson }},
     colNode: {{ _('节点') | tojson }},
     colType: {{ _('类型') | tojson }},
@@ -1937,8 +1938,12 @@
         <div class="hz-col-body is-top">${safetyBody}</div>
       </section>
       <section class="hz-col hz-control">
-        <div class="hz-col-head"><span>${esc(T.hzControl)}</span><b>${agentNodes.length + 1}</b></div>
-        <div class="hz-col-body">${agentGroup}${coreNode ? hzCard(coreNode, false) : ''}</div>
+        <div class="hz-col-head"><span>${esc(T.hzControl)}</span><b>${agentNodes.length}</b></div>
+        <div class="hz-col-body">${agentNodes.length ? agentGroup : hzEmpty(T.hzEmpty)}</div>
+      </section>
+      <section class="hz-col hz-platform">
+        <div class="hz-col-head"><span>${esc(T.hzPlatform)}</span><b>1</b></div>
+        <div class="hz-col-body">${coreNode ? hzCard(coreNode, false) : hzEmpty(T.hzEmpty)}</div>
       </section>`;
 
     HZ_LANES.querySelectorAll('[data-hz-id]').forEach(function (card) {
@@ -2030,11 +2035,15 @@
     }
 
     if (core && hpGroups.length) {
-      const midX = (hpGroups[0].r + core.l) / 2;
+      const control = box(HZ_LANES.querySelector('.hz-control .hz-col-body'));
+      const platform = box(HZ_LANES.querySelector('.hz-platform .hz-col-body'));
+      const railX = control ? (hpGroups[0].r + control.l) / 2 : (hpGroups[0].r + core.l) / 2;
+      const railY = Math.min(core.t - 8, agentGroup ? agentGroup.t - 10 : (control ? control.t + 10 : core.t - 20));
+      const platformX = platform ? platform.cx : core.cx;
       const segments = [];
       hpGroups.forEach(function (group) {
-        segments.push([{ x: group.r, y: group.cy }, { x: midX, y: group.cy },
-          { x: midX, y: core.cy }, { x: core.l, y: core.cy }]);
+        segments.push([{ x: group.r, y: group.cy }, { x: railX, y: group.cy },
+          { x: railX, y: railY }, { x: platformX, y: railY }, { x: platformX, y: core.t }]);
       });
       branch(segments, 'report', 'hzArrowReport', null);
     }
