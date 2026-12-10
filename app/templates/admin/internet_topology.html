@@ -453,7 +453,7 @@
   #topo-stage .hz-canvas { position:relative; margin-top:10px; flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   #topo-stage .hz-links { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; overflow:visible; }
   #topo-stage .hz-lanes { position:relative; z-index:1; display:grid; flex:1 1 auto;
-    grid-template-columns:124px 190px minmax(360px,1fr) 180px 190px; gap:18px; align-items:stretch; min-height:400px; }
+    grid-template-columns:190px 190px minmax(360px,1fr) 190px 190px; gap:18px; align-items:stretch; min-height:400px; }
   #topo-stage .hz-col { display:flex; flex-direction:column; min-width:0; }
   #topo-stage .hz-col-head { display:flex; align-items:baseline; justify-content:space-between; gap:6px;
     padding:0 2px 7px; margin-bottom:6px; border-bottom:1px solid var(--topo-list-border);
@@ -486,8 +486,9 @@
   #topo-stage .hz-meta { font-size:9.5px; color:var(--topo-text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #topo-stage .hz-meta b { color:var(--topo-card-name); font-weight:600; }
   #topo-stage .hz-group { padding:7px 8px 8px; border:1px solid var(--topo-hz-group-border); border-radius:10px; background:var(--topo-hz-group-bg); }
-  #topo-stage .hz-group.hz-agent-group { border-color:var(--topo-card-agent-border); background:var(--topo-card-agent-bg); }
-  #topo-stage .hz-group.hz-agent-group .hz-group-head { color:var(--topo-badge-risk-text); }
+  #topo-stage .hz-group.hz-agent-group { border-color:var(--topo-card-agent-border); background:var(--topo-card-agent-bg);
+    padding-left:0; padding-right:0; }
+  #topo-stage .hz-group.hz-agent-group .hz-group-head { color:var(--topo-badge-risk-text); padding:0 8px; }
   #topo-stage .hz-group-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;
     color:var(--topo-accent-emerald); font:10px ui-monospace,monospace; white-space:nowrap; }
   #topo-stage .hz-group-head b { font-weight:500; color:var(--topo-text-soft); }
