@@ -70,6 +70,8 @@
     --topo-accent-violet: #a78bfa;
     --topo-accent-orange: #fb923c;
     --topo-accent-sky: #38bdf8;
+    --topo-hz-group-border: rgba(52,211,153,0.28);
+    --topo-hz-group-bg: rgba(52,211,153,0.045);
     --topo-icon-top: #2a2a2a;
     --topo-icon-hi: #303030;
     --topo-icon-left: #1e1e1e;
@@ -179,6 +181,8 @@
     --topo-accent-violet: #6d28d9;
     --topo-accent-orange: #c2410c;
     --topo-accent-sky: #0369a1;
+    --topo-hz-group-border: rgba(4,120,87,0.24);
+    --topo-hz-group-bg: rgba(4,120,87,0.04);
     --topo-icon-top: #f1f5f9;
     --topo-icon-hi: #ffffff;
     --topo-icon-left: #dbeafe;
@@ -420,6 +424,77 @@
   #topo-stage #topoListView .list-type.agent { color:var(--topo-badge-risk-text); background:var(--topo-badge-risk-bg); border-color:var(--topo-badge-risk-border); }
   #topo-stage #topoListView .list-locate { color:var(--topo-insp-link-text); white-space:nowrap; }
   #topo-stage #topoListView .list-empty { padding:36px 16px; text-align:center; color:var(--topo-text-faint); }
+  #topo-stage.is-horizontal #topoViewport, #topo-stage.is-horizontal .hud-bottom, #topo-stage.is-horizontal #topoInspector { display:none !important; }
+  #topo-stage #topoHorizontalView { position:absolute; top:60px; left:12px; right:12px; bottom:12px; z-index:22; overflow:auto;
+    border:1px solid var(--topo-list-border); border-radius:12px; background:var(--topo-list-bg); color:var(--topo-text); }
+  #topo-stage #topoHorizontalView.is-hidden { display:none !important; }
+  #topo-stage #topoHorizontalView .hz-shell { min-width:1100px; min-height:100%; padding:14px 16px 16px; }
+  #topo-stage .hz-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding-bottom:10px;
+    border-bottom:1px solid var(--topo-list-border); }
+  #topo-stage .hz-title { font-size:14px; font-weight:600; color:var(--topo-text-strong); letter-spacing:-.01em; }
+  #topo-stage .hz-title small { display:block; margin-top:3px; font-size:10.5px; font-weight:400; color:var(--topo-text-faint); }
+  #topo-stage .hz-status { display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border-radius:8px;
+    border:1px solid var(--topo-badge-ok-border); background:var(--topo-badge-ok-bg); color:var(--topo-badge-ok-text);
+    font-size:10.5px; white-space:nowrap; }
+  #topo-stage .hz-status .dot { width:6px; height:6px; border-radius:50%; background:var(--topo-accent-emerald); }
+  #topo-stage .hz-canvas { position:relative; margin-top:10px; }
+  #topo-stage .hz-links { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; overflow:visible; }
+  #topo-stage .hz-lanes { position:relative; z-index:1; display:grid;
+    grid-template-columns:130px 210px minmax(400px,1fr) 208px; gap:27px; align-items:stretch; min-height:400px; }
+  #topo-stage .hz-col { display:flex; flex-direction:column; min-width:0; }
+  #topo-stage .hz-col-head { display:flex; align-items:baseline; justify-content:space-between; gap:6px;
+    padding:0 2px 7px; margin-bottom:6px; border-bottom:1px solid var(--topo-list-border);
+    color:var(--topo-text-soft); font-size:11px; font-weight:600; letter-spacing:.02em; white-space:nowrap; }
+  #topo-stage .hz-col-head b { color:var(--topo-text-faint); font:10px ui-monospace,monospace; font-weight:400; }
+  #topo-stage .hz-col-body { flex:1; display:flex; flex-direction:column; justify-content:center; gap:10px; min-height:0; }
+  #topo-stage .hz-col-body.is-top { justify-content:flex-start; }
+  #topo-stage .hz-node { position:relative; display:flex; align-items:center; gap:8px; padding:8px 9px;
+    border:1px solid var(--topo-card-border); border-radius:10px; background:var(--topo-card-bg);
+    box-shadow:var(--topo-card-shadow); cursor:pointer; transition:border-color .15s ease, transform .15s ease, opacity .15s ease; }
+  #topo-stage .hz-node:hover { border-color:var(--topo-card-hover-border); transform:translateY(-1px); }
+  #topo-stage .hz-node.is-dimmed, #topo-stage .hz-group.is-dimmed { opacity:.24; }
+  #topo-stage .hz-node.hz-internet { border-color:var(--topo-card-internet-border); }
+  #topo-stage .hz-node.hz-portal { border-color:var(--topo-card-core-border); }
+  #topo-stage .hz-node.hz-agent { background:var(--topo-card-agent-bg); border-color:var(--topo-card-agent-border); }
+  #topo-stage .hz-node.hz-core { border-color:var(--topo-card-core-border); }
+  #topo-stage .hz-ico { flex:0 0 42px; width:42px; height:42px; display:grid; place-items:center; }
+  #topo-stage .hz-ico svg { width:42px; height:42px; overflow:visible; }
+  #topo-stage .hz-node.hz-compact .hz-ico { flex-basis:34px; width:34px; height:34px; }
+  #topo-stage .hz-node.hz-compact .hz-ico svg { width:34px; height:34px; }
+  #topo-stage .hz-copy { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; gap:2px; }
+  #topo-stage .hz-name { display:flex; align-items:center; gap:5px; font:600 11.5px ui-monospace,"SF Mono",monospace;
+    color:var(--topo-card-name); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #topo-stage .hz-node:not(.hz-compact) .hz-name { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.25; overflow-wrap:anywhere; }
+  #topo-stage .hz-node.hz-portal .hz-name { font-size:10px; }
+  #topo-stage .hz-name .dot { width:5px; height:5px; border-radius:50%; flex:0 0 5px; }
+  #topo-stage .hz-node.hz-compact .hz-name { font-size:10.5px; }
+  #topo-stage .hz-addr { font:10px ui-monospace,monospace; color:var(--topo-card-sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #topo-stage .hz-node:not(.hz-compact) .hz-addr { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.25; overflow-wrap:anywhere; }
+  #topo-stage .hz-meta { font-size:9.5px; color:var(--topo-text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #topo-stage .hz-meta b { color:var(--topo-card-name); font-weight:600; }
+  #topo-stage .hz-group { padding:7px 8px 8px; border:1px solid var(--topo-hz-group-border); border-radius:10px; background:var(--topo-hz-group-bg); }
+  #topo-stage .hz-group.hz-agent-group { border-color:var(--topo-card-agent-border); background:var(--topo-card-agent-bg); }
+  #topo-stage .hz-group.hz-agent-group .hz-group-head { color:var(--topo-badge-risk-text); }
+  #topo-stage .hz-group-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;
+    color:var(--topo-accent-emerald); font:10px ui-monospace,monospace; white-space:nowrap; }
+  #topo-stage .hz-group-head b { font-weight:500; color:var(--topo-text-soft); }
+  #topo-stage .hz-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:6px; }
+  #topo-stage .hz-single .hz-node { width:100%; }
+  #topo-stage .hz-agent-list { display:flex; flex-direction:column; gap:6px; }
+  #topo-stage .hz-empty { padding:16px 10px; text-align:center; border:1px dashed var(--topo-list-border); border-radius:9px;
+    color:var(--topo-text-faint); font-size:10.5px; }
+  #topo-stage .hz-link { fill:none; stroke-width:1.6; }
+  #topo-stage .hz-link.traffic { stroke:var(--topo-accent-emerald); }
+  #topo-stage .hz-link.report { stroke:var(--topo-accent-amber); stroke-dasharray:5 4; }
+  #topo-stage .hz-link.counter { stroke:var(--topo-accent-rose); stroke-dasharray:6 4; }
+  #topo-stage .hz-junction { fill:var(--topo-accent-emerald); }
+  #topo-stage .hz-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+    margin-top:10px; padding-top:9px; border-top:1px solid var(--topo-list-border); color:var(--topo-text-faint); font-size:10px; }
+  #topo-stage .hz-key { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  #topo-stage .hz-key i { display:inline-block; width:18px; height:2px; margin-right:4px; vertical-align:middle; }
+  #topo-stage .hz-key .traffic { background:var(--topo-accent-emerald); }
+  #topo-stage .hz-key .report { background:var(--topo-accent-amber); }
+  #topo-stage .hz-key .counter { background:var(--topo-accent-rose); }
   #topo-stage #topoInspector { position: absolute; top: 58px; right: 12px; bottom: 12px; width: min(360px, calc(100% - 24px));
     z-index: 50; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px;
     border: 1px solid var(--topo-insp-border); background: var(--topo-insp-bg); backdrop-filter: blur(14px);
@@ -626,6 +701,7 @@
       </div>
       <div class="hud-capsule hud-modes">
         <button id="topoModeGraph" class="topo-mode is-active" type="button">{{ _('拓扑视图') }}</button>
+        <button id="topoModeHorizontal" class="topo-mode" type="button">{{ _('横向拓扑') }}</button>
         <button id="topoModeList" class="topo-mode" type="button">{{ _('列表结果') }}</button>
       </div>
     </header>
@@ -665,6 +741,27 @@
         <thead><tr><th>{{ _('节点') }}</th><th>{{ _('类型') }}</th><th>{{ _('所属区域') }}</th><th>{{ _('地址') }}</th><th>{{ _('状态') }}</th><th>{{ _('关联边') }}</th><th>{{ _('操作') }}</th></tr></thead>
         <tbody id="topoListBody"></tbody>
       </table>
+    </div>
+
+    <div id="topoHorizontalView" class="is-hidden">
+      <div class="hz-shell">
+        <div class="hz-top">
+          <div class="hz-title">{{ _('横向拓扑') }}<small>{{ _('互联网 → 门户 → 蜜罐 → 平台') }}</small></div>
+          <div class="hz-status"><span class="dot"></span>{{ _('运行中') }}</div>
+        </div>
+        <div class="hz-canvas" id="topoHzCanvas">
+          <svg id="topoHzLinks" class="hz-links" aria-hidden="true"></svg>
+          <div class="hz-lanes" id="topoHzLanes"></div>
+        </div>
+        <div class="hz-foot">
+          <span>{{ _('点击节点打开详情') }}</span>
+          <div class="hz-key">
+            <span><i class="traffic"></i>{{ _('攻击流量') }}</span>
+            <span><i class="report"></i>{{ _('遥测上报') }}</span>
+            <span><i class="counter"></i>{{ _('反制上线') }}</span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <aside id="topoInspector" class="closed">
@@ -720,6 +817,10 @@
   const EDGE_LABELS = document.getElementById('topoEdgeLabels');
   const NODE_CARDS = document.getElementById('topoNodeCards');
   const INSPECTOR = document.getElementById('topoInspector');
+  const HZ_VIEW = document.getElementById('topoHorizontalView');
+  const HZ_CANVAS = document.getElementById('topoHzCanvas');
+  const HZ_LANES = document.getElementById('topoHzLanes');
+  const HZ_LINKS = document.getElementById('topoHzLinks');
 
   const DATA = JSON.parse(document.getElementById('topo-data').textContent);
   const PLATFORM_IP = DATA.platform_ip || '127.0.0.1';
@@ -783,6 +884,15 @@
     stopHoneypot: {{ _('停止该蜜罐') | tojson }},
     toggleConfirm: {{ _('确认变更该蜜罐服务的运行状态？') | tojson }},
     modeGraph: {{ _('拓扑视图') | tojson }},
+    modeHorizontal: {{ _('横向拓扑') | tojson }},
+    hzWeb: {{ _('Web 应用') | tojson }},
+    hzDocker: {{ _('容器蜜罐') | tojson }},
+    hzEmpty: {{ _('暂无数据') | tojson }},
+    hzHint: {{ _('点击节点打开详情') | tojson }},
+    hzPublic: {{ _('公网') | tojson }},
+    hzAccess: {{ _('接入区') | tojson }},
+    hzSecure: {{ _('安全区') | tojson }},
+    hzControl: {{ _('控制区') | tojson }},
     modeList: {{ _('列表结果') | tojson }},
     colNode: {{ _('节点') | tojson }},
     colType: {{ _('类型') | tojson }},
@@ -1662,6 +1772,7 @@
       el.classList.toggle('topo-dimmed', Boolean(q) && !matches.has(s) && !matches.has(t));
     });
     if (state.mode === 'list') renderList();
+    else if (state.mode === 'horizontal') applyHorizontalSearch();
   }
 
   function nodeTypeLabel(n) {
@@ -1711,16 +1822,224 @@
       });
     });
   }
+
+  // =========================================================================
+  // Horizontal topology view — internet → access → honeypots → control
+  // =========================================================================
+  let hzFrame = null;
+
+  function hzIconSvg(kind) {
+    return `<svg viewBox="-36 -30 72 56" aria-hidden="true">${renderIsoIcon(kind)}</svg>`;
+  }
+
+  function hzCard(n, compact) {
+    if (!n) return '';
+    const metrics = cardMetrics(n) || [];
+    const dot = n.dot ? `<span class="dot" style="background:${n.dot}"></span>` : '';
+    return `<div class="hz-node hz-${n.type}${compact ? ' hz-compact' : ''}" data-hz-id="${esc(n.id)}"
+      title="${esc(n.name)} · ${esc(n.subtitle)}">
+      <span class="hz-ico">${hzIconSvg(n.icon)}</span>
+      <span class="hz-copy">
+        <span class="hz-name">${dot}${esc(n.name)}</span>
+        <span class="hz-addr">${esc(n.subtitle)}</span>
+        ${(n.type === 'portal' || metrics.length) ? `<span class="hz-meta">${n.type === 'portal' ? esc(T.running) + ' · ' : ''}${metrics.map(function (m) { return `${esc(m[0])} <b>${esc(m[1])}</b>`; }).join(' · ')}</span>` : ''}
+      </span>
+    </div>`;
+  }
+
+  function hzEmpty(text) {
+    return `<div class="hz-empty">${esc(text)}</div>`;
+  }
+
+  function hzGroup(id, label, nodes, compact, layout) {
+    if (!nodes.length) return '';
+    let body;
+    if (layout === 'list') {
+      body = `<div class="hz-agent-list">${nodes.map(function (n) { return hzCard(n, false); }).join('')}</div>`;
+    } else if (nodes.length === 1) {
+      body = `<div class="hz-single">${hzCard(nodes[0], compact)}</div>`;
+    } else {
+      body = `<div class="hz-grid">${nodes.map(function (n) { return hzCard(n, compact); }).join('')}</div>`;
+    }
+    return `<div class="hz-group${id === 'agent' ? ' hz-agent-group' : ''}" data-hz-group="${id}">
+      <div class="hz-group-head"><span>${esc(label)}</span><b>${nodes.length}</b></div>
+      ${body}
+    </div>`;
+  }
+
+  function hzIsWebHp(h) {
+    const text = `${String(h.key || '')} ${String(h.category || '')}`.toLowerCase();
+    return h.kind !== 'docker' && (text.indexOf('thinkphp') >= 0 || text.indexOf('web') >= 0 || text.indexOf('http') >= 0);
+  }
+
+  function renderHorizontal() {
+    if (!HZ_LANES) return;
+    const web = HONEYPOTS.filter(hzIsWebHp);
+    const ports = HONEYPOTS.filter(function (h) { return h.kind !== 'docker' && !hzIsWebHp(h); });
+    const docker = HONEYPOTS.filter(function (h) { return h.kind === 'docker'; });
+    const nodeFor = function (prefix, item) { return NODE_BY_ID[prefix + String(item.id !== undefined ? item.id : item.key)]; };
+    const groups = [];
+    const webNodes = web.map(function (h) { return nodeFor('hp:', h); }).filter(Boolean);
+    const portNodes = ports.map(function (h) { return nodeFor('hp:', h); }).filter(Boolean);
+    const dockerNodes = docker.map(function (h) { return nodeFor('hp:', h); }).filter(Boolean);
+    if (webNodes.length) groups.push(hzGroup('hp-web', T.hzWeb, webNodes, true, 'grid'));
+    if (portNodes.length) groups.push(hzGroup('hp-port', T.portLink, portNodes, true, 'grid'));
+    if (dockerNodes.length) groups.push(hzGroup('hp-docker', T.hzDocker, dockerNodes, true, 'grid'));
+    const portalNodes = SYSTEMS.map(function (s) { return NODE_BY_ID['sys:' + String(s.id)]; }).filter(Boolean);
+    const agentNodes = AGENTS.map(function (a) { return NODE_BY_ID['agent:' + String(a.id)]; }).filter(Boolean);
+    const netNode = NODE_BY_ID['internet'];
+    const coreNode = NODE_BY_ID['core'];
+    const agentGroup = agentNodes.length ? hzGroup('agent', T.agentLabel, agentNodes, false, 'list') : '';
+    const safetyBody = groups.length ? groups.join('') : hzEmpty(T.hzEmpty);
+
+    HZ_LANES.innerHTML = `
+      <section class="hz-col hz-public">
+        <div class="hz-col-head"><span>${esc(T.hzPublic)}</span><b>1</b></div>
+        <div class="hz-col-body">${netNode ? hzCard(netNode, false) : hzEmpty(T.hzEmpty)}</div>
+      </section>
+      <section class="hz-col hz-access">
+        <div class="hz-col-head"><span>${esc(T.hzAccess)}</span><b>${portalNodes.length}</b></div>
+        <div class="hz-col-body">${portalNodes.length ? portalNodes.map(function (n) { return hzCard(n, false); }).join('') : hzEmpty(T.hzEmpty)}</div>
+      </section>
+      <section class="hz-col hz-security">
+        <div class="hz-col-head"><span>${esc(T.hzSecure)}</span><b>${HONEYPOTS.length}</b></div>
+        <div class="hz-col-body is-top">${safetyBody}</div>
+      </section>
+      <section class="hz-col hz-control">
+        <div class="hz-col-head"><span>${esc(T.hzControl)}</span><b>${agentNodes.length + 1}</b></div>
+        <div class="hz-col-body">${agentGroup}${coreNode ? hzCard(coreNode, false) : ''}</div>
+      </section>`;
+
+    HZ_LANES.querySelectorAll('[data-hz-id]').forEach(function (card) {
+      card.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        const id = card.getAttribute('data-hz-id');
+        setMode('graph');
+        focusNode(id);
+      });
+    });
+    applyHorizontalSearch();
+    renderHzLinks();
+    scheduleHzLinks();
+  }
+
+  function applyHorizontalSearch() {
+    if (!HZ_LANES) return;
+    const q = state.search.trim().toLowerCase();
+    HZ_LANES.querySelectorAll('[data-hz-id]').forEach(function (el) {
+      const n = NODE_BY_ID[el.getAttribute('data-hz-id')];
+      const hit = !q || (n && `${n.name} ${n.subtitle} ${n.id}`.toLowerCase().indexOf(q) >= 0);
+      el.classList.toggle('is-dimmed', !hit);
+    });
+    HZ_LANES.querySelectorAll('.hz-group').forEach(function (group) {
+      let hit = !q;
+      group.querySelectorAll('[data-hz-id]').forEach(function (el) {
+        if (!el.classList.contains('is-dimmed')) hit = true;
+      });
+      group.classList.toggle('is-dimmed', !hit);
+    });
+  }
+
+  function scheduleHzLinks() {
+    if (state.mode !== 'horizontal' || !HZ_CANVAS) return;
+    if (hzFrame) cancelAnimationFrame(hzFrame);
+    hzFrame = requestAnimationFrame(function () { hzFrame = null; renderHzLinks(); });
+  }
+
+  function renderHzLinks() {
+    if (!HZ_CANVAS || !HZ_LINKS || HZ_VIEW.classList.contains('is-hidden')) return;
+    const ref = HZ_CANVAS.getBoundingClientRect();
+    if (!ref.width || !ref.height) return;
+    const box = function (el) {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        l: r.left - ref.left, r: r.right - ref.left, t: r.top - ref.top, b: r.bottom - ref.top,
+        cx: (r.left + r.right) / 2 - ref.left, cy: (r.top + r.bottom) / 2 - ref.top,
+      };
+    };
+    const net = box(HZ_LANES.querySelector('[data-hz-id="internet"]'));
+    const portals = Array.from(HZ_LANES.querySelectorAll('[data-hz-id^="sys:"]')).map(box).filter(Boolean);
+    const core = box(HZ_LANES.querySelector('[data-hz-id="core"]'));
+    const hpGroups = Array.from(HZ_LANES.querySelectorAll('.hz-security .hz-group')).map(box).filter(Boolean);
+    const agentGroup = box(HZ_LANES.querySelector('.hz-agent-group'));
+    const paths = [];
+
+    function addPath(points, kind, marker) {
+      if (points.some(function (p) { return !p; })) return;
+      paths.push(`<path class="hz-link ${kind}" d="${buildRoundedPath(points, 12)}" marker-end="url(#${marker})"/>`);
+    }
+    function branch(segments, kind, marker, junction) {
+      segments.forEach(function (points) { addPath(points, kind, marker); });
+      if (junction) {
+        paths.push(`<circle class="hz-junction" cx="${junction.x.toFixed(1)}" cy="${junction.y.toFixed(1)}" r="2.1"/>`);
+      }
+    }
+
+    const primaryPortal = portals[0];
+    if (net && portals.length) {
+      portals.forEach(function (portal) {
+        const mid = (net.r + portal.l) / 2;
+        addPath([{ x: net.r, y: net.cy }, { x: mid, y: net.cy }, { x: mid, y: portal.cy }, { x: portal.l, y: portal.cy }], 'traffic', 'hzArrowTraffic');
+      });
+    }
+
+    const branchSource = primaryPortal || net;
+    if (branchSource && hpGroups.length) {
+      const midX = (branchSource.r + hpGroups[0].l) / 2;
+      const segments = [];
+      hpGroups.forEach(function (group) {
+        segments.push([{ x: branchSource.r, y: branchSource.cy }, { x: midX, y: branchSource.cy },
+          { x: midX, y: group.cy }, { x: group.l, y: group.cy }]);
+      });
+      branch(segments, 'traffic', 'hzArrowTraffic', { x: midX, y: branchSource.cy });
+    }
+
+    if (core && hpGroups.length) {
+      const midX = (hpGroups[0].r + core.l) / 2;
+      const segments = [];
+      hpGroups.forEach(function (group) {
+        segments.push([{ x: group.r, y: group.cy }, { x: midX, y: group.cy },
+          { x: midX, y: core.cy }, { x: core.l, y: core.cy }]);
+      });
+      branch(segments, 'report', 'hzArrowReport', null);
+    }
+
+    if (primaryPortal && agentGroup) {
+      const bottom = Math.max(primaryPortal.b, ...hpGroups.map(function (g) { return g.b; }), core ? core.b : primaryPortal.b);
+      const railY = Math.min(ref.height - 10, bottom + 10);
+      const x = agentGroup.l - 10;
+      addPath([{ x: primaryPortal.cx, y: primaryPortal.b }, { x: primaryPortal.cx, y: railY },
+        { x: x, y: railY }, { x: x, y: agentGroup.cy }, { x: agentGroup.l, y: agentGroup.cy }],
+        'counter', 'hzArrowCounter');
+    }
+
+    HZ_LINKS.setAttribute('viewBox', `0 0 ${ref.width} ${ref.height}`);
+    HZ_LINKS.innerHTML = `<defs>
+      <marker id="hzArrowTraffic" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--topo-accent-emerald)"/></marker>
+      <marker id="hzArrowReport" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--topo-accent-amber)"/></marker>
+      <marker id="hzArrowCounter" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--topo-accent-rose)"/></marker>
+    </defs>${paths.join('')}`;
+  }
+
   function setMode(mode) {
     state.mode = mode;
+    const isGraph = mode === 'graph';
+    const isHorizontal = mode === 'horizontal';
     const isList = mode === 'list';
     STAGE.classList.toggle('is-list', isList);
+    STAGE.classList.toggle('is-horizontal', isHorizontal);
     document.getElementById('topoListView').classList.toggle('is-hidden', !isList);
-    document.getElementById('topoModeGraph').classList.toggle('is-active', !isList);
+    HZ_VIEW.classList.toggle('is-hidden', !isHorizontal);
+    document.getElementById('topoModeGraph').classList.toggle('is-active', isGraph);
+    document.getElementById('topoModeHorizontal').classList.toggle('is-active', isHorizontal);
     document.getElementById('topoModeList').classList.toggle('is-active', isList);
     if (isList) {
       closeInspector();
       renderList();
+    } else if (isHorizontal) {
+      closeInspector();
+      renderHorizontal();
     } else {
       applySpotlight();
     }
@@ -2198,7 +2517,7 @@
   document.addEventListener('click', function (ev) {
     if (ev.target.closest('.node-card') || ev.target.closest('[data-node-id]') ||
         ev.target.closest('#topoInspector') || ev.target.closest('#topoListView') ||
-        ev.target.closest('.hud-capsule')) return;
+        ev.target.closest('#topoHorizontalView') || ev.target.closest('.hud-capsule')) return;
     closeInspector();
   });
 
@@ -2238,6 +2557,7 @@
     if (state.mode === 'graph') applySpotlight();
   });
   document.getElementById('topoModeGraph').addEventListener('click', function () { setMode('graph'); });
+  document.getElementById('topoModeHorizontal').addEventListener('click', function () { setMode('horizontal'); });
   document.getElementById('topoModeList').addEventListener('click', function () { setMode('list'); });
   document.getElementById('topoZoomIn').addEventListener('click', function () {
     const r = VIEWPORT.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.15);
@@ -2263,7 +2583,10 @@
   });
   syncCameraMode();
   updateViewReadout();
-  window.addEventListener('resize', fitView);
+  window.addEventListener('resize', function () {
+    fitView();
+    if (state.mode === 'horizontal') scheduleHzLinks();
+  });
 
   document.querySelectorAll('.pal-block').forEach(function (block) {
     block.addEventListener('dragstart', function (ev) {
