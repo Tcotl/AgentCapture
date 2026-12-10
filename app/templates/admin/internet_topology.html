@@ -238,9 +238,14 @@
   .pal-title { font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted-foreground);
     font-family:"Fira Code",monospace; margin:2px 2px; }
   .pal-block { display:flex; gap:10px; align-items:center; border:1px solid var(--border); background:var(--secondary);
-    border-radius:10px; padding:8px 10px; cursor:grab; text-align:left; transition:border-color .18s ease, transform .18s ease;
+    border-radius:10px; padding:8px 10px; cursor:grab; text-align:left; transition:border-color .18s ease, transform .18s ease, box-shadow .18s ease;
     color:var(--foreground); width:100%; }
   .pal-block:hover { border-color: var(--ring); transform: translateY(-1px); }
+  .pal-block.is-active { border-color:var(--ring); box-shadow:inset 0 0 0 1px var(--ring); }
+  .pal-block:focus-visible, .pal-row:focus-visible, .pal-legend:focus-visible { outline:1px solid var(--ring); outline-offset:1px; }
+  .pal-pick { display:none; margin:6px 0 0; padding:6px 8px; border-radius:8px; border:1px solid var(--ring);
+    background:var(--secondary); color:var(--foreground); font-size:10.5px; line-height:1.5; }
+  .pal-pick.show { display:block; }
   .pal-block b { display:block; font-size:12.5px; font-weight:600; }
   .pal-block small { display:block; font-size:10.5px; color:var(--muted-foreground); margin-top:1px; }
   .pal-icon { flex:0 0 34px; width:34px; height:34px; border-radius:9px; display:grid; place-items:center; }
@@ -249,11 +254,17 @@
   .pal-icon.credential { color:#fb7185; background:rgba(251,113,133,.12); border:1px solid rgba(251,113,133,.32); }
   .pal-icon.file { color:#f59e0b; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.32); }
   .pal-note { font-size:10.5px; color:var(--muted-foreground); line-height:1.6; margin-top:4px; padding:0 2px; }
-  .pal-legend { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted-foreground); padding:2px; }
+  .pal-legend { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted-foreground);
+    padding:2px 4px; margin:0 -4px; border-radius:6px; cursor:pointer; transition:color .15s ease, background .15s ease, box-shadow .15s ease; }
+  .pal-legend:hover { color:var(--foreground); background:var(--secondary); }
+  .pal-legend.is-active { color:var(--foreground); background:var(--secondary); box-shadow:inset 0 0 0 1px var(--ring); }
   .pal-legend .lg, .pal-row .lg { width:10px; height:10px; border-radius:3px; flex:0 0 10px; }
   .pal-content { display:flex; flex-direction:column; gap:4px; width:100%; }
   .pal-row { display:flex; align-items:center; gap:8px; width:100%; padding:5px 8px; border:1px solid var(--border);
-    border-radius:8px; background:var(--secondary); color:var(--foreground); font-size:11.5px; }
+    border-radius:8px; background:var(--secondary); color:var(--foreground); font-size:11.5px;
+    cursor:pointer; transition:border-color .15s ease, box-shadow .15s ease; }
+  .pal-row:hover { border-color:var(--ring); }
+  .pal-row.is-active { border-color:var(--ring); box-shadow:inset 0 0 0 1px var(--ring); }
   .pal-row b { margin-left:auto; font-family:"Fira Code",monospace; font-size:10.5px; font-weight:600; color:var(--muted-foreground); }
   #topo-stage .topo-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #topo-stage .topo-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
@@ -417,6 +428,7 @@
   #topo-stage #topoListView tbody td { padding:9px 12px; border-bottom:1px solid var(--topo-list-border); color:var(--topo-text); text-align:center; }
   #topo-stage #topoListView tbody tr { cursor:pointer; }
   #topo-stage #topoListView tbody tr:hover { background:var(--topo-list-row); }
+  #topo-stage #topoListView tbody tr.is-dimmed { opacity:.34; }
   #topo-stage #topoListView .list-name { font-family:ui-monospace,"SF Mono",monospace; font-size:12px; color:var(--topo-text-strong); }
   #topo-stage #topoListView .list-sub { display:block; margin-top:2px; font:10px ui-monospace,monospace; color:var(--topo-text-faint); }
   #topo-stage #topoListView .list-type { display:inline-block; padding:2px 6px; border-radius:5px; font-size:10px;
@@ -606,34 +618,35 @@
     <aside id="topo-palette">
       <div class="pal-title">{{ _('拓扑内容') }}</div>
       <div class="pal-content">
-        <div class="pal-row"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}<b>1</b></div>
-        <div class="pal-row"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}<b>1</b></div>
-        {% if running_honeypots|length %}<div class="pal-row"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务') }}<b>{{ running_honeypots|length }}</b></div>{% endif %}
-        {% if systems|length %}<div class="pal-row"><span class="lg" style="border:1.5px dashed var(--muted-foreground)"></span>{{ _('资产节点') }}<b>{{ systems|length }}</b></div>{% endif %}
-        {% if online_agents|length %}<div class="pal-row"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent') }}<b>{{ online_agents|length }}</b></div>{% endif %}
+        <div class="pal-row" role="button" tabindex="0" aria-pressed="false" data-palette-filter="internet"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}<b>1</b></div>
+        <div class="pal-row" role="button" tabindex="0" aria-pressed="false" data-palette-filter="core"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}<b>1</b></div>
+        {% if running_honeypots|length %}<div class="pal-row" role="button" tabindex="0" aria-pressed="false" data-palette-filter="hp"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务') }}<b>{{ running_honeypots|length }}</b></div>{% endif %}
+        {% if systems|length %}<div class="pal-row" role="button" tabindex="0" aria-pressed="false" data-palette-filter="portal"><span class="lg" style="border:1.5px dashed var(--muted-foreground)"></span>{{ _('资产节点') }}<b>{{ systems|length }}</b></div>{% endif %}
+        {% if online_agents|length %}<div class="pal-row" role="button" tabindex="0" aria-pressed="false" data-palette-filter="agent"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent') }}<b>{{ online_agents|length }}</b></div>{% endif %}
       </div>
       {% if systems %}
       <div class="pal-title" style="margin-top:8px">{{ _('蜜饵组件') }}</div>
-      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="api_route">
+      <div class="pal-block" draggable="true" tabindex="0" role="button" aria-pressed="false" data-decoy-type="api_route">
         <span class="pal-icon api"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
         <span><b>{{ _('API 路由蜜饵') }}</b><small>{{ _('伪装接口 · 捕获探测') }}</small></span>
       </div>
-      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="credential">
+      <div class="pal-block" draggable="true" tabindex="0" role="button" aria-pressed="false" data-decoy-type="credential">
         <span class="pal-icon credential"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
         <span><b>{{ _('凭证蜜饵') }}</b><small>{{ _('假账号密码 · 溯源水印') }}</small></span>
       </div>
-      <div class="pal-block" draggable="true" tabindex="0" role="button" data-decoy-type="file">
+      <div class="pal-block" draggable="true" tabindex="0" role="button" aria-pressed="false" data-decoy-type="file">
         <span class="pal-icon file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg></span>
         <span><b>{{ _('文件蜜饵') }}</b><small>{{ _('诱饵文档 · 下载告警') }}</small></span>
       </div>
+      <div class="pal-pick" id="palPickHint">{{ _('已选择蜜饵组件，请点击资产节点完成绑定。') }}</div>
       <div class="pal-title" style="margin-top:8px">{{ _('操作') }}</div>
-      <div class="pal-note">{{ _('把组件拖到资产节点上即可绑定；或单击节点后在右侧检查器中添加。拖动节点调整布局，拖动空白处平移，滚轮缩放。拖动区域可移动，拖拽边角可缩放。') }}</div>
+      <div class="pal-note">{{ _('把组件拖到资产节点上即可绑定；或单击蜜饵组件后点击资产节点，在右侧检查器中创建绑定。拖动节点调整布局，拖动空白处平移，滚轮缩放。拖动区域可移动，拖拽边角可缩放。单击拓扑内容或图例可高亮对应节点。') }}</div>
       {% endif %}
       <div class="pal-title" style="margin-top:8px">{{ _('图例') }}</div>
-      <div class="pal-legend"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}</div>
-      <div class="pal-legend"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}</div>
-      {% if running_honeypots|length %}<div class="pal-legend"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务 · 单击查看部署') }}</div>{% endif %}
-      {% if online_agents|length %}<div class="pal-legend"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent · 黑客主机，单击进入控制') }}</div>{% endif %}
+      <div class="pal-legend" role="button" tabindex="0" aria-pressed="false" data-palette-filter="internet"><span class="lg" style="background:#22d3ee"></span>{{ _('互联网入口') }}</div>
+      <div class="pal-legend" role="button" tabindex="0" aria-pressed="false" data-palette-filter="core"><span class="lg" style="background:linear-gradient(135deg,#8fbcf5,#2e6fc4)"></span>{{ _('平台控制区') }}</div>
+      {% if running_honeypots|length %}<div class="pal-legend" role="button" tabindex="0" aria-pressed="false" data-palette-filter="hp"><span class="lg" style="background:var(--warning)"></span>{{ _('蜜罐服务 · 单击高亮') }}</div>{% endif %}
+      {% if online_agents|length %}<div class="pal-legend" role="button" tabindex="0" aria-pressed="false" data-palette-filter="agent"><span class="lg" style="background:#f43f5e;border-radius:50%"></span>{{ _('上线 Agent · 黑客主机，单击高亮') }}</div>{% endif %}
     </aside>
 
   <div id="topo-stage">
@@ -1747,7 +1760,8 @@
   // Interactions — free node drag in iso space, selection, spotlight
   // =========================================================================
   const state = { selected: null, hovered: null, search: '', drag: null, pan: null,
-    suppressClick: false, mode: 'graph', orbit: null, zoneEdit: null, tx: 0, ty: 0, scale: 0.85 };
+    suppressClick: false, mode: 'graph', orbit: null, zoneEdit: null, tx: 0, ty: 0, scale: 0.85,
+    paletteFilter: null, decoyType: null };
   let currentEdges = [];
 
   function applySearch() {
@@ -1800,11 +1814,13 @@
       body.innerHTML = `<tr><td colspan="7"><div class="list-empty">${esc(T.noRows)}</div></td></tr>`;
       return;
     }
+    const paletteIds = paletteActiveIds();
     body.innerHTML = rows.map(function (n) {
       const edgeCount = currentEdges.filter(function (e) { return e.source === n.id || e.target === n.id; }).length;
       const status = n.badge || (n.type === 'hp' ? T.running : '—');
       const statusClass = n.type === 'agent' ? 'agent' : '';
-      return `<tr data-row-node="${esc(n.id)}">
+      const filtered = paletteIds && !paletteIds.has(n.id) ? ' is-dimmed' : '';
+      return `<tr data-row-node="${esc(n.id)}"${filtered ? ' class="is-dimmed"' : ''}>
         <td><span class="list-name">${esc(n.name)}</span><span class="list-sub">${esc(n.id)}</span></td>
         <td><span class="list-type ${statusClass}">${esc(nodeTypeLabel(n))}</span></td>
         <td>${esc(nodeZoneLabel(n))}</td>
@@ -1926,10 +1942,13 @@
   function applyHorizontalSearch() {
     if (!HZ_LANES) return;
     const q = state.search.trim().toLowerCase();
+    const paletteIds = paletteActiveIds();
     HZ_LANES.querySelectorAll('[data-hz-id]').forEach(function (el) {
-      const n = NODE_BY_ID[el.getAttribute('data-hz-id')];
-      const hit = !q || (n && `${n.name} ${n.subtitle} ${n.id}`.toLowerCase().indexOf(q) >= 0);
-      el.classList.toggle('is-dimmed', !hit);
+      const id = el.getAttribute('data-hz-id');
+      const n = NODE_BY_ID[id];
+      const searchHit = !q || (n && `${n.name} ${n.subtitle} ${n.id}`.toLowerCase().indexOf(q) >= 0);
+      const paletteHit = !paletteIds || paletteIds.has(id);
+      el.classList.toggle('is-dimmed', !(searchHit && paletteHit));
     });
     HZ_LANES.querySelectorAll('.hz-group').forEach(function (group) {
       let hit = !q;
@@ -2055,7 +2074,84 @@
     openInspector(id);
   }
 
+
+  function paletteActiveIds() {
+    const kind = state.paletteFilter || (state.decoyType ? 'portal' : null);
+    const match = {
+      internet: function (n) { return n.type === 'internet'; },
+      portal: function (n) { return n.type === 'portal'; },
+      hp: function (n) { return n.type === 'hp'; },
+      agent: function (n) { return n.type === 'agent'; },
+      core: function (n) { return n.type === 'core'; },
+    }[kind];
+    if (!match) return null;
+    return new Set(NODES.filter(match).map(function (n) { return n.id; }));
+  }
+
+  function syncPaletteUi() {
+    document.querySelectorAll('[data-palette-filter]').forEach(function (el) {
+      const active = state.paletteFilter === el.getAttribute('data-palette-filter');
+      el.classList.toggle('is-active', active);
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('.pal-block').forEach(function (el) {
+      const active = state.decoyType === el.getAttribute('data-decoy-type');
+      el.classList.toggle('is-active', active);
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const hint = document.getElementById('palPickHint');
+    if (hint) hint.classList.toggle('show', Boolean(state.decoyType));
+  }
+
+  function refreshPaletteView() {
+    if (state.mode === 'graph') applySpotlight();
+    else if (state.mode === 'horizontal') applyHorizontalSearch();
+    else renderList();
+  }
+
+  function setPaletteFilter(kind) {
+    state.paletteFilter = state.paletteFilter === kind ? null : kind;
+    if (state.paletteFilter) state.decoyType = null;
+    syncPaletteUi();
+    refreshPaletteView();
+  }
+
+  function setDecoyType(type) {
+    state.decoyType = state.decoyType === type ? null : type;
+    if (state.decoyType) state.paletteFilter = null;
+    syncPaletteUi();
+    refreshPaletteView();
+  }
+
+  function clearDecoySelection() {
+    if (!state.decoyType) return;
+    state.decoyType = null;
+    syncPaletteUi();
+    refreshPaletteView();
+  }
+
   function applySpotlight() {
+    const paletteIds = paletteActiveIds();
+    if (paletteIds) {
+      const q = state.search.trim().toLowerCase();
+      const active = new Set();
+      paletteIds.forEach(function (id) {
+        const n = NODE_BY_ID[id];
+        if (!n) return;
+        if (!q || `${n.name} ${n.subtitle} ${n.id}`.toLowerCase().indexOf(q) >= 0) active.add(id);
+      });
+      document.querySelectorAll('#topo-stage [data-node-id]').forEach(function (el) {
+        el.classList.toggle('topo-dimmed', !active.has(el.getAttribute('data-node-id')));
+      });
+      document.querySelectorAll('#topo-stage [data-tether-id]').forEach(function (el) {
+        el.classList.toggle('topo-dimmed', !active.has(el.getAttribute('data-tether-id')));
+      });
+      document.querySelectorAll('#topo-stage [data-edge-id], #topo-stage [data-edge-pill]').forEach(function (el) {
+        const source = el.getAttribute('data-source'), target = el.getAttribute('data-target');
+        el.classList.toggle('topo-dimmed', !(active.has(source) || active.has(target)));
+      });
+      return;
+    }
     const focus = state.hovered || state.selected;
     if (!focus) {
       document.querySelectorAll('#topo-stage .topo-dimmed').forEach(function (el) { el.classList.remove('topo-dimmed'); });
@@ -2512,6 +2608,11 @@
       });
     });
     INSPECTOR.classList.remove('closed');
+    if (state.decoyType && n.type === 'portal') {
+      const select = document.getElementById('insp-decoy-type');
+      if (select) select.value = state.decoyType;
+      clearDecoySelection();
+    }
   }
   document.getElementById('inspClose').addEventListener('click', closeInspector);
   document.addEventListener('click', function (ev) {
@@ -2588,9 +2689,27 @@
     if (state.mode === 'horizontal') scheduleHzLinks();
   });
 
+  document.querySelectorAll('[data-palette-filter]').forEach(function (el) {
+    const activate = function () { setPaletteFilter(el.getAttribute('data-palette-filter')); };
+    el.addEventListener('click', activate);
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      activate();
+    });
+  });
+
   document.querySelectorAll('.pal-block').forEach(function (block) {
     block.addEventListener('dragstart', function (ev) {
       ev.dataTransfer.setData('text/decoy-type', block.getAttribute('data-decoy-type') || '');
+      clearDecoySelection();
+    });
+    const pick = function () { setDecoyType(block.getAttribute('data-decoy-type') || ''); };
+    block.addEventListener('click', pick);
+    block.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
+      pick();
     });
   });
 
