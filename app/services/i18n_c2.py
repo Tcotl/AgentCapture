@@ -480,6 +480,7 @@ EN = {
     "公网": "Public network",
     "接入区": "Access zone",
     "安全区": "Security zone",
+    "蜜罐区": "Honeypot zone",
     "控制区": "Control zone",
     "互联网事件": "Internet events",
     "高危事件": "High-risk events",
