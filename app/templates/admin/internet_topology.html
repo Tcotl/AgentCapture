@@ -271,10 +271,6 @@
   #topo-stage .hud-well input { width: 220px; border: 0; outline: 0; background: transparent;
     color: var(--topo-text-strong); font-size: 13px; }
   #topo-stage .hud-well input::placeholder { color: var(--topo-text-faint); }
-  #topo-stage .hud-count { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
-    border-radius: 12px; border: 1px solid var(--topo-well-border); background: var(--topo-well-bg);
-    font-size: 12px; color: var(--topo-text-soft); white-space: nowrap; }
-  #topo-stage .hud-count b { color: var(--topo-text-strong); font-weight: 500; }
   #topo-stage .hud-bottom { left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center;
     justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   #topo-stage .hud-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
@@ -508,7 +504,6 @@
   @media (max-width: 900px) {
     #topo-stage { height: 500px; }
     #topo-stage .hud-well input { width: 150px; }
-    #topo-stage .hud-count { display:none; }
   }
 
   body.topo-embed .pm-admin-scale-shell { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100vh !important; min-height: 100vh !important; transform: none !important; overflow: hidden !important; }
@@ -628,7 +623,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
           <input id="topoSearch" type="text" placeholder="{{ _('搜索门户 / 蜜罐 / Agent / IP') }}" />
         </div>
-        <div class="hud-count" id="topoCounts"></div>
       </div>
       <div class="hud-capsule hud-modes">
         <button id="topoModeGraph" class="topo-mode is-active" type="button">{{ _('拓扑视图') }}</button>
@@ -1667,12 +1661,6 @@
       const s = el.getAttribute('data-source'), t = el.getAttribute('data-target');
       el.classList.toggle('topo-dimmed', Boolean(q) && !matches.has(s) && !matches.has(t));
     });
-    const counts = document.getElementById('topoCounts');
-    if (counts) {
-      counts.innerHTML = q
-        ? `${T.matchLabel} <b>${matches.size}</b> / <b>${NODES.length}</b>`
-        : `${T.entryEdge} <b>1</b> · ${T.portalsLabel} <b>${SYSTEMS.length}</b> · ${T.hpLabel} <b>${HONEYPOTS.length}</b> · ${T.agentsLabel} <b>${AGENTS.length}</b>`;
-    }
     if (state.mode === 'list') renderList();
   }
 
