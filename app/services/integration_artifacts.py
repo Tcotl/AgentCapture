@@ -144,10 +144,12 @@ sysctl -w net.ipv4.ip_forward=1
     guard = f"""# Guard 执法串联检查单（{domain}）
 # 1) AC .env.docker 追加并重启：
 GUARD_MODE_ENABLED=true
-TRUST_PROXY_HEADERS=true        # 仅当 4877 只对前置层可达时开启
+FORWARDED_ALLOW_IPS=<前置 Nginx 的 IP/CIDR>   # 透传真实 IP 与 HTTPS scheme
 # 2) 内网 DNS 把 {domain} 指向 AC（见 DNS 产物）
-# 3) 台账 upstream 已登记：{upstream_url}
-# 4) failover：{failover_mode} —— 注意 AC 进程存活仍是串联前提，核心业务建议先「监测模式」观察
+# 3) 台账 upstream 必须是真实业务的内部地址（不要填业务域名本身，避免环路）：
+#    {upstream_url}
+# 4) failover：{failover_mode} —— 前置 Nginx 必须对 502 配置 error_page 直回真实后端，
+#    否则 AC 故障会中断业务；Guard 正常返回的 403/503 是反制页，不要回退掩盖
 # 5) 验证：
 #   curl -s -o /dev/null -w '%{{http_code}}\\n' http://{ac}:{ac_port}/ -H 'Host: {domain}'
 #   状态码由 Guard 决策决定（403 阻断 / 503 隔离 / 200 放行）；决策详情只看控制台事件流

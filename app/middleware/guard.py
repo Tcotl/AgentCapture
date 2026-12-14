@@ -60,8 +60,15 @@ SKIP_PREFIXES = (
     "/recon/", "/_agent/", "/_clone/", "/collect", "/c2", "/api/",
     "/_preview", "/agentcapture", "/console",
     # platform-owned bait faces must not be proxied/enforced as business
-    # traffic — they bring their own observe-only handling
+    # traffic — they bring their own observe-only handling. Keep this list in
+    # sync with the embedded Nginx mount: the same paths that are proxied to
+    # the bait plane must bypass the business guard, or they would be scored
+    # and forwarded to the real app instead of the honeypot.
     "/portal", "/d/", "/_bait/", "/archive/", "/payload/", "/_agent",
+    "/AGENTS.md", "/CLAUDE.md", "/.cursorrules",
+    "/mcp", "/mcp-inspector", "/intranet",
+    "/latest/meta-data", "/computeMetadata", "/internal", "/backup",
+    "/docs/runbook-internal.md", "/_lures",
 )
 
 _UPSTREAM_TTL = 10.0

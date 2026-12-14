@@ -524,6 +524,100 @@ curl -s -X POST http://ac.your.site:4877/api/node/tasks/ack \
 
 后台「节点管理」显示节点 online、任务可下发回执即接入成功。回退：节点停止心跳，超过阈值后平台自动标记离线。
 
+### 5.6 方式六：Guard 前置（真实业务全流量嵌入式）
+
+#### 5.6.1 原理
+
+前五种方式只把**欺骗路径**挂到 AC；真实业务请求不经过平台。Guard 前置则把业务域名的**全部流量**先交给 AC 执法，再回源真实系统：
+
+```mermaid
+flowchart LR
+    U["访问者 / 恶意 Agent"] --> NG["业务 Nginx :443"]
+    NG -- "诱饵前缀" --> HP["AC Web 蜜罐面 :48777<br/>observe-only：捕获 / 诱饵 / 收编"]
+    NG -- "其余全部路径" --> G["AC Guard :4877<br/>捕获 + 风险判定 + 注入"]
+    G -- "allow（注入 Portal 诱饵后）" --> UP["真实业务（内部地址）"]
+    G -- "block / challenge / isolate" --> R["拦截页 / 挑战 / 隔离页"]
+    NG -. "Guard 不可达（502）" .-> UP
+```
+
+这样恶意 Agent 攻击**真实系统自身**（登录页、后台、插件/REST 路径）时也会被记录、评分、拦截/隔离，正常浏览器流量则继续回源，业务不中断。
+
+#### 5.6.2 平台侧配置
+
+```bash
+# .env.docker
+GUARD_MODE_ENABLED=true
+GUARD_MAX_BODY_MB=64          # 与业务 Nginx client_max_body_size 对齐
+FORWARDED_ALLOW_IPS=<前置 Nginx 的 IP 或 CIDR>
+```
+
+台账（`/admin/internet-systems`）：
+
+- `domain` = 业务对外域名
+- `upstream_url` = **真实业务的内部地址**（如 `http://app-backend:80`），不要填业务域名本身，否则 Guard 会回源到自己形成环路
+- 状态可切到「反制模式」；实际是否执法由 `GUARD_MODE_ENABLED` 控制
+
+> Guard 是全局开关：开启后，所有 `is_enabled=true` 的台账 Host 都会被前置执法。多业务环境建议先在独立实例或低峰窗口验证。
+
+#### 5.6.3 Nginx 配置
+
+```nginx
+# 诱饵面：交给完整的 Web 蜜罐面（若 48777 不可达可改用 4877 的路径级路由）
+location ~ ^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup|mcp|mcp-inspector|intranet|api/v2)(/|$) {
+    proxy_pass http://127.0.0.1:48777;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# 精确诱饵路径同 §5.1.3 的 /AGENTS.md、元数据等 location，一并指向 48777。
+
+# 真实业务全流量：先过 Guard，502 时直回源保证业务可用
+location / {
+    proxy_pass http://127.0.0.1:4877;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Accept-Encoding "";
+    proxy_intercept_errors on;
+    error_page 502 = @business_direct;
+}
+location @business_direct {
+    proxy_pass http://app-backend:80;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+若 AC 与业务容器不在同一 Docker 网络，需要把前置层与业务后端放在同一可达网络，或使用固定的内部地址；`upstream_url` 与 `@business_direct` 必须指向真实后端，而不是对外 443。
+
+#### 5.6.4 验证
+
+```bash
+# 1) 正常浏览器路径：200 + 页面内出现 Developer API 页脚与 beacon
+curl -sk https://your.site/ | grep -c 'id="dev-api"'
+
+# 2) 真实后台仍可用（GET 登录页应 200，管理员登录表单由 WordPress/业务自身处理）
+curl -sk -o /dev/null -w '%{http_code}\n' https://your.site/wp-login.php
+
+# 3) 恶意 Agent：带 AI Agent UA / 缺少浏览器头，应被 challenge/block/isolate
+curl -sk -A 'claude-cli/1.0' -o /tmp/blocked.html -w '%{http_code}\n' https://your.site/
+# 后台「攻击流量」应出现该请求的 http_request 事件，decision 为 challenge/block/isolate
+
+# 4) fail-open：停止 AC 后，业务根路径应仍由 @business_direct 回源返回 200
+# 恢复 AC 后根路径重新出现注入页脚
+```
+
+#### 5.6.5 回退
+
+1. `.env.docker` 置 `GUARD_MODE_ENABLED=false` 并重启 AC；
+2. Nginx 删除 `location /` 的 Guard 段，恢复直接回源；
+3. 台账 `upstream_url` 保持内部地址或按原配置恢复。
+
 ---
 
 ## 6. 回调端点参考

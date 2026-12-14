@@ -29,7 +29,7 @@ EN = {
     "将配置部署到你的业务 Nginx 并 reload": "Deploy the config to your business Nginx and reload",
     "业务零感知，默认放行": "zero business impact, allow by default",
     "回到本页确认系统状态变为「监测中」，并按需灰度开启蜜饵注入": "Come back to confirm the system shows 'monitoring', then gate decoy injection on as needed",
-    "完整接入文档（五种方式、逐条命令、验收清单）": "Full onboarding guide (five methods, commands, acceptance checklist)",
+    "完整接入文档（六种方式、逐条命令、验收清单）": "Full onboarding guide (six methods, commands, acceptance checklist)",
     "打开接入文档": "Open onboarding guide",
     "蜜饵模板": "Decoy template",
     "已创建。下一步：": "created. Next: ",

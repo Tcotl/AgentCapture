@@ -283,7 +283,7 @@ EN = {
     "接入规划台账": "Onboarding ledger",
     "接入链路": "Onboarding path",
     " 控制台安全路径": " console access path",
-    "推荐按 4 个阶段为互联网系统逐步接入；关键原则：默认放行、异常旁路、只对 HTML/公开页灰度注入、每个系统独立开关。完整接入文档（五种方式、逐条命令、验收清单）见仓库 docs/integration.md。": "Onboard internet systems in four phases; key principles: allow by default, bypass on failure, gated injection on HTML/public pages only, per-system switch. Full guide (five methods, commands, acceptance checklist) in docs/integration.md.",
+    "推荐按 4 个阶段为互联网系统逐步接入；关键原则：默认放行、异常旁路、只对 HTML/公开页灰度注入、每个系统独立开关。完整接入文档（六种方式、逐条命令、验收清单）见仓库 docs/integration.md。": "Onboard internet systems in four phases; key principles: allow by default, bypass on failure, gated injection on HTML/public pages only, per-system switch. Full guide (six methods, commands, acceptance checklist) in docs/integration.md.",
     "挂载模板": "Attached templates",
     "排入任务后会在这里显示。": "Queued tasks will appear here.",
     "为该节点排入一个待执行任务": "Queue a pending task for this node",

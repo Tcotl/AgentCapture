@@ -26,6 +26,10 @@ services:
       PORT: 4877
       # Only honour X-Forwarded-* from the front proxy, never from direct clients.
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Guard-mode reverse proxy for ledger-registered business systems.
+      GUARD_MODE_ENABLED: ${GUARD_MODE_ENABLED:-false}
+      GUARD_MAX_BODY_MB: ${GUARD_MAX_BODY_MB:-25}
+      GUARD_MAX_HTML_MB: ${GUARD_MAX_HTML_MB:-10}
       SITE_ID: ${SITE_ID:-docker-local}
       DATABASE_URL: sqlite:////data/agent_capture.db
       # No fallback on purpose: a public default key lets anyone forge an admin session.

@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('API', title or _('嵌入式蜜罐管理'), _('把你的业务系统接入嵌入式蜜罐：以反向代理、旁路镜像或回源方式纳入，默认放行、灰度注入蜜饵与信号采集、可一键回切。'), actions='<button type="button" class="chip" data-modal-open="internet-doc-modal">' ~ _('接入文档') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="internet-create-modal">' ~ _('＋ 新增互联网系统') ~ '</button>') }}
+{{ page_header('API', title or _('嵌入式蜜罐管理'), _('把你的业务系统接入嵌入式蜜罐：路径级诱饵挂载，或 Guard 全流量前置——正常流量回源业务，恶意 Agent 访问真实系统时同样被捕获、判定与反制，可一键回切。'), actions='<button type="button" class="chip" data-modal-open="internet-doc-modal">' ~ _('接入文档') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="internet-create-modal">' ~ _('＋ 新增互联网系统') ~ '</button>') }}
 
 {% if request.query_params.get('added') %}
 <div class="panel page-banner page-banner-success" style="margin-bottom:14px">
@@ -13,7 +13,7 @@
       <li>{{ _('将配置部署到你的业务 Nginx 并 reload') }}（{{ _('业务零感知，默认放行') }}）</li>
       <li>{{ _('回到本页确认系统状态变为「监测中」，并按需灰度开启蜜饵注入') }}</li>
     </ol>
-    <p class="page-banner-text" style="margin:8px 0 0">{{ _('完整接入文档（五种方式、逐条命令、验收清单）') }}：<button type="button" class="chip" data-modal-open="internet-doc-modal">{{ _('打开接入文档') }}</button></p>
+    <p class="page-banner-text" style="margin:8px 0 0">{{ _('完整接入文档（六种方式、逐条命令、验收清单）') }}：<button type="button" class="chip" data-modal-open="internet-doc-modal">{{ _('打开接入文档') }}</button></p>
   </div>
 </div>
 {% endif %}
@@ -318,7 +318,7 @@
   </section>
 </div>
 
-{% call modal_dialog('internet-doc-modal', _('无损接入路线'), _('推荐按 4 个阶段为互联网系统逐步接入；关键原则：默认放行、异常旁路、只对 HTML/公开页灰度注入、每个系统独立开关。完整接入文档（五种方式、逐条命令、验收清单）见仓库 docs/integration.md。'), wide=true) %}
+{% call modal_dialog('internet-doc-modal', _('无损接入路线'), _('推荐按 4 个阶段为互联网系统逐步接入；关键原则：默认放行、异常旁路、只对 HTML/公开页灰度注入、每个系统独立开关。完整接入文档（六种方式、逐条命令、验收清单）见仓库 docs/integration.md。'), wide=true) %}
 <div class="internet-playbook">
   <div class="internet-step"><div class="internet-step-num">1</div><strong>{{ _( '旁路监测' ) }}</strong><span>{{ _( '先接入访问日志、攻击流量和扫描器识别，不改业务响应、不注入脚本。' ) }}</span></div>
   <div class="internet-step"><div class="internet-step-num">2</div><strong>{{ _( '反向代理' ) }}</strong><span>{{ _( '按域名配置 upstream，默认放行到原业务；代理层故障时自动旁路或回切。' ) }}</span></div>
@@ -340,13 +340,14 @@
 </div>
 
 <div style="margin-top:14px">
-  <strong style="display:block;color:var(--foreground);margin-bottom:8px">{{ _( '五种接入方式' ) }}</strong>
+  <strong style="display:block;color:var(--foreground);margin-bottom:8px">{{ _( '六种接入方式' ) }}</strong>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
     <div class="internet-step"><div class="internet-step-num">A</div><strong>{{ _( '路径级反代挂载（推荐）' ) }}</strong><span>{{ _( '业务 Nginx 追加一段 location，蜜饵与回传路径转交平台，业务零感知。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">B</div><strong>{{ _( '全站前置（蜜罐 / 克隆站）' ) }}</strong><span>{{ _( '独立域名整体交给平台：内置模板或一键克隆授权站点，登录表单重写为凭证采集。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">C</div><strong>{{ _( '前端注入投放' ) }}</strong><span>{{ _( 'Nginx sub_filter 向真实页面注入 beacon.js 与隐藏蜜饵链接，不新增路由。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">D</div><strong>{{ _( '协议蜜罐端口旁挂' ) }}</strong><span>{{ _( 'SSH 2222 / MySQL 33060 / Redis 63790 / FTP 2121 / ES 19200 独立端口暴露。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">E</div><strong>{{ _( '分布式节点接入' ) }}</strong><span>{{ _( '多站点部署节点，X-Node-Token 心跳 / 领取任务，集中运营。' ) }}</span></div>
+    <div class="internet-step"><div class="internet-step-num">F</div><strong>{{ _( 'Guard 全流量前置' ) }}</strong><span>{{ _( '业务全部流量先经 AC 捕获与判定：正常放行回源，恶意 Agent 访问真实系统也会被挑战/隔离，HTML 注入 Portal 诱饵；AC 故障时自动直回源。' ) }}</span></div>
   </div>
 </div>
 
