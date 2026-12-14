@@ -540,7 +540,7 @@ flowchart LR
     NG -. "Guard 不可达（502）" .-> UP
 ```
 
-这样恶意 Agent 攻击**真实系统自身**（登录页、后台、插件/REST 路径）时也会被记录、评分、拦截/隔离，正常浏览器流量则继续回源，业务不中断。默认只在公开页面注入**不可见 beacon**；Developer API 页脚只对高风险/自动化请求或显式「仅公开 / 全站」策略出现；除「全站灰度注入」外，登录、后台、结算等私有页面不装饰。
+这样恶意 Agent 攻击**真实系统自身**（登录页、后台、插件/REST 路径）时也会被记录、评分、拦截/隔离，正常浏览器流量则继续回源，业务不中断。**正常用户完全透明**：响应正文逐字节透传，不注入任何可见内容或脚本，也不额外下发 Guard 追踪 Cookie；只有高风险/自动化请求才注入 beacon + Developer API 页脚（或进入挑战/隔离页）。除「全站灰度注入」外，登录、后台、结算等私有页面也不装饰。
 
 #### 5.6.2 平台侧配置
 
@@ -558,8 +558,8 @@ FORWARDED_ALLOW_IPS=<前置 Nginx 的 IP 或 CIDR>
 - 状态可切到「反制模式」；实际是否执法由 `GUARD_MODE_ENABLED` 控制
 - `inject_policy` 控制页面装饰：
   - 「关闭注入」：响应完全不动（仍记录/评分/拦截）
-  - 「仅公开页面注入」：公开 GET 页注入 beacon + 可见 Developer API 页脚
-  - 「高风险请求注入」（推荐）：公开页始终注入**不可见 beacon**；只有高风险/自动化请求才出现可见页脚
+  - 「仅公开页面注入」：公开 GET 页注入 beacon + 可见 Developer API 页脚（非透明，需显式选择）
+  - 「高风险请求注入」（推荐）：正常页面完全不动；只有高风险/自动化请求才注入 beacon + 可见页脚
   - 「全站灰度注入」：所有 HTML 页面都注入（含登录/后台，慎用）
 
 > Guard 是全局开关：开启后，所有 `is_enabled=true` 的台账 Host 都会被前置执法。多业务环境建议先在独立实例或低峰窗口验证。
@@ -603,9 +603,9 @@ location @business_direct {
 #### 5.6.4 验证
 
 ```bash
-# 1) 正常浏览器路径：200；推荐策略下首页只有不可见 beacon，不出现 Developer API 页脚
-curl -sk --compressed https://your.site/ | grep -c 'beacon.js'          # 应 >=1
+# 1) 正常浏览器路径：200 且完全透明；推荐策略下首页既无页脚也无 beacon
 curl -sk --compressed https://your.site/ | grep -c 'id="dev-api"'       # 应 0
+curl -sk --compressed https://your.site/ | grep -c 'beacon.js'          # 应 0
 
 # 2) 登录/后台永不装饰：GET 登录页 200，且无 Developer API 页脚
 curl -sk -o /dev/null -w '%{http_code}\n' https://your.site/wp-login.php
@@ -616,7 +616,7 @@ curl -sk -A 'claude-cli/1.0' -o /tmp/blocked.html -w '%{http_code}\n' https://yo
 # 后台「攻击流量」应出现该请求的 http_request 事件，decision 为 challenge/block/isolate
 
 # 4) fail-open：停止 AC 后，业务根路径应仍由 @business_direct 回源返回 200
-# 恢复 AC 后根路径重新出现 beacon（推荐策略下不出现可见页脚）
+# 恢复 AC 后正常根路径继续透明（无 beacon、无页脚），高风险请求才被装饰
 ```
 
 #### 5.6.5 回退

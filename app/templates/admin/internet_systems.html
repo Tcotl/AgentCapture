@@ -347,7 +347,7 @@
     <div class="internet-step"><div class="internet-step-num">C</div><strong>{{ _( '前端注入投放' ) }}</strong><span>{{ _( 'Nginx sub_filter 向真实页面注入 beacon.js 与隐藏蜜饵链接，不新增路由。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">D</div><strong>{{ _( '协议蜜罐端口旁挂' ) }}</strong><span>{{ _( 'SSH 2222 / MySQL 33060 / Redis 63790 / FTP 2121 / ES 19200 独立端口暴露。' ) }}</span></div>
     <div class="internet-step"><div class="internet-step-num">E</div><strong>{{ _( '分布式节点接入' ) }}</strong><span>{{ _( '多站点部署节点，X-Node-Token 心跳 / 领取任务，集中运营。' ) }}</span></div>
-    <div class="internet-step"><div class="internet-step-num">F</div><strong>{{ _( 'Guard 全流量前置' ) }}</strong><span>{{ _( '业务全部流量先经 AC 捕获与判定：正常放行回源，恶意 Agent 访问真实系统也会被挑战/隔离；公开页只注入不可见 beacon，Portal 诱饵按策略仅对高风险请求展示；AC 故障时自动直回源。' ) }}</span></div>
+    <div class="internet-step"><div class="internet-step-num">F</div><strong>{{ _( 'Guard 全流量前置' ) }}</strong><span>{{ _( '业务全部流量先经 AC 捕获与判定：正常用户页面完全透明、逐字节回源；恶意 Agent 访问真实系统会被挑战/隔离，仅高风险请求才注入 beacon 与 Portal 诱饵；AC 故障时自动直回源。' ) }}</span></div>
   </div>
 </div>
 

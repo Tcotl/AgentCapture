@@ -9,10 +9,10 @@ proxy for business systems registered in the internet-systems ledger:
           block     -> 403 (or agent block page)
           challenge -> JS challenge (agents cannot execute it — stuck)
           isolate   -> persistent isolation entry + disguised 503
-          pass      -> forwarded to the ledger's upstream; public HTML gets
-                       an invisible beacon, and the visible Portal lure only
-                       when the ledger's inject_policy arms it (never on
-                       login/admin screens)
+          pass      -> forwarded to the ledger's upstream; normal responses
+                       are relayed byte-for-byte (no visible or invisible
+                       decoration). Beacon/lure is injected only when the
+                       ledger's inject_policy arms it for a suspicious client.
 
 Enabled with GUARD_MODE_ENABLED=true; hosts not present in the ledger
 pass through to the normal management-plane routes untouched.
@@ -254,11 +254,11 @@ def _should_inject_lure(request: Request, policy: str, decision) -> bool:
 def _render_guard_injection(
     request: Request, canary_token: str, *, include_lure: bool = True
 ) -> str:
-    """Invisible beacon plus, when armed, the visible Developer API lure.
+    """Beacon plus Developer API lure, rendered only for an armed response.
 
-    Normal business pages get the beacon only: the honeypot keeps collecting
-    without changing what a real user sees. The visible footer is reserved
-    for suspicious/automated clients or an explicit site-wide policy.
+    Normal business pages are never decorated (Guard relays them untouched);
+    this snippet is injected only when the ledger policy marks the client as
+    suspicious/automated, or the operator opted into public/site-wide lure.
     """
     base = f"{request.url.scheme}://{request.url.netloc}"
     lure = ""
@@ -423,6 +423,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         up: httpx.Response | None = None
         streamed = False  # ownership of `up` and `client` moved to _relay()
         status = 502
+        inject_lure = False
         try:
             req = client.build_request(
                 request.method, upstream_url, content=body or None, headers=forward_headers
@@ -434,19 +435,11 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             inject_lure = can_inject and _should_inject_lure(
                 request, inject_policy, decision
             )
-            # Even when no visible lure is armed, public pages keep the
-            # invisible beacon so normal-visitor telemetry survives.
-            inject_beacon = can_inject and (
-                inject_policy == INJECT_ALL
-                or (
-                    inject_policy != INJECT_OFF
-                    and request.method == "GET"
-                    and _is_public_path(request.url.path)
-                )
-            )
-            if not inject_lure and not inject_beacon:
-                # untouched responses (including login/admin screens) stream
-                # through as they came, length and encoding intact
+            if not inject_lure:
+                # Transparent to normal users: the response is relayed
+                # byte-for-byte, including public pages. Capture/risk scoring
+                # still happen server-side; client-side beacon/lure only arms
+                # for the requests the policy marks as suspicious.
                 resp = _carry_headers(
                     StreamingResponse(_relay(up.aiter_raw(), up, client, b""), status_code=status),
                     up.headers,
@@ -493,7 +486,11 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                 await client.aclose()
 
         await run_in_threadpool(self._persist, request, session_id, status, decision, echoed)
-        self._decorate(resp, session_id)
+        # Normal users get no extra Guard cookie: their response is only the
+        # upstream's own headers. The session cookie is armed together with
+        # the canary/lure (or on a later challenge/block path).
+        if inject_lure:
+            self._decorate(resp, session_id)
         return resp
 
     async def _too_large(self, request: Request, session_id: str, decision, echoed, limit: int) -> Response:
