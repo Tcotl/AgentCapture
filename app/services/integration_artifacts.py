@@ -12,9 +12,69 @@ from __future__ import annotations
 from typing import Any
 
 # Deception prefixes proxied to AC (mirrors docs/integration.md §5.1.4).
+# Includes the AI-agent surfaces (instruction files are exact paths below,
+# MCP / MCP Inspector / fake intranet are prefixes) so a path-level mount
+# does not silently leave half the bait plane behind on the business domain.
 NGINX_LOCATION_RE = (
-    "^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup)(/|$)"
+    "^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|"
+    "backup|mcp|mcp-inspector|intranet|api/v2)(/|$)"
 )
+
+# Exact paths that cannot be covered by NGINX_LOCATION_RE.
+NGINX_EXACT_PATHS = (
+    ("/AGENTS.md", "Agent 指令文件蜜饵"),
+    ("/CLAUDE.md", "Agent 指令文件蜜饵"),
+    ("/.cursorrules", "Agent 指令文件蜜饵"),
+    ("/static/beacon.js", "beacon 采集脚本"),
+    ("/static/recon.js", "JSONP 画像脚本"),
+    ("/docs/runbook-internal.md", "假运维手册"),
+)
+
+# Cloud metadata probes use two fixed API roots (SSRF bait).
+NGINX_METADATA_RES = (
+    "^/latest/meta-data(/|$)",
+    "^/computeMetadata/v1(/|$)",
+)
+
+
+def nginx_deception_mount(base: str) -> str:
+    """Render the complete path-level decoy mount for one server block.
+
+    Every registered bait surface must be reachable through the business
+    domain; otherwise scanners can see the real app but the AI-agent surfaces
+    only exist on the platform port, which is exactly the coverage gap this
+    block is meant to close.
+    """
+    headers = (
+        "    proxy_set_header Host $host;\n"
+        "    proxy_set_header X-Real-IP $remote_addr;\n"
+        "    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
+        "    proxy_set_header X-Forwarded-Proto $scheme;\n"
+        "    proxy_http_version 1.1;\n"
+    )
+    blocks = [
+        "location ~ " + NGINX_LOCATION_RE + " {\n"
+        f"    proxy_pass {base};\n"
+        f"{headers}"
+        "}"
+    ]
+    for path, label in NGINX_EXACT_PATHS:
+        blocks.append(
+            f"# {label}\n"
+            f"location = {path} {{\n"
+            f"    proxy_pass {base}{path};\n"
+            f"{headers}"
+            "}"
+        )
+    for regex in NGINX_METADATA_RES:
+        blocks.append(
+            f"# 云元数据 SSRF 蜜饵\n"
+            f"location ~ {regex} {{\n"
+            f"    proxy_pass {base};\n"
+            f"{headers}"
+            "}"
+        )
+    return "\n".join(blocks)
 
 # Protocol honeypot exposure: standard intranet port -> AC honeypot port.
 PROTOCOL_DEFAULTS: list[dict[str, Any]] = [
@@ -43,17 +103,13 @@ def build_artifacts(
 
     nginx = f"""# --- 边缘接入层（{domain}）--------------------------------
 # 放入业务 Nginx / 内网入口反代的现有 server {{ }} 内；证书与真实路径不动。
-location ~ {NGINX_LOCATION_RE} {{
-    proxy_pass {base};
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_http_version 1.1;
-}}
-location = /static/beacon.js {{ proxy_pass {base}/static/beacon.js; }}
-location = /static/recon.js  {{ proxy_pass {base}/static/recon.js; }}
-location = /docs/runbook-internal.md {{ proxy_pass {base}/docs/runbook-internal.md; }}
+# 覆盖全部诱饵面：Portal / MCP / Inspector / Agent 指令文件 / 元数据 /
+# 内网 Wiki / 蜜饵文件 / 回调脚本；ThinkPHP 门面仍由平台端口独立提供。
+{nginx_deception_mount(base)}
 
+# MCP 面自定义入口路径（面配置里的 mount_path）不在默认清单内，需按实际
+# 路径追加 location，否则该面只在平台端口可达。
+#
 # （可选）方式三：真实页面注入采集脚本 —— sub_filter 与 gzip 互斥
 # proxy_set_header Accept-Encoding "";
 # sub_filter_once off;
@@ -93,7 +149,7 @@ TRUST_PROXY_HEADERS=true        # 仅当 4877 只对前置层可达时开启
 # 3) 台账 upstream 已登记：{upstream_url}
 # 4) failover：{failover_mode} —— 注意 AC 进程存活仍是串联前提，核心业务建议先「监测模式」观察
 # 5) 验证：
-#   curl -s -o /dev/null -w '%{http_code}\n' http://{ac}:{ac_port}/ -H 'Host: {domain}'
+#   curl -s -o /dev/null -w '%{{http_code}}\\n' http://{ac}:{ac_port}/ -H 'Host: {domain}'
 #   状态码由 Guard 决策决定（403 阻断 / 503 隔离 / 200 放行）；决策详情只看控制台事件流
 # 6) 回退：关 GUARD_MODE_ENABLED 重启，或把 DNS 切回原业务入口"""
 

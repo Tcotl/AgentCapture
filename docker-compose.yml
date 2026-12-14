@@ -24,6 +24,8 @@ services:
       APP_ENV: production
       HOST: 0.0.0.0
       PORT: 4877
+      # Only honour X-Forwarded-* from the front proxy, never from direct clients.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       SITE_ID: ${SITE_ID:-docker-local}
       DATABASE_URL: sqlite:////data/agent_capture.db
       # No fallback on purpose: a public default key lets anyone forge an admin session.

@@ -183,7 +183,8 @@ docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.de
 |------|--------|-------------|------|
 | `SECRET_KEY` | 无（必填） | 随机 32+ 字符 | **必改**；会话签名 / 蜜标令牌密钥。非 dev 环境沿用出厂示例值会拒绝启动（`ALLOW_INSECURE_DEFAULTS=true` 仅限隔离实验环境） |
 | `BOOTSTRAP_ADMIN_PASSWORD` | `admin` | 强口令 | **必改** |
-| `TRUST_PROXY_HEADERS` | `false` | `true`（方式一/二/三） | 信任前置 Nginx 的 `X-Forwarded-For`；不开启则来源 IP 全部记为 Nginx 地址，速率统计失效 |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | 前置 Nginx 的 IP / CIDR | Uvicorn 信任的代理地址：仅这些来源的 `X-Forwarded-For` / `X-Forwarded-Proto` 会被采纳（真实客户端 IP 与 HTTPS scheme 由此透传）。4877 公网可达时优先用它，避免全局信任转发头 |
+| `TRUST_PROXY_HEADERS` | `false` | `true`（4877 仅前置层可达时） | 应用层额外信任 `X-Forwarded-For`；不开启且未配置 `FORWARDED_ALLOW_IPS` 时来源 IP 全部记为代理地址，速率统计失效 |
 | `TRUSTED_PROXY_COUNT` | `1` | `1`（仅 Nginx）/ `2`（CDN + Nginx） | 可信代理层数。来源 IP 取 `X-Forwarded-For` 右起第 N 项，客户端伪造的左侧项一律忽略 |
 | `SITE_ID` | `local-demo` | 如 `portal-a` | 多站点事件归属标识 |
 | `INJECTOR_ENABLED` | `true` | `true` | 采集注入总开关 |
@@ -195,7 +196,7 @@ docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.de
 | `NODE_AUTH_TOKEN` | 空 | 自定义随机串 | 节点 API 认证令牌。留空时平台首次使用自动生成并保存（「子节点接入」页可查看）；接口始终要求 `X-Node-Token` |
 | `ALERTS_ENABLED` | `false` | 确认通道后 `true` | 默认干跑 |
 
-> **安全警示**：`TRUST_PROXY_HEADERS=true` 仅在 AC 端口**不可被客户端直连**时开启（仅前置 Nginx 可达）。若客户端可绕过 Nginx 直连 AC 并伪造 `X-Forwarded-For`，将导致速率统计被轮换 IP 绕过、甚至伪造白名单 IP 强制 allow。
+> **安全警示**：`TRUST_PROXY_HEADERS=true` 仅在 AC 端口**不可被客户端直连**时开启（仅前置 Nginx 可达）。若 AC 端口公网可达，改用 `FORWARDED_ALLOW_IPS=<Nginx IP>`：Uvicorn 只采纳该来源的转发头，直连客户端无法伪造 `X-Forwarded-For` / `X-Forwarded-Proto`。
 
 修改后重启生效：
 
@@ -241,15 +242,15 @@ curl -s http://127.0.0.1:4877/portal/api/content | head -c 120
 flowchart LR
     U["访问者"] --> NG["业务 Nginx :443"]
     NG -- "/api /app（真实路径）" --> UP["真实业务"]
-    NG -- "欺骗路径前缀" --> AC["AC :4877<br/>TRUST_PROXY_HEADERS=true"]
+    NG -- "全部诱饵面前缀" --> AC["AC :4877<br/>FORWARDED_ALLOW_IPS=&lt;Nginx IP&gt;"]
     AC --> EVT["事件 / 凭证 / 招募名册"]
 ```
 
 #### 5.1.2 前置条件
 
-- [ ] AC 已部署且 `TRUST_PROXY_HEADERS=true`（§4.2）
+- [ ] AC 已部署，且前置 Nginx 的地址已加入 Uvicorn `FORWARDED_ALLOW_IPS`（真实 IP 与 HTTPS scheme 透传）；4877 只对前置层可达时才可直接使用 `TRUST_PROXY_HEADERS=true`（§4.2）
 - [ ] 业务 Nginx 与 AC 之间网络可达（同机 `127.0.0.1` 或内网）
-- [ ] 已确认业务无与欺骗前缀冲突的路由（`/portal` `/recon` `/collect` `/_trap` `/d` `/_bait` `/internal` `/backup`）
+- [ ] 已确认业务无与欺骗前缀冲突的路由（`/portal` `/recon` `/collect` `/d` `/_bait` `/mcp` `/mcp-inspector` `/intranet` `/internal` `/backup`）
 
 #### 5.1.3 配置
 
@@ -259,18 +260,37 @@ flowchart LR
 # /etc/nginx/conf.d/mysite.conf → server { ... } 内追加
 
 # --- AgentCapture 欺骗层挂载 -------------------------------------------
-location ~ ^/(portal/|recon/|collect/|_trap/|d/|_bait/|_clone/|_agent/|internal/|docs/runbook-internal\.md|backup/) {
+location ~ ^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup|mcp|mcp-inspector|intranet|api/v2)(/|$) {
     proxy_pass http://127.0.0.1:4877;
     proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_http_version 1.1;
 }
 
-# AC 静态资源（beacon.js / recon.js），供前端注入引用
+# 精确路径同样要带上前置头（每个 location 复制下面 5 行）
+location = /AGENTS.md {
+    proxy_pass http://127.0.0.1:4877/AGENTS.md;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+location = /CLAUDE.md { proxy_pass http://127.0.0.1:4877/CLAUDE.md; }
+location = /.cursorrules { proxy_pass http://127.0.0.1:4877/.cursorrules; }
+
+# 云元数据 SSRF 蜜饵
+location ~ ^/latest/meta-data(/|$) { proxy_pass http://127.0.0.1:4877; }
+location ~ ^/computeMetadata/v1(/|$) { proxy_pass http://127.0.0.1:4877; }
+
+# AC 静态资源（beacon.js / recon.js）与假运维手册
 location = /static/beacon.js { proxy_pass http://127.0.0.1:4877/static/beacon.js; }
-location = /static/recon.js  { proxy_pass http://127.0.0.1:4877/static/recon.js; }
+location = /static/recon.js { proxy_pass http://127.0.0.1:4877/static/recon.js; }
+location = /docs/runbook-internal.md { proxy_pass http://127.0.0.1:4877/docs/runbook-internal.md; }
 ```
+
+> `Host` / `X-Real-IP` / `X-Forwarded-*` 头在示例首个精确 location 中完整展示，其余精确/元数据 location 复制同样 5 行。MCP 面若在面配置里改过 `mount_path`（默认 `/mcp`），需按实际入口路径追加 location，否则该面只在平台端口可达。
 
 #### 5.1.4 挂载前缀清单
 
@@ -279,22 +299,37 @@ location = /static/recon.js  { proxy_pass http://127.0.0.1:4877/static/recon.js;
 | `/portal/` | Developer API 功能性伪装（收编注册 / 心跳） | observe-only |
 | `/recon/` | JSONP 画像与指纹回传 | observe |
 | `/collect/` | beacon / 扫描数据回传 | 自行落库 |
-| `/_trap/` `/d/` `/_bait/` | 备份蜜饵、文件分发、凭证登录页 | observe-only |
+| `/d/` `/_bait/` | 备份蜜饵、文件分发、凭证登录页 | observe-only |
 | `/internal/` `/docs/runbook-internal.md` `/backup/` | 高信号路径（假 OpenAPI / 运维手册 / 备份目录） | 高危评分 |
 | `/_agent/` `/_clone/` | Agent 回显、克隆站回传 | observe |
+| `/AGENTS.md` `/CLAUDE.md` `/.cursorrules` | Agent 指令文件蜜饵（精确路径） | observe-only |
+| `/mcp` | MCP Server 蜜罐（JSON-RPC 工具服务，默认入口） | observe-only |
+| `/mcp-inspector` | MCP Inspector 拟真调试台 | observe |
+| `/latest/meta-data/*` `/computeMetadata/v1/*` | 云元数据 SSRF 蜜饵 | observe-only |
+| `/intranet/*` | 内网横向 Wiki | observe-only |
+| `/api/v2/*` | 假 API（AGENTS.md 引流的深度端点） | 高危评分 |
 
 #### 5.1.5 验证
 
 ```bash
 nginx -t && nginx -s reload
 
-# 1) 欺骗前缀：应返回接口 JSON（决策只在事件流里，不在响应头）
+# 1) Portal / 数据集：应返回接口 JSON（决策只在事件流里，不在响应头）
 curl -s https://your.site/portal/api/content | head -c 120
-# 预期：接口 JSON，而不是业务站点 404
+curl -s 'https://your.site/portal/api/dataset?page=1' | head -c 120
 
-# 2) 真实 IP 透传：后台「攻击流量分析」中该请求的来源 IP 应为客户端真实 IP
+# 2) AI Agent 面：应返回 Markdown / JSON-RPC，而不是业务站点 404 / HTML
+curl -s https://your.site/AGENTS.md | head -5
+curl -s -X POST https://your.site/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | head -c 160
+curl -s https://your.site/mcp-inspector | head -5
+curl -s https://your.site/latest/meta-data/ | head -5
+curl -s https://your.site/intranet/ | head -5
 
-# 3) 业务回归：真实路径响应与接入前一致
+# 3) 真实 IP / HTTPS 透传：后台「攻击流量分析」来源 IP 应为客户端真实 IP；
+#    AGENTS.md 内 portal_url 应为 https://your.site，而不是 http 或容器网关地址
+
+# 4) 业务回归：真实路径响应与接入前一致
 curl -sI https://your.site/api/health | head -1
 # 预期：HTTP/2 200（业务自身状态码）
 ```
@@ -575,7 +610,7 @@ curl -s -X POST http://ac.your.site:4877/api/node/tasks/ack \
 
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
-| 事件来源 IP 全是 Nginx 地址 | `TRUST_PROXY_HEADERS` 未开启 | `.env.docker` 置 `true` 并重启（前提满足 §4.2 警示） |
+| 事件来源 IP 全是 Nginx 地址 | 前置代理地址未被信任 | `.env.docker` 置 `FORWARDED_ALLOW_IPS=<Nginx IP>` 并重启；仅 4877 不可直连时才用 `TRUST_PROXY_HEADERS=true`（§4.2 警示） |
 | 欺骗前缀没有采集事件 | location 正则未命中该路径 | 核对 §5.1.4 前缀清单；`nginx -t` 后 reload |
 | 蜜饵路径返回业务 404 | 前缀分流未生效 / 正则优先级被其他 location 抢占 | 将 AC location 的正则收紧或上移；避免被 `location /` 前缀匹配吞掉 |
 | beacon.js 404 | 静态资源 location 未配置 | 补充 §5.1.3 的两个 `location = /static/...` |

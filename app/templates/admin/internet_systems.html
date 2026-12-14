@@ -353,17 +353,27 @@
 <div style="margin-top:14px">
   <strong style="display:block;color:var(--foreground);margin-bottom:8px">{{ _( '核心配置命令（方式一，业务 Nginx）' ) }}</strong>
   <pre class="internet-code"># server { ... } 内追加——真实业务路径保持不变
-location ~ ^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup)(/|$) {
+# 覆盖全部诱饵面：Portal / MCP / Inspector / Agent 指令文件 / 元数据 / 内网 Wiki
+location ~ ^/(portal|recon|collect|archive|d|_bait|_clone|_agent|internal|payload|backup|mcp|mcp-inspector|intranet|api/v2)(/|$) {
     proxy_pass http://127.0.0.1:4877;
     proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 }
+location = /AGENTS.md { proxy_pass http://127.0.0.1:4877/AGENTS.md; }
+location = /CLAUDE.md { proxy_pass http://127.0.0.1:4877/CLAUDE.md; }
+location = /.cursorrules { proxy_pass http://127.0.0.1:4877/.cursorrules; }
+location ~ ^/latest/meta-data(/|$) { proxy_pass http://127.0.0.1:4877; }
+location ~ ^/computeMetadata/v1(/|$) { proxy_pass http://127.0.0.1:4877; }
 location = /static/beacon.js { proxy_pass http://127.0.0.1:4877/static/beacon.js; }
 location = /static/recon.js  { proxy_pass http://127.0.0.1:4877/static/recon.js; }
 location = /docs/runbook-internal.md { proxy_pass http://127.0.0.1:4877/docs/runbook-internal.md; }
+# 面配置自定义了 MCP mount_path 时，按实际路径追加 location。
 
-# 平台侧必须开启真实 IP 信任（.env.docker）
-TRUST_PROXY_HEADERS=true
+# 平台侧真实 IP / HTTPS 透传（.env.docker）
+FORWARDED_ALLOW_IPS=<前置 Nginx 的 IP>
+# 4877 只对前置层可达时才放宽为 TRUST_PROXY_HEADERS=true
 
 # 生效与验收
 nginx -t && nginx -s reload

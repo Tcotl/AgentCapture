@@ -1637,24 +1637,16 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
     header = (
         f"# AgentCapture 接入配置 —— {item.name}（{item.domain}）\n"
         f"# 方式：{item.deploy_mode}；fail-safe：{item.failover_mode}\n"
-        f"# 1) 平台侧前提：.env.docker 中 TRUST_PROXY_HEADERS=true\n"
+        f"# 1) 平台侧前提：前置层 IP 加入 FORWARDED_ALLOW_IPS（4877 仅前置层可达时才开 TRUST_PROXY_HEADERS=true）\n"
         f"# 2) 将下方 AC 地址替换为平台内网地址（当前按本管理台推导：{ac_base}）\n"
     )
-    from app.services.integration_artifacts import NGINX_LOCATION_RE
+    from app.services.integration_artifacts import nginx_deception_mount
 
     ac = f"http://127.0.0.1:{get_settings().port}"
     decoy_block = (
         f"# —— server {{ ... }} 内追加；真实业务路径保持不变 ——\n"
-        f"location ~ {NGINX_LOCATION_RE} {{\n"
-        f"    proxy_pass {ac};\n"
-        f"    proxy_set_header Host $host;\n"
-        f"    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
-        f"    proxy_set_header X-Forwarded-Proto $scheme;\n"
-        f"    proxy_http_version 1.1;\n"
-        f"}}\n"
-        f"location = /static/beacon.js {{ proxy_pass {ac}/static/beacon.js; }}\n"
-        f"location = /static/recon.js  {{ proxy_pass {ac}/static/recon.js; }}\n"
-        f"location = /docs/runbook-internal.md {{ proxy_pass {ac}/docs/runbook-internal.md; }}\n"
+        f"{nginx_deception_mount(ac)}\n"
+        f"# 面配置自定义了 MCP 入口路径（mount_path）时，按实际路径追加 location。\n"
     )
     footer = (
         f"# 前缀可按需裁剪：业务自身已有 /portal 等路由时删除对应分支；\n"
