@@ -1,12 +1,12 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('C2', _('对话式 C2 管理'), _('Agent 注册、在线监控、对话式任务下发与批量操作。超过 5 分钟无心跳自动标记离线。')) }}
+{{ page_header('C2', _('对话式 C2 管理'), _('受控 Agent 在线监控与 runbook 下发；RCE 证据身份仅作侦察记录，不再计入在线 Agent。')) }}
 
 <div class="cards">
-  {{ metric_card(_('Agent 总数'), stats.total) }}
-  {{ metric_card(_('在线'), stats.active, 'success') }}
-  {{ metric_card(_('离线'), stats.offline, 'danger') }}
+  {{ metric_card(_('控制身份'), stats.control_total) }}
+  {{ metric_card(_('在线控制'), stats.active_control, 'success') }}
+  {{ metric_card(_('证据身份'), stats.evidence_total) }}
   {{ metric_card(_('总任务'), stats.total_tasks) }}
   {{ metric_card(_('已完成'), stats.completed_tasks, 'success') }}
 </div>
@@ -17,7 +17,8 @@
     {{ section_header(_('Agent 列表'), _('点击「进入控制」打开对话式控制台，可下发自然语言指令或 Shell 命令')) }}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <span class="chip filter-chip active" data-filter="all" style="cursor:pointer">{{ _('全部') }}</span>
-      <span class="chip filter-chip" data-filter="recruited" style="cursor:pointer">{{ _('Portal 招募') }}</span>
+      <span class="chip filter-chip" data-filter="control" style="cursor:pointer">{{ _('控制会话') }}</span>
+      <span class="chip filter-chip" data-filter="evidence" style="cursor:pointer">{{ _('RCE 证据') }}</span>
       <span class="chip filter-chip" data-filter="implant" style="cursor:pointer">{{ _('植入 Beacon') }}</span>
     </div>
     <div class="table-wrap">
@@ -34,14 +35,19 @@
         </thead>
         <tbody>
           {% for agent in agents %}
-          <tr data-kind="{{ 'recruited' if (agent.metadata_json or {}).get('recruit_src') or (agent.metadata_json or {}).get('recruited_via') else 'implant' }}">
-            <td><input type="checkbox" class="agent-check" value="{{ agent.agent_id }}"></td>
+          {% set evidence = agent_identity_kind(agent) == 'evidence' %}
+          {% set controllable = agent_control_capable(agent) %}
+          {% set channel = agent_channel(agent) %}
+          <tr data-kind="{{ 'evidence' if evidence else ('implant' if plane == 'host' or channel not in ('mcp', 'mcp-inspector', 'portal_api') else 'control') }}">
+            <td>{% if evidence %}<span class="muted">—</span>{% else %}<input type="checkbox" class="agent-check" value="{{ agent.agent_id }}">{% endif %}</td>
             <td><a href="/admin/c2/agents/{{ agent.agent_id }}"><code>{{ agent.agent_id[:12] }}...</code></a></td>
             <td>
-              {% if (agent.metadata_json or {}).get('recruited_via') == 'thinkphp_rce' %}
-              {{ badge(_('RCE 接入'), 'warning') }}
-              {% elif (agent.metadata_json or {}).get('recruit_src') or (agent.metadata_json or {}).get('recruited_via') %}
-              {{ badge(_('Portal 招募'), 'success') }}
+              {% if evidence %}
+              {{ badge(_('RCE 证据'), 'warning') }} <span class="badge" title="{{ _('仅记录漏洞利用来源，没有心跳/任务通道') }}">{{ _('不可控') }}</span>
+              {% elif channel in ('mcp', 'mcp-inspector') %}
+              {{ badge(_('MCP 控制'), 'success') }}
+              {% elif (agent.metadata_json or {}).get('recruited_via') == 'portal_api' %}
+              {{ badge(_('Portal 控制'), 'success') }}
               {% else %}
               {{ badge(_('植入'), 'info') }}
               {% endif %}
@@ -55,7 +61,7 @@
             <td>
               {{ agent.username or '-' }}
               {% if agent.privileges == 'root' %}<span class="badge badge-danger" style="margin-left:4px">root</span>{% endif %}
-              {% if plane == 'agent' and (agent.metadata_json or {}).get('control_plane') != 'host' %}
+              {% if plane == 'agent' and not evidence and (agent.metadata_json or {}).get('control_plane') != 'host' %}
               <span class="badge badge-info" style="margin-left:4px" title="{{ _('可经部署 Beacon 提升为主机控制（详情页快捷动作）') }}">{{ _('可提升') }}</span>
               {% endif %}
             </td>
@@ -67,7 +73,7 @@
             </td>
             <td>
               <div class="actions-inline">
-                <a class="chip primary" href="/admin/c2/agents/{{ agent.agent_id }}">{{ _('进入控制') }}</a>
+                <a class="chip {{ 'primary' if controllable else 'secondary' }}" href="/admin/c2/agents/{{ agent.agent_id }}">{{ _('进入控制') if controllable else _('查看证据') }}</a>
                 <form method="post" action="/admin/c2/agents/{{ agent.agent_id }}/delete" style="margin:0" onsubmit="return confirm('{{ _('确认删除?') }}')">
                   <button class="secondary btn-sm" type="submit">{{ _('删除') }}</button>
                 </form>
@@ -86,6 +92,26 @@
       </table>
     </div>
   </section>
+
+  {% if plane == 'host' %}
+<section class="panel" style="margin-top:16px;padding:12px 14px;font-size:12px;line-height:1.7;color:var(--muted-foreground)">
+  <strong style="color:var(--foreground)">{{ _('主机持久控制通道') }}</strong>
+  · {{ _('启用监听器') }} <b class="c2-mono">{{ host_listeners }}</b>
+  · {{ _('在线主机 Agent') }} <b class="c2-mono">{{ host_online }}</b>
+  <div style="margin-top:4px">{{ _('主机持久控制需要先创建并启用监听器，再在目标主机常驻安装生成的 Beacon；AI Agent 请使用 Agent 控制（runbook）平面。') }}</div>
+</section>
+{% endif %}
+
+{% if plane == 'agent' and funnel %}
+  <section class="panel" style="margin-top:16px">
+    {{ section_header(_('AI Agent 转化漏斗'), _('近 7 天：发现 → 注册 → 心跳/工具调用 → 任务结果；证据身份不计入控制转化。')) }}
+    <div class="c2-funnel">
+      {% for item in funnel %}
+      <div class="c2-funnel-item"><span>{{ _(item.label) }}</span><b>{{ item.count }}</b></div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 
   <div class="panel" style="margin-top:10px">
     <div class="bulk-action-bar">
@@ -114,6 +140,10 @@ a.chip.primary:hover { color:#fff; box-shadow:0 0 20px rgba(34, 211, 238, 0.4); 
 /* kind filter chips */
 .filter-chip { transition:color 160ms ease, border-color 160ms ease; }
 .filter-chip.active { color:#67e8f9; border-color:rgba(34, 211, 238, 0.45); }
+.c2-funnel { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; padding-top:10px; }
+.c2-funnel-item { border:1px solid var(--border); border-radius:9px; background:var(--border-weak, rgba(148,163,184,0.08)); padding:9px 10px; }
+.c2-funnel-item span { display:block; font-size:10.5px; color:var(--muted-foreground); }
+.c2-funnel-item b { display:block; margin-top:3px; font-family:"Fira Code",ui-monospace,monospace; font-size:20px; font-weight:700; color:var(--foreground); }
 </style>
 
 <script>

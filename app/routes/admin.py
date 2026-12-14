@@ -88,6 +88,9 @@ from app.services.jsonp_templates import (
     params_from_csv,
 )
 from app.services.c2_service import (
+    agent_channel,
+    agent_control_capable,
+    agent_identity_kind,
     agent_stats,
     agent_task_count,
     auto_mark_offline,
@@ -7060,6 +7063,8 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         return None
 
     for a in db.scalars(select(C2Agent).where(C2Agent.status == "active")).all():
+        if not agent_control_capable(a):
+            continue
         # The portal that captured the agent is its single entry edge. Prefer
         # the domain recorded at enrollment; fall back to decoy-path evidence.
         meta = a.metadata_json or {}
@@ -10714,11 +10719,49 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
     refresh_c2_presence(db)
     agents = [a for a in list_agents(db, limit=200) if _agent_plane(a) == plane]
     stats = agent_stats(db)
+    funnel_events = {
+        "mcp_discover": "MCP 发现",
+        "mcp_initialize": "MCP 初始化",
+        "mcp_tools_list": "MCP 工具列表",
+        "mcp_tool_call": "MCP 工具调用",
+        "mcp_tool_recruited": "MCP 控制注册",
+        "mcp_runbook_fetch": "MCP 任务领取",
+        "mcp_runbook_submit": "MCP 结果回传",
+        "portal_api_fetch": "Portal 内容读取",
+        "portal_client_registered": "Portal 注册",
+        "portal_client_heartbeat": "Portal 心跳",
+        "c2_task_result": "任务结果回传",
+    }
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    counts = dict(
+        db.execute(
+            select(Event.event_type, func.count(Event.id))
+            .where(Event.created_at >= cutoff, Event.event_type.in_(list(funnel_events)))
+            .group_by(Event.event_type)
+        ).all()
+    )
+    funnel = [
+        {"key": key, "label": label, "count": int(counts.get(key, 0) or 0)}
+        for key, label in funnel_events.items()
+    ]
+    host_online = sum(1 for a in agents if a.status == "active") if plane == "host" else 0
+    host_listeners = int(
+        db.scalar(
+            select(func.count()).select_from(C2Listener).where(
+                C2Listener.is_enabled.is_(True), C2Listener.status == "active"
+            )
+        )
+        or 0
+    )
     return _render(
         request,
         "admin/c2_agents.html",
-        {"agents": agents, "stats": stats, "user": user, "title": "对话式 C2 管理",
-         "plane": plane},
+        {"agents": agents, "stats": stats, "funnel": funnel, "user": user,
+         "title": "对话式 C2 管理", "plane": plane,
+         "host_online": host_online, "host_listeners": host_listeners,
+         "agent_control_capable": agent_control_capable,
+         "agent_identity_kind": agent_identity_kind,
+         "agent_channel": agent_channel},
     )
 
 
@@ -11147,6 +11190,9 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "type_stats": type_stats,
             "is_recruited": is_recruited,
             "agent_plane": _agent_plane(agent),
+            "agent_identity_kind": agent_identity_kind(agent),
+            "agent_control_capable": agent_control_capable(agent),
+            "agent_channel": agent_channel(agent),
             "recruit_src": metadata.get("recruit_src", ""),
             "initial_tasks": initial_tasks,
             "profile_sections": PROFILE_SECTIONS,
@@ -11172,6 +11218,9 @@ def admin_c2_send_command(
     db: Session = Depends(get_db),
 ):
     _require_admin(request, db)
+    agent = get_agent(db, agent_id)
+    if agent and not agent_control_capable(agent):
+        raise HTTPException(status_code=409, detail="该身份仅为证据记录，没有可读任务通道")
     args = {}
     if task_type == "read_file":
         args["path"] = file_path or command
@@ -11203,6 +11252,8 @@ def admin_c2_profile_collect(
     agent = get_agent(db, agent_id)
     if not agent:
         raise HTTPException(status_code=404, detail="agent not found")
+    if not agent_control_capable(agent):
+        raise HTTPException(status_code=409, detail="证据身份没有可读任务通道")
     from app.services.device_profile import queue_profile_collection
 
     created, skipped = queue_profile_collection(db, agent, created_by="admin")
@@ -11406,6 +11457,9 @@ def admin_c2_send_template(
     db: Session = Depends(get_db),
 ):
     _require_admin(request, db)
+    agent = get_agent(db, agent_id)
+    if agent and not agent_control_capable(agent):
+        raise HTTPException(status_code=409, detail="该身份仅为证据记录，没有可读任务通道")
     templates = get_task_templates()
     tmpl = next((t for t in templates if t["id"] == template_id), None)
 
@@ -11446,6 +11500,7 @@ def admin_c2_bulk_cmd(
 ):
     _require_admin(request, db)
     ids = [a.strip() for a in agent_ids.split(",") if a.strip()]
+    ids = [aid for aid in ids if get_agent(db, aid) and agent_control_capable(get_agent(db, aid))]
     if not ids or not command.strip():
         return _redirect("/admin/c2/agents")
     return _queue_sensitive_action(
@@ -11527,6 +11582,11 @@ async def api_admin_c2_agent_chat_send(agent_id: str, request: Request, db: Sess
     agent = get_agent(db, agent_id)
     if not agent:
         return JSONResponse({"error": "agent_not_found"}, status_code=404)
+    if not agent_control_capable(agent):
+        return JSONResponse(
+            {"error": "evidence_identity", "detail": "RCE 证据身份没有可读任务通道，不能下发控制任务"},
+            status_code=409,
+        )
     try:
         body = await request.json()
     except Exception:
@@ -11668,8 +11728,9 @@ def api_admin_c2_stats(request: Request, db: Session = Depends(get_db)):
     _require_user(request, db)
     stats = agent_stats(db)
     return {
-        "beacons_total": stats["total"],
-        "beacons_active": stats["active"],
+        "beacons_total": stats["control_total"],
+        "beacons_active": stats["active_control"],
+        "evidence_total": stats["evidence_total"],
         "tasks_total": stats["total_tasks"],
         "tasks_completed": stats["completed_tasks"],
     }

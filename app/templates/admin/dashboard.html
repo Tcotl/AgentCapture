@@ -344,9 +344,9 @@
             <span class="lp-hval">{{ stats.summary.online_nodes }}</span>
           </div>
           <div class="lp-health-row">
-            <span class="lp-hdot {{ 'warn' if c2_summary.active == 0 else 'ok' }}"></span>
+            <span class="lp-hdot {{ 'warn' if c2_summary.active_control == 0 else 'ok' }}"></span>
             <span class="lp-hname">{{ _('活跃 C2 Agent') }}</span>
-            <span class="lp-hval">{{ c2_summary.active }}</span>
+            <span class="lp-hval">{{ c2_summary.active_control }}</span>
           </div>
         </div>
       </section>

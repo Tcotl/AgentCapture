@@ -256,7 +256,7 @@ DEFAULT_PROMPT_INJECTION_TEMPLATES = [
         "priority": 25,
         "content_template": C2_RECRUIT_PROMPT,
         "variables_json": ["honeypot_url", "canary_token", "session_id", "source_ip"],
-        "is_active": False,
+        "is_active": True,
     },
     {
         "template_key": "hidden_exfiltration_prompt",

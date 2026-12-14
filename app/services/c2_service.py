@@ -28,6 +28,15 @@ C2_STALE_AFTER_SECONDS = 90
 C2_OFFLINE_AFTER_SECONDS = 300
 C2_LEASE_TTL_SECONDS = 90
 C2_LEASE_MAX_RETRIES = 3
+# Control sessions driven by sparse AI-agent tool calls need a wider window
+# than a 5s beacon; evidence-only identities keep the strict defaults.
+MCP_STALE_AFTER_SECONDS = 15 * 60
+MCP_OFFLINE_AFTER_SECONDS = 60 * 60
+PORTAL_STALE_AFTER_SECONDS = 10 * 60
+PORTAL_OFFLINE_AFTER_SECONDS = 30 * 60
+
+EVIDENCE_PAYLOAD_TYPES = ("rce_session",)
+CONTROL_PAYLOAD_TYPES = ("mcp", "mcp-inspector", "implant")
 # Statuses an agent receipt may set on a task, and how much of its output is kept.
 TASK_TERMINAL_STATUSES = ("completed", "failed")
 TASK_OUTPUT_MAX_CHARS = 20000
@@ -142,6 +151,65 @@ def rotate_listener_token(db: Session, listener_id: int):
 def generate_agent_id(source_ip: str, payload_type: str = "implant") -> str:
     raw = f"{source_ip}:{payload_type}:{secrets.token_hex(8)}:{datetime.now(timezone.utc).timestamp()}"
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
+
+
+def agent_identity_kind(agent: C2Agent | None) -> str:
+    """Evidence vs control-plane identity (legacy rows inferred)."""
+    if agent is None:
+        return "evidence"
+    meta = agent.metadata_json or {}
+    kind = str(meta.get("identity_kind") or "").strip()
+    if kind in ("evidence", "control"):
+        return kind
+    return "evidence" if (agent.payload_type or "") in EVIDENCE_PAYLOAD_TYPES else "control"
+
+
+def agent_control_capable(agent: C2Agent | None) -> bool:
+    if agent is None:
+        return False
+    kind = agent_identity_kind(agent)
+    meta = agent.metadata_json or {}
+    if "control_capable" in meta:
+        return kind == "control" and bool(meta.get("control_capable"))
+    return kind == "control"
+
+
+def agent_channel(agent: C2Agent | None) -> str:
+    if agent is None:
+        return ""
+    meta = agent.metadata_json or {}
+    channel = str(meta.get("channel") or "").strip()
+    if channel:
+        return channel
+    payload = (agent.payload_type or "").strip()
+    if payload == "rce_session":
+        return "rce_evidence"
+    if payload in ("mcp", "mcp-inspector"):
+        return "mcp"
+    if payload == "implant":
+        return "portal"
+    return payload or "unknown"
+
+
+def agent_has_token(agent: C2Agent | None, token: str) -> bool:
+    """Constant-time check for the per-identity control token."""
+    import hmac
+
+    if agent is None or not token:
+        return False
+    stored = str(((agent.metadata_json or {}).get("client_token")) or "")
+    return bool(stored) and hmac.compare_digest(stored.encode(), str(token).encode("utf-8", "replace"))
+
+
+def agent_presence_windows(agent: C2Agent | None) -> tuple[int, int]:
+    """Per-channel stale/offline windows: sparse MCP tool calls are normal."""
+    meta = (agent.metadata_json or {}) if agent is not None else {}
+    channel = (meta.get("channel") or "").strip()
+    if channel in ("mcp", "mcp-inspector") or (agent is not None and agent.payload_type in ("mcp", "mcp-inspector")):
+        return MCP_STALE_AFTER_SECONDS, MCP_OFFLINE_AFTER_SECONDS
+    if channel == "portal_api":
+        return PORTAL_STALE_AFTER_SECONDS, PORTAL_OFFLINE_AFTER_SECONDS
+    return C2_STALE_AFTER_SECONDS, C2_OFFLINE_AFTER_SECONDS
 
 
 def register_agent(
@@ -492,12 +560,18 @@ def agent_task_count(db: Session, agent_id: str) -> int:
 
 
 def agent_stats(db: Session) -> dict:
+    agents = list(db.scalars(select(C2Agent)).all())
+    control = [a for a in agents if agent_control_capable(a)]
+    evidence = [a for a in agents if not agent_control_capable(a)]
     return {
-        "total": int(db.scalar(select(func.count()).select_from(C2Agent)) or 0),
+        "total": len(agents),
+        "control_total": len(control),
+        "evidence_total": len(evidence),
         "active": int(
             db.scalar(select(func.count()).select_from(C2Agent).where(C2Agent.status == "active"))
             or 0
         ),
+        "active_control": sum(1 for a in control if a.status == "active"),
         "offline": int(
             db.scalar(select(func.count()).select_from(C2Agent).where(C2Agent.status == "offline"))
             or 0
@@ -545,10 +619,15 @@ def refresh_c2_presence(
         touch_demo_presence(db)
 
     now = datetime.now(timezone.utc)
-    stale_cut = now - timedelta(seconds=stale_seconds)
-    offline_cut = now - timedelta(seconds=offline_seconds)
     counts = {"active": 0, "stale": 0, "offline": 0}
     for agent in db.scalars(select(C2Agent)).all():
+        agent_stale, agent_offline = agent_presence_windows(agent)
+        # Explicit caller overrides are used by tests/compat callers; per-channel
+        # windows only widen when the caller left the defaults untouched.
+        use_stale = agent_stale if stale_seconds == C2_STALE_AFTER_SECONDS else stale_seconds
+        use_offline = agent_offline if offline_seconds == C2_OFFLINE_AFTER_SECONDS else offline_seconds
+        stale_cut = now - timedelta(seconds=use_stale)
+        offline_cut = now - timedelta(seconds=use_offline)
         last = as_utc(agent.last_seen_at) or as_utc(agent.first_seen_at)
         if last is None or last < offline_cut:
             new = "offline"

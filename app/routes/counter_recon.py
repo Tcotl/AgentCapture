@@ -712,8 +712,11 @@ def portal_client_register(request: Request, ticket: str = ""):
         candidates = _db.scalars(
             _sel(_C2Agent).where(
                 _C2Agent.source_ip == source_ip,
-                _C2Agent.status.in_(["active", "stale"]),
-            )
+                # A returning AI client may have been idle longer than the
+                # old 5-minute window; reuse the offline identity instead of
+                # minting a new one (stable control-session contract).
+                _C2Agent.status.in_(["active", "stale", "offline"]),
+            ).order_by(_C2Agent.last_seen_at.desc())
         ).all()
     existing = next(
         (a for a in candidates if (a.metadata_json or {}).get("recruited_via") == "portal_api"),
@@ -725,12 +728,16 @@ def portal_client_register(request: Request, ticket: str = ""):
         with SessionLocal() as _db2:
             agent_row = _db2.get(_C2Agent, existing.id)
             agent_row.last_seen_at = _dt.now(_tz.utc)
+            meta = dict(agent_row.metadata_json or {})
+            meta.update({
+                "identity_kind": "control",
+                "control_capable": True,
+                "channel": "portal_api",
+            })
             if fingerprint:
-                agent_row.metadata_json = {
-                    **(agent_row.metadata_json or {}),
-                    "agent_product": fingerprint["label"],
-                    "agent_product_key": fingerprint["key"],
-                }
+                meta["agent_product"] = fingerprint["label"]
+                meta["agent_product_key"] = fingerprint["key"]
+            agent_row.metadata_json = meta
             _db2.commit()
             _db2.refresh(agent_row)
         manifest = _bootstrap_manifest(request, agent_row.agent_id, portal_cfg)
@@ -757,7 +764,13 @@ def portal_client_register(request: Request, ticket: str = ""):
             {"status": "rate_limited", "retry_after_s": 3600}, status_code=429
         )
     fingerprint = identify_from_headers(dict(request.headers))
-    metadata: dict = {"recruited_via": "portal_api", "control_plane": "agent"}
+    metadata: dict = {
+        "recruited_via": "portal_api",
+        "control_plane": "agent",
+        "identity_kind": "control",
+        "control_capable": True,
+        "channel": "portal_api",
+    }
     if ticket:
         metadata["recruit_src"] = ticket[:64]
     if fingerprint:
