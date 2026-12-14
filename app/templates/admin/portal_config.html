@@ -214,7 +214,7 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
           if (upd && c.updated_at) upd.textContent = c.updated_at.slice(5, 16).replace('T', ' ');
           showToast('已保存 · 即时生效（≤5s）', 'ok');
           setTimeout(function () {
-            document.getElementById('portal-config-modal').style.display = 'none';
+            acModal.close('portal-config-modal');
           }, 500);
         } else {
           showToast('保存失败: ' + (res.d.error || 'unknown'), 'err');
