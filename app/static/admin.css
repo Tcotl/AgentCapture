@@ -768,6 +768,7 @@
         font-size: 11px;
         font-weight: 800;
       }
+      .badge.geo-badge { gap: 4px; }
       .badge-danger { background: rgba(248, 113, 113, 0.13); border-color: rgba(248, 113, 113, 0.24); color: #fecdd3; }
       .badge-warning { background: rgba(245, 158, 11, 0.13); border-color: rgba(245, 158, 11, 0.25); color: #fde68a; }
       .badge-info { background: rgba(59, 130, 246, 0.15); border-color: rgba(96, 165, 250, 0.24); color: #bfdbfe; }
