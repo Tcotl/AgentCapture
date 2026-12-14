@@ -187,7 +187,9 @@ def agent_channel(agent: C2Agent | None) -> str:
     if payload in ("mcp", "mcp-inspector"):
         return "mcp"
     if payload == "implant":
-        return "portal"
+        # Legacy rows without an explicit channel are beacons/implants, not
+        # portal enrollments; portal registrations carry channel="portal_api".
+        return "implant"
     return payload or "unknown"
 
 

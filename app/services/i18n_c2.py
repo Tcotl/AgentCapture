@@ -651,6 +651,9 @@ EN = {
     "启用监听器": "Enabled listeners",
     "在线主机 Agent": "Online host agents",
     "主机持久控制需要先创建并启用监听器，再在目标主机常驻安装生成的 Beacon；AI Agent 请使用 Agent 控制（runbook）平面。": "Persistent host control requires creating/enabling a listener and installing the generated beacon on the target host; AI agents should use the Agent control (runbook) plane.",
+    "受控 Agent 在线监控与 runbook 下发；RCE 证据请到攻击来源查看。": "Online monitoring and runbook delivery for controlled agents; view RCE evidence in Attack Sources.",
+    "Portal/MCP 注册或主机 Beacon 上线后出现在此处；RCE 证据请到攻击来源查看。": "Portal/MCP registrations and online host beacons appear here; view RCE evidence in Attack Sources.",
+    "近 7 天：发现 → 注册 → 心跳/工具调用 → 任务结果。": "Last 7 days: discovery → registration → heartbeat/tool call → task result.",
     "该身份来自 ThinkPHP RCE 证据记录，没有可读任务通道，不能接收控制任务。请等待 Portal/MCP 控制身份注册后再操作。": "This identity is a ThinkPHP RCE evidence record with no readable task channel; it cannot receive control tasks. Wait for a Portal/MCP control identity registration before operating.",
     "该身份是 ThinkPHP RCE 证据记录，仅用于来源与漏洞利用溯源，不提供任务领取或心跳通道。": "This identity is a ThinkPHP RCE evidence record for source and exploit attribution only; it has no task or heartbeat channel.",
     "仅记录漏洞利用来源，没有心跳/任务通道": "Records exploit source only; no heartbeat or task channel."

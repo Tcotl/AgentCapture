@@ -10717,7 +10717,10 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
         plane = "agent"
     expire_stale_c2_tasks(db)
     refresh_c2_presence(db)
-    agents = [a for a in list_agents(db, limit=200) if _agent_plane(a) == plane]
+    agents = [
+        a for a in list_agents(db, limit=200)
+        if _agent_plane(a) == plane and agent_control_capable(a)
+    ]
     stats = agent_stats(db)
     funnel_events = {
         "mcp_discover": "MCP 发现",
@@ -11160,6 +11163,12 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
     agent = get_agent(db, agent_id)
     if not agent:
         raise HTTPException(status_code=404, detail="agent not found")
+    if not agent_control_capable(agent):
+        # RCE evidence is not part of the conversational C2 console; its
+        # natural home is the source profile / attack timeline.
+        if agent.source_ip:
+            return RedirectResponse(f"/admin/attack-sources/{agent.source_ip}", status_code=303)
+        raise HTTPException(status_code=404, detail="evidence identity is not a control agent")
     tasks = list_tasks(db, agent_id=agent_id, limit=100)
     task_count = agent_task_count(db, agent_id)
     templates = get_task_templates()
