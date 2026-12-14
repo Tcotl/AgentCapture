@@ -113,8 +113,19 @@
 
 {% call modal_dialog('api-tokens-create-modal', _('快速接入 · 选择数源模板'), _('选择要接入的第三方数源并按模板填写即可；开放 API Key 用于对外读取平台数据。')) %}
 
+{% if providers|length > 1 %}
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+  {% for p in providers %}
+  <label style="display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;font-size:12.5px">
+    <input type="radio" name="provider_pick" id="prov-{{ p.meta.key }}" value="{{ p.meta.key }}"{% if loop.first %} checked{% endif %}>
+    <span>{{ p.meta.name }}</span>
+  </label>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% for p in providers %}
-<form method="post" action="/admin/api-tokens/providers/{{ p.meta.key }}" class="stack prov-fields" id="prov-fields-{{ p.meta.key }}" style="display:none">
+<form method="post" action="/admin/api-tokens/providers/{{ p.meta.key }}" class="stack prov-fields" id="prov-fields-{{ p.meta.key }}"{% if providers|length > 1 %} style="display:none"{% endif %}>
   {% for f in p.meta.fields %}
     {% if f.type == 'bool' %}
     <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
@@ -135,28 +146,18 @@
 {% endfor %}
 <script>
 (function () {
-  var openFields = document.getElementById('prov-fields-openapi');
+  var forms = document.querySelectorAll('.prov-fields');
   function pick(val) {
-    document.querySelectorAll('.prov-fields').forEach(function (f) { f.style.display = 'none'; });
-    if (val === 'openapi') {
-      openFields.style.display = 'block';
-    } else {
-      openFields.style.display = 'none';
-      var target = document.getElementById('prov-fields-' + val);
-      if (target) target.style.display = 'block';
-    }
+    forms.forEach(function (f) { f.style.display = 'none'; });
+    var target = document.getElementById('prov-fields-' + val);
+    if (target) target.style.display = 'block';
   }
   document.querySelectorAll('input[name="provider_pick"]').forEach(function (r) {
     r.addEventListener('change', function () { pick(r.value); });
   });
-  // 表格外「接入 / 配置」按钮：打开弹窗并预选对应数源
-  document.querySelectorAll('[data-provider]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var radio = document.getElementById('prov-' + b.dataset.provider);
-      if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
-    });
-  });
-  pick('openapi');
+  var selected = document.querySelector('input[name="provider_pick"]:checked');
+  if (selected) pick(selected.value);
+  else if (forms.length) forms[0].style.display = 'block';
 })();
 </script>
 {% endcall %}
