@@ -220,7 +220,7 @@ EN = {
     "把你的业务系统接入嵌入式蜜罐：以反向代理、旁路镜像或回源方式纳入，默认放行、灰度注入蜜饵与信号采集、可一键回切。": "Bring business systems into the embedded honeypot via reverse proxy, mirror traffic or origin pull — allow by default, gate decoys and collection, roll back in one click.",
     "把你的业务系统接入嵌入式蜜罐：路径级诱饵挂载，或 Guard 全流量前置——正常流量回源业务，恶意 Agent 访问真实系统时同样被捕获、判定与反制，可一键回切。": "Onboard business systems into the embedded honeypot via path-level decoy mounts or Guard full-traffic fronting — normal traffic reaches the origin, malicious agents hitting the real app are captured, scored and countered, with one-click rollback.",
     "Guard 全流量前置": "Guard full-traffic fronting",
-    "业务全部流量先经 AC 捕获与判定：正常放行回源，恶意 Agent 访问真实系统也会被挑战/隔离，HTML 注入 Portal 诱饵；AC 故障时自动直回源。": "All business traffic is captured and scored by AC first: normal requests pass to the origin, malicious agents hitting the real app are challenged/isolated, HTML gets the Portal lure; if AC fails, traffic falls back directly to the origin.",
+    "业务全部流量先经 AC 捕获与判定：正常放行回源，恶意 Agent 访问真实系统也会被挑战/隔离；公开页只注入不可见 beacon，Portal 诱饵按策略仅对高风险请求展示；AC 故障时自动直回源。": "All business traffic is captured and scored by AC first: normal requests pass to the origin, malicious agents hitting the real app are challenged/isolated; public pages only get an invisible beacon, and the Portal lure is shown only to high-risk requests per policy; if AC fails, traffic falls back directly to the origin.",
     "六种接入方式": "Six onboarding methods",
     " 六种接入方式": "Six onboarding methods",
     "嵌入式资产部署": "Embedded asset deployment",

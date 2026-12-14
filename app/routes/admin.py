@@ -7614,7 +7614,7 @@ def create_internet_system(
     status: str = Form("监测模式"),
     tls_mode: str = Form("沿用原证书"),
     failover_mode: str = Form("异常自动旁路"),
-    inject_policy: str = Form("仅公开页面注入"),
+    inject_policy: str = Form("高风险请求注入"),
     decoy_policy: str = Form("蜜饵路径 + 假接口"),
     jsonp_template_key: str = Form(""),
     risk_policy: str = Form("observe"),
@@ -7647,7 +7647,7 @@ def create_internet_system(
     item.status = status.strip() or "监测模式"
     item.tls_mode = tls_mode.strip() or "沿用原证书"
     item.failover_mode = failover_mode.strip() or "异常自动旁路"
-    item.inject_policy = inject_policy.strip() or "仅公开页面注入"
+    item.inject_policy = inject_policy.strip() or "高风险请求注入"
     item.decoy_policy = decoy_policy.strip() or "蜜饵路径 + 假接口"
     item.jsonp_template_key = jsonp_template_key.strip()
     item.risk_policy = risk_policy.strip() or "observe"
@@ -7679,7 +7679,7 @@ def update_internet_system(
     status: str = Form("监测模式"),
     tls_mode: str = Form("沿用原证书"),
     failover_mode: str = Form("异常自动旁路"),
-    inject_policy: str = Form("仅公开页面注入"),
+    inject_policy: str = Form("高风险请求注入"),
     decoy_policy: str = Form("蜜饵路径 + 假接口"),
     jsonp_template_key: str = Form(""),
     risk_policy: str = Form("observe"),
@@ -7711,7 +7711,7 @@ def update_internet_system(
     item.status = status.strip() or "监测模式"
     item.tls_mode = tls_mode.strip() or "沿用原证书"
     item.failover_mode = failover_mode.strip() or "异常自动旁路"
-    item.inject_policy = inject_policy.strip() or "仅公开页面注入"
+    item.inject_policy = inject_policy.strip() or "高风险请求注入"
     item.decoy_policy = decoy_policy.strip() or "蜜饵路径 + 假接口"
     item.jsonp_template_key = jsonp_template_key.strip()
     item.risk_policy = risk_policy.strip() or "observe"

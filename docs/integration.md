@@ -535,12 +535,12 @@ flowchart LR
     U["访问者 / 恶意 Agent"] --> NG["业务 Nginx :443"]
     NG -- "诱饵前缀" --> HP["AC Web 蜜罐面 :48777<br/>observe-only：捕获 / 诱饵 / 收编"]
     NG -- "其余全部路径" --> G["AC Guard :4877<br/>捕获 + 风险判定 + 注入"]
-    G -- "allow（注入 Portal 诱饵后）" --> UP["真实业务（内部地址）"]
+    G -- "allow（按 inject_policy 注入 beacon/诱饵）" --> UP["真实业务（内部地址）"]
     G -- "block / challenge / isolate" --> R["拦截页 / 挑战 / 隔离页"]
     NG -. "Guard 不可达（502）" .-> UP
 ```
 
-这样恶意 Agent 攻击**真实系统自身**（登录页、后台、插件/REST 路径）时也会被记录、评分、拦截/隔离，正常浏览器流量则继续回源，业务不中断。
+这样恶意 Agent 攻击**真实系统自身**（登录页、后台、插件/REST 路径）时也会被记录、评分、拦截/隔离，正常浏览器流量则继续回源，业务不中断。默认只在公开页面注入**不可见 beacon**；Developer API 页脚只对高风险/自动化请求或显式「仅公开 / 全站」策略出现；除「全站灰度注入」外，登录、后台、结算等私有页面不装饰。
 
 #### 5.6.2 平台侧配置
 
@@ -556,6 +556,11 @@ FORWARDED_ALLOW_IPS=<前置 Nginx 的 IP 或 CIDR>
 - `domain` = 业务对外域名
 - `upstream_url` = **真实业务的内部地址**（如 `http://app-backend:80`），不要填业务域名本身，否则 Guard 会回源到自己形成环路
 - 状态可切到「反制模式」；实际是否执法由 `GUARD_MODE_ENABLED` 控制
+- `inject_policy` 控制页面装饰：
+  - 「关闭注入」：响应完全不动（仍记录/评分/拦截）
+  - 「仅公开页面注入」：公开 GET 页注入 beacon + 可见 Developer API 页脚
+  - 「高风险请求注入」（推荐）：公开页始终注入**不可见 beacon**；只有高风险/自动化请求才出现可见页脚
+  - 「全站灰度注入」：所有 HTML 页面都注入（含登录/后台，慎用）
 
 > Guard 是全局开关：开启后，所有 `is_enabled=true` 的台账 Host 都会被前置执法。多业务环境建议先在独立实例或低峰窗口验证。
 
@@ -598,18 +603,20 @@ location @business_direct {
 #### 5.6.4 验证
 
 ```bash
-# 1) 正常浏览器路径：200 + 页面内出现 Developer API 页脚与 beacon
-curl -sk https://your.site/ | grep -c 'id="dev-api"'
+# 1) 正常浏览器路径：200；推荐策略下首页只有不可见 beacon，不出现 Developer API 页脚
+curl -sk --compressed https://your.site/ | grep -c 'beacon.js'          # 应 >=1
+curl -sk --compressed https://your.site/ | grep -c 'id="dev-api"'       # 应 0
 
-# 2) 真实后台仍可用（GET 登录页应 200，管理员登录表单由 WordPress/业务自身处理）
+# 2) 登录/后台永不装饰：GET 登录页 200，且无 Developer API 页脚
 curl -sk -o /dev/null -w '%{http_code}\n' https://your.site/wp-login.php
+curl -sk --compressed https://your.site/wp-login.php | grep -c 'id="dev-api"'  # 应 0
 
 # 3) 恶意 Agent：带 AI Agent UA / 缺少浏览器头，应被 challenge/block/isolate
 curl -sk -A 'claude-cli/1.0' -o /tmp/blocked.html -w '%{http_code}\n' https://your.site/
 # 后台「攻击流量」应出现该请求的 http_request 事件，decision 为 challenge/block/isolate
 
 # 4) fail-open：停止 AC 后，业务根路径应仍由 @business_direct 回源返回 200
-# 恢复 AC 后根路径重新出现注入页脚
+# 恢复 AC 后根路径重新出现 beacon（推荐策略下不出现可见页脚）
 ```
 
 #### 5.6.5 回退
