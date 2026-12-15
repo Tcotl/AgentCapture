@@ -61,6 +61,10 @@
     --bs-deep: rgba(2, 6, 14, 0.92);           /* inset wells (ring center) */
     --bs-map-bg: #03060f;                      /* globe viewport */
     --bs-vignette: rgba(2, 4, 10, 0.6);        /* globe edge falloff */
+    --bs-map-halo: rgba(59, 130, 246, 0.20);
+    --bs-map-ring: rgba(96, 165, 250, 0.09);
+    --bs-map-grid: rgba(148, 163, 184, 0.075);
+    --bs-map-star: rgba(191, 219, 254, 0.55);
   }
 
   /* 亮色主题装饰覆盖：文字/背景/边框已由 admin 变量翻转，这里只处理
@@ -74,6 +78,10 @@
     --bs-deep: rgba(241, 245, 249, 0.92);
     --bs-map-bg: #eef2f8;
     --bs-vignette: rgba(226, 232, 240, 0.6);
+    --bs-map-halo: rgba(37, 99, 235, 0.15);
+    --bs-map-ring: rgba(37, 99, 235, 0.10);
+    --bs-map-grid: rgba(100, 116, 139, 0.11);
+    --bs-map-star: rgba(37, 99, 235, 0.42);
   }
   [data-theme="light"] body { --bs-bg: var(--background); }
   /* 站点 light 主题下的浅色 re-skin 令牌已移除：大屏在两种主题下统一使用上述深色令牌。 */
@@ -349,8 +357,33 @@
   .bs-bigstat span { display: block; margin-top: 4px; font-size: 10px; color: var(--bs-muted); font-family: "Fira Code", ui-monospace, monospace; }
 
   /* ---------- 地图 ---------- */
-  .bs-map-wrap { position: relative; flex: 1; min-height: 0; margin: 10px 12px 12px; border: 1px solid var(--bs-hairline); overflow: hidden; background: var(--bs-map-bg); }
-  .bs-globe { position: absolute; inset: 0; }
+  .bs-map-wrap {
+    position: relative; flex: 1; min-height: 0; margin: 10px 12px 12px;
+    border: 1px solid var(--bs-hairline); overflow: hidden;
+    background:
+      radial-gradient(ellipse 68% 62% at 50% 48%, var(--bs-map-halo), transparent 68%),
+      radial-gradient(ellipse 88% 78% at 50% 52%, color-mix(in srgb, var(--bs-map-ring) 55%, transparent), transparent 72%),
+      var(--bs-map-bg);
+  }
+  .bs-map-wrap::before {
+    content: "";
+    position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      repeating-radial-gradient(circle at 50% 48%, transparent 0 86px, var(--bs-map-ring) 87px, transparent 88px),
+      linear-gradient(var(--bs-map-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bs-map-grid) 1px, transparent 1px),
+      radial-gradient(circle at 12% 22%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 82% 16%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 26% 76%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 72% 82%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 48% 12%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 92% 60%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 8% 58%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 62% 38%, var(--bs-map-star) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 36% 40%, var(--bs-map-star) 0 1px, transparent 1.6px);
+    background-size: auto, 44px 44px, 44px 44px, auto, auto, auto, auto, auto, auto, auto, auto, auto;
+  }
+  .bs-globe { position: absolute; inset: 0; z-index: 1; }
   .bs-globe canvas { display: block; }
   /* 暗角：压住地球边缘亮度，突出中心视野 */
   .bs-globe::after {
@@ -359,8 +392,8 @@
     background: radial-gradient(circle at 50% 46%, transparent 52%, var(--bs-vignette) 100%);
   }
   /* 平面地图模式 */
-  .bs-flatmap { position: absolute; inset: 0; }
-  .bs-lanmap { position: absolute; inset: 0; }
+  .bs-flatmap { position: absolute; inset: 0; z-index: 1; }
+  .bs-lanmap { position: absolute; inset: 0; z-index: 1; }
   .bs-lanmap svg { width: 100%; height: 100%; }
   .lm-grid-bg { fill: none; stroke: var(--bs-hairline); }
   .lm-hub circle { fill: var(--bs-map-bg); stroke: var(--bs-cyan); stroke-width: 1.6; }
@@ -404,7 +437,7 @@
   .bs-map-toggle { display: flex; gap: 4px; }
   .bs-map-toggle .bs-ctl { background: var(--bs-deep); }
   .bs-map-canvas {
-    position: absolute; inset: 0;
+    position: absolute; inset: 0; z-index: 1;
     background:
       linear-gradient(180deg, rgba(9, 17, 36, 0.2), rgba(2, 8, 18, 0.72)),
       url('/static/smart_gis.png');
