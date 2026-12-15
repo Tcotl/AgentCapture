@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header with context %}
+{% block body_class %}{% if embed %} topo-embed{% endif %}{% endblock %}
 {% block content %}
-{% if embed %}<script>document.addEventListener('DOMContentLoaded', () => document.body.classList.add('topo-embed'));</script>{% endif %}
 {{ page_header('WF', _('接入拓扑'), _('互联网资产接入拓扑：拖拽节点编排布局，从左侧组件面板把蜜饵拖到资产节点上即完成绑定，右侧检查器管理节点配置。')) }}
 
 <style>
