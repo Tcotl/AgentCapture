@@ -17,6 +17,12 @@ Executed task types:
                      console: 节点详情 → 蜜罐发布（多网段集中运营）.
   honeypot-retract   remove every DNAT rule carrying this agent's comment
                      marker from the segment gateway.
+  firewall-block     insert INPUT/FORWARD DROP rules for payload.ips (or ip),
+                     optional ttl_s; carries the same comment marker.
+  firewall-unblock   remove this agent's filter + NAT rules for payload.ips
+                     (or all marked rules when ips is empty).
+  steer              DNAT the source IP to payload.target for HTTP(S) ports,
+                     optional ttl_s; removed by firewall-unblock.
   sync-template / restart-services / rotate-decoys / collect-snapshot
                      platform placeholder types: acknowledged as done with a
                      note (no local action).
@@ -27,16 +33,19 @@ forwarded; every rule carries a comment marker so retraction only ever
 touches this agent's own rules.
 """
 import argparse
+import ipaddress
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.1-reference"
+VERSION = "1.2-reference"
 
 MARK = "agentcapture-node"  # iptables comment marker identifying our rules
 
@@ -60,9 +69,15 @@ def _metrics() -> dict:
         return {}
 
 
-def _iptables(args: list[str], apply: bool) -> tuple[bool, str]:
-    """Run an iptables -t nat command; dry-run just echoes it."""
-    cmd = ["iptables", "-t", "nat", *args, "-m", "comment", "--comment", MARK]
+def _binary_for(ip: str) -> str:
+    return "ip6tables" if ":" in ip else "iptables"
+
+
+def _iptables(
+    args: list[str], apply: bool, *, table: str = "nat", binary: str = "iptables"
+) -> tuple[bool, str]:
+    """Run one iptables/ip6tables command; dry-run just echoes it."""
+    cmd = [binary, "-t", table, *args, "-m", "comment", "--comment", MARK]
     printable = " ".join(cmd)
     if not apply:
         print(f"[dry-run] {printable}")
@@ -77,9 +92,25 @@ def _iptables(args: list[str], apply: bool) -> tuple[bool, str]:
         print(f"FAIL {printable} :: {exc}")
         return False, str(exc)[:300]
 
-def _publish(payload: dict, fallback_host: str, allowed: set[int], apply: bool) -> tuple[bool, str]:
-    import socket
 
+def _normalize_ips(payload: dict) -> list[str]:
+    raw = payload.get("ips")
+    if raw is None:
+        raw = [payload.get("ip")] if payload.get("ip") else []
+    if isinstance(raw, str):
+        raw = [raw]
+    out: list[str] = []
+    for item in raw or []:
+        try:
+            ip = str(ipaddress.ip_address(str(item).strip()))
+        except ValueError:
+            continue
+        if ip not in out:
+            out.append(ip)
+    return out
+
+
+def _publish(payload: dict, fallback_host: str, allowed: set[int], apply: bool) -> tuple[bool, str]:
     rules = payload.get("rules") or []
     target = payload.get("target_host") or fallback_host
     if not rules:
@@ -133,6 +164,120 @@ def _retract(apply: bool) -> tuple[bool, str]:
     return ok_all, " | ".join(details)
 
 
+def _firewall_block(payload: dict, apply: bool) -> tuple[bool, str]:
+    ips = _normalize_ips(payload)
+    if not ips:
+        return False, "no valid ips in payload"
+    chains = payload.get("chains") or ["INPUT", "FORWARD"]
+    ok_all, details = True, []
+    for ip in ips:
+        binary = _binary_for(ip)
+        for chain in chains:
+            ok, detail = _iptables(
+                ["-I", str(chain), "-s", ip, "-j", "DROP"],
+                apply,
+                table="filter",
+                binary=binary,
+            )
+            ok_all = ok_all and ok
+            details.append(detail)
+    ttl = int(payload.get("ttl_s") or 0)
+    if apply and ttl > 0:
+        timer = threading.Timer(ttl, _firewall_unblock, args=({"ips": ips}, True))
+        timer.daemon = True
+        timer.start()
+    return ok_all, " | ".join(details)
+
+
+def _delete_marked(
+    binary: str, table: str, chain: str, ips: list[str], apply: bool
+) -> tuple[bool, str]:
+    if not apply:
+        printable = f"[dry-run] {binary} -t {table} -D {chain} <marked rules for {ips or 'all'}>"
+        print(printable)
+        return True, printable
+    proc = subprocess.run(
+        [binary, "-t", table, "-S", chain],
+        capture_output=True, text=True, timeout=15, check=False,
+    )
+    if proc.returncode != 0:
+        return False, (proc.stderr or proc.stdout or f"{binary} list failed").strip()[:300]
+    all_rules = [ln for ln in (proc.stdout or "").splitlines() if ln.startswith("-A ")]
+    selected: list[int] = []
+    for idx, line in enumerate(all_rules, start=1):
+        if MARK not in line:
+            continue
+        if ips and not any(f"-s {ip}" in line for ip in ips):
+            continue
+        selected.append(idx)
+    if not selected:
+        return True, "no marked rules"
+    ok_all, details = True, []
+    for num in sorted(selected, reverse=True):
+        ok, detail = _iptables(
+            ["-D", chain, str(num)], True, table=table, binary=binary
+        )
+        ok_all = ok_all and ok
+        details.append(detail)
+    return ok_all, " | ".join(details)
+
+
+def _firewall_unblock(payload: dict, apply: bool) -> tuple[bool, str]:
+    ips = _normalize_ips(payload)
+    binaries = sorted({_binary_for(ip) for ip in ips}) if ips else ["iptables", "ip6tables"]
+    targets = [
+        ("filter", "INPUT"),
+        ("filter", "FORWARD"),
+        ("nat", "PREROUTING"),
+    ]
+    ok_all, details = True, []
+    for binary in binaries:
+        for table, chain in targets:
+            ok, detail = _delete_marked(binary, table, chain, ips, apply)
+            ok_all = ok_all and ok
+            details.append(detail)
+    return ok_all, " | ".join(details)
+
+
+def _steer(payload: dict, fallback_host: str, apply: bool) -> tuple[bool, str]:
+    ips = _normalize_ips(payload)
+    if not ips:
+        return False, "no valid ips in payload"
+    target = str(payload.get("target") or payload.get("target_host") or fallback_host or "").strip()
+    if not target:
+        return False, "target missing"
+    if target.startswith("<") and apply:
+        return False, "target placeholder not replaced"
+    host, target_port = target, str(payload.get("target_port") or 48777)
+    if ":" in target and not target.startswith("[") and target.rsplit(":", 1)[1].isdigit():
+        host, target_port = target.rsplit(":", 1)
+    try:
+        target_ip = socket.gethostbyname(host)
+    except OSError:
+        target_ip = host
+    ports = payload.get("ports") or [80, 443]
+    ok_all, details = True, []
+    for ip in ips:
+        binary = _binary_for(ip)
+        for port in ports:
+            ok, detail = _iptables(
+                ["-I", "PREROUTING", "-s", ip, "-p", "tcp",
+                 "--dport", str(int(port)), "-j", "DNAT",
+                 "--to-destination", f"{target_ip}:{target_port}"],
+                apply,
+                table="nat",
+                binary=binary,
+            )
+            ok_all = ok_all and ok
+            details.append(detail)
+    ttl = int(payload.get("ttl_s") or 0)
+    if apply and ttl > 0:
+        timer = threading.Timer(ttl, _firewall_unblock, args=({"ips": ips}, True))
+        timer.daemon = True
+        timer.start()
+    return ok_all, " | ".join(details)
+
+
 def handle_task(task: dict, opts: argparse.Namespace) -> tuple[str, dict]:
     """Execute one pulled task. Returns (status, result payload)."""
     ttype = task.get("task_type") or ""
@@ -143,6 +288,15 @@ def handle_task(task: dict, opts: argparse.Namespace) -> tuple[str, dict]:
         return ("done" if ok else "failed"), {"executed_by": "reference-agent", "detail": detail}
     if ttype == "honeypot-retract":
         ok, detail = _retract(opts.apply)
+        return ("done" if ok else "failed"), {"executed_by": "reference-agent", "detail": detail}
+    if ttype in ("firewall-block", "edge-block"):
+        ok, detail = _firewall_block(payload, opts.apply)
+        return ("done" if ok else "failed"), {"executed_by": "reference-agent", "detail": detail}
+    if ttype in ("firewall-unblock", "edge-unblock"):
+        ok, detail = _firewall_unblock(payload, opts.apply)
+        return ("done" if ok else "failed"), {"executed_by": "reference-agent", "detail": detail}
+    if ttype in ("steer", "edge-steer"):
+        ok, detail = _steer(payload, opts.target_host, opts.apply)
         return ("done" if ok else "failed"), {"executed_by": "reference-agent", "detail": detail}
     # platform placeholder types: no local action, acknowledge and move on
     return "done", {"executed_by": "reference-agent", "detail": f"{ttype}: no local action"}

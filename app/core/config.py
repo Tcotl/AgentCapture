@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     attack_cost_input_usd_per_mtok: float = 0.5
     attack_cost_output_usd_per_mtok: float = 1.5
     attack_cost_time_usd_per_hour: float = 0.0
+    # Edge Decision API for gateways/WAF/ADC/Node Agent.
+    edge_decision_enabled: bool = True
+    edge_auto_block_enabled: bool = True
+    edge_block_ttl_seconds: int = 300
+    edge_cache_ttl_seconds: int = 60
+    edge_steer_enabled: bool = False
+    edge_steer_pool: str = "tarpit"
+    edge_steer_target: str = ""
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

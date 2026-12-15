@@ -62,6 +62,7 @@ def init_db() -> None:
     from app.models.c2_task import C2Task  # noqa: F401
     from app.models.credential import CredentialObservation  # noqa: F401
     from app.models.decoy import DecoyDeployment, DecoyTemplate  # noqa: F401
+    from app.models.edge import EdgeBlockEntry  # noqa: F401
     from app.models.event import Event  # noqa: F401
     from app.models.execution import ExecutionHistory  # noqa: F401
     from app.models.honeypot_session import HoneypotSession  # noqa: F401
