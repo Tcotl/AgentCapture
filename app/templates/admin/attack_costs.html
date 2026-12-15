@@ -5,9 +5,7 @@
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:20px">
   {{ metric_card(_('涉及来源'), report.totals.sources, 'info') }}
-  {{ metric_card(_('累计持续'), report.totals.active_display, 'info') }}
   {{ metric_card(_('Tarpit 步数'), report.totals.tarpit_steps, 'warning') }}
-  {{ metric_card(_('请求数'), report.totals.requests, 'info') }}
   {{ metric_card(_('估算 Token'), report.totals.tokens, 'warning') }}
   {{ metric_card(_('估算费用'), '$' ~ ('%.4f'|format(report.totals.estimated_usd)), 'danger') }}
 </div>
@@ -26,11 +24,9 @@
         <tr>
           <th>{{ _('来源') }}</th>
           <th>{{ _('Agent 产品') }}</th>
-          <th>{{ _('活跃窗口') }}</th>
           <th class="numeric">{{ _('持续') }}</th>
           <th class="numeric">{{ _('请求') }}</th>
           <th class="numeric">{{ _('Tarpit 步数') }}</th>
-          <th class="numeric">{{ _('工具 / 命令') }}</th>
           <th class="numeric">{{ _('估算 Token') }}</th>
           <th class="numeric">{{ _('估算费用') }}</th>
         </tr>
@@ -40,19 +36,14 @@
         <tr>
           <td><a href="/admin/attack-sources/{{ row.source_ip }}"><code>{{ row.source_ip }}</code></a></td>
           <td>{% if row.product %}{{ badge(row.product, 'info') }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-          <td>
-            <span style="display:block;font-size:11px;color:var(--muted-foreground)">{{ row.first_seen | dt('%m-%d %H:%M') if row.first_seen else '—' }}</span>
-            <span style="display:block;font-size:11px;color:var(--muted-foreground)">→ {{ row.last_seen | dt('%m-%d %H:%M') if row.last_seen else '—' }}</span>
-          </td>
           <td class="numeric"><code>{{ row.dwell_display }}</code></td>
           <td class="numeric">{{ row.requests }}</td>
           <td class="numeric">{{ row.tarpit_steps }}</td>
-          <td class="numeric">{{ row.tool_calls }} / {{ row.commands }}</td>
           <td class="numeric"><code>{{ row.tokens }}</code></td>
           <td class="numeric"><code>${{ '%.4f'|format(row.estimated_usd) }}</code></td>
         </tr>
         {% else %}
-        {{ empty_state(_('暂无攻击成本样本'), _('攻击者进入拟真审阅流程或触发 MCP / 数据集等 tarpit 后，时间、Token 与费用会出现在这里。'), 9, 'CO') }}
+        {{ empty_state(_('暂无攻击成本样本'), _('攻击者进入拟真审阅流程或触发 MCP / 数据集等 tarpit 后，时间、Token 与费用会出现在这里。'), 7, 'CO') }}
         {% endfor %}
       </tbody>
     </table>

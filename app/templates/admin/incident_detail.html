@@ -71,40 +71,21 @@
     </form>
   </div>
   {% if copilot %}
-  <div style="margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px">
-    <div>
-      <strong>{{ _('研判摘要') }}</strong>
-      <p style="font-size:12.5px;line-height:1.7">{{ copilot.summary }}</p>
-      <strong>{{ _('假设') }}</strong>
-      <ul style="font-size:12.5px;line-height:1.7;margin-top:6px">
-        {% for h in copilot.hypotheses %}<li>{{ h }}</li>{% endfor %}
-      </ul>
-      <strong>{{ _('下一步') }}</strong>
-      <ul style="font-size:12.5px;line-height:1.7;margin-top:6px">
-        {% for s in copilot.next_steps %}<li>{{ s }}</li>{% endfor %}
-      </ul>
-      <p class="muted" style="font-size:11.5px">{{ _('置信度') }} {{ copilot.confidence }} · {{ _('生成时间') }} {{ copilot.generated_at }}</p>
-    </div>
-    <div>
-      <strong>{{ _('证据引用') }}</strong>
-      <div class="table-wrap compact" style="margin-top:8px">
-        <table>
-          <thead><tr><th>#</th><th>{{ _('来源') }}</th><th>{{ _('动作') }}</th><th class="numeric">{{ _('风险') }}</th></tr></thead>
-          <tbody>
-            {% for ev in copilot.evidence %}
-            <tr>
-              <td><code>{{ ev.event_id }}</code></td>
-              <td>{{ ev.source_system or '—' }}</td>
-              <td>{{ ev.category or '—' }}{% if ev.action %} / {{ ev.action }}{% endif %}</td>
-              <td class="numeric">{{ ev.severity }}</td>
-            </tr>
-            {% else %}
-            {{ empty_state(_('暂无证据'), _('事件暂无关联证据。'), 4, 'EV') }}
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  <div style="margin-top:14px">
+    <strong>{{ _('研判摘要') }}</strong>
+    <p style="font-size:12.5px;line-height:1.7">{{ copilot.summary }}</p>
+    <strong>{{ _('假设') }}</strong>
+    <ul style="font-size:12.5px;line-height:1.7;margin-top:6px">
+      {% for h in copilot.hypotheses %}<li>{{ h }}</li>{% endfor %}
+    </ul>
+    <strong>{{ _('下一步') }}</strong>
+    <ul style="font-size:12.5px;line-height:1.7;margin-top:6px">
+      {% for s in copilot.next_steps %}<li>{{ s }}</li>{% endfor %}
+    </ul>
+    <p class="muted" style="font-size:11.5px">
+      {{ _('置信度') }} {{ copilot.confidence }} · {{ _('生成时间') }} {{ copilot.generated_at }}
+      · {{ _('证据引用') }} {% for ev in copilot.evidence %}<code>#{{ ev.event_id }}</code> {% endfor %}
+    </p>
   </div>
   {% else %}
   <p class="muted" style="font-size:12px;margin-top:12px">{{ _('尚未生成研判。点击上方按钮运行。') }}</p>

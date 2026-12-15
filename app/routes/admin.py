@@ -3670,19 +3670,15 @@ def _dashboard_context(db: Session) -> dict:
         "total_events",
         "high_risk_events",
         "unique_ips",
-        "online_nodes",
         "credential_attempts",
         "agent_interactions",
-        "payload_callbacks",
     ]
     summary_meta = {
         "total_events": {"tone": "info", "note": "采集到的总事件"},
         "high_risk_events": {"tone": "danger", "note": "风险分 ≥ 70"},
         "unique_ips": {"tone": "warning", "note": "独立来源地址"},
-        "online_nodes": {"tone": "success", "note": "在线探针节点"},
         "credential_attempts": {"tone": "warning", "note": "账号口令尝试"},
         "agent_interactions": {"tone": "danger", "note": "Agent 行为命中"},
-        "payload_callbacks": {"tone": "info", "note": "Payload 回调"},
     }
     summary_cards = [
         {
@@ -7733,17 +7729,6 @@ def admin_internet_systems(request: Request, db: Session = Depends(get_db)):
         systems, ac_base=str(request.url).rsplit("/admin", 1)[0]
     )
     jsonp_templates = db.scalars(select(JsonpTemplate).order_by(JsonpTemplate.name)).all()
-    summary = {
-        "total": len(items),
-        "enabled": sum(1 for item in items if item["is_enabled"]),
-        "monitoring": sum(1 for item in items if item["status"] == "监测模式"),
-        "protected": sum(1 for item in items if item["status"] in {"灰度注入", "反制模式"}),
-        "fail_safe": sum(
-            1
-            for item in items
-            if "旁路" in item["failover_mode"] or "放行" in item["failover_mode"]
-        ),
-    }
     return _render(
         request,
         "admin/internet_systems.html",
@@ -7751,7 +7736,6 @@ def admin_internet_systems(request: Request, db: Session = Depends(get_db)):
             "title": "嵌入式蜜罐管理",
             "current_user": user,
             "items": items,
-            "summary": summary,
             "jsonp_templates": jsonp_templates,
         },
     )

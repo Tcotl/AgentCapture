@@ -19,7 +19,6 @@
 {% endif %}
 
 <style>
-  .internet-kpi-grid { margin-bottom: 18px; }
   .internet-layout { display: block; }
   .internet-system-cell { min-width: 220px; }
   .internet-system-cell strong { display:block; color:var(--foreground); font-size:14px; margin-bottom:6px; }
@@ -113,26 +112,6 @@
   }
   .internet-modal-footer { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:4px; }
   .internet-modal-footer button { width:auto; min-width:112px; }
-  /* embedded honeypot: onboarding flow + system cards */
-  .emb-flow-panel { margin-bottom: 16px; }
-  .emb-flow-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
-  .emb-flow-head h3 { margin: 0; font-size: 15px; color: var(--foreground); }
-  .emb-flow-head p { margin: 5px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; max-width: 80ch; }
-  .emb-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-  .emb-flow-step {
-    position: relative; padding: 12px 12px 12px 42px; border: 1px solid var(--border);
-    border-radius: 12px; background: var(--secondary); min-width: 0;
-  }
-  .emb-flow-step.done { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
-  .emb-flow-num {
-    position: absolute; left: 12px; top: 13px; width: 22px; height: 22px; border-radius: 7px;
-    display: grid; place-items: center; font-family: "Fira Code", monospace; font-size: 11px;
-    font-weight: 800; color: var(--foreground); background: color-mix(in srgb, var(--info) 16%, transparent);
-    border: 1px solid color-mix(in srgb, var(--info) 30%, transparent);
-  }
-  .emb-flow-step.done .emb-flow-num { color: #fff; background: var(--success); border-color: var(--success); }
-  .emb-flow-step strong { display: block; font-size: 12.5px; color: var(--foreground); }
-  .emb-flow-step span { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); line-height: 1.55; }
   .emb-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .emb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .emb-card {
@@ -177,11 +156,9 @@
   .emb-preview summary { cursor: pointer; font-size: 11.5px; color: var(--muted-foreground); }
   .emb-preview pre { margin-top: 8px; max-height: 240px; overflow: auto; font-size: 11px; }
   @media (max-width: 1180px) {
-    .emb-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .emb-kv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
-    .emb-flow { grid-template-columns: 1fr; }
     .emb-kv-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 1180px) { .internet-layout { display:block; } }
@@ -195,46 +172,7 @@
   }
 </style>
 
-<div class="cards tight internet-kpi-grid">
-  {{ metric_card(_('接入系统'), summary.total) }}
-  {{ metric_card(_('启用接入'), summary.enabled, 'success') }}
-  {{ metric_card(_('监测模式'), summary.monitoring, 'info') }}
-  {{ metric_card(_('灰度/反制'), summary.protected, 'warning') }}
-</div>
-
-{% set verified_count = summary.monitoring + summary.protected %}
 <div class="internet-layout">
-  <section class="panel emb-flow-panel">
-    <div class="emb-flow-head">
-      <div>
-        <h3>{{ _('接入流程') }}</h3>
-        <p>{{ _('台账保存接入意图；实际流量由业务侧 Nginx / beacon 注入接入。按每张卡片的「接入方法」执行，自检通过后自动进入监测模式。') }}</p>
-      </div>
-    </div>
-    <div class="emb-flow">
-      <div class="emb-flow-step {{ 'done' if summary.total else '' }}">
-        <span class="emb-flow-num">1</span>
-        <strong>{{ _('登记系统') }}</strong>
-        <span>{{ _('域名、上游与负责人') }} · {{ summary.total }} {{ _('个系统') }}</span>
-      </div>
-      <div class="emb-flow-step">
-        <span class="emb-flow-num">2</span>
-        <strong>{{ _('应用接入产物') }}</strong>
-        <span>{{ _('Nginx 反代 / 页面注入 / 旁路配置') }}</span>
-      </div>
-      <div class="emb-flow-step {{ 'done' if verified_count else '' }}">
-        <span class="emb-flow-num">3</span>
-        <strong>{{ _('接入自检') }}</strong>
-        <span>{{ verified_count }} / {{ summary.total }} {{ _('已通过') }} · {{ _('状态自动转监测模式') }}</span>
-      </div>
-      <div class="emb-flow-step {{ 'done' if summary.protected else '' }}">
-        <span class="emb-flow-num">4</span>
-        <strong>{{ _('灰度开启') }}</strong>
-        <span>{{ summary.protected }} {{ _('个系统进入灰度/反制') }}</span>
-      </div>
-    </div>
-  </section>
-
   <section class="panel">
     {{ section_header(_('已接入系统'), _('查看每个系统的接入状态、链路数据、策略与接入方法')) }}
     <div class="emb-toolbar">
@@ -250,7 +188,6 @@
 
     <div class="emb-grid">
       {% for item in items %}
-      {% set verified = item.status in ['监测模式', '灰度注入', '反制模式'] %}
       <article class="emb-card">
         <div class="emb-card-head">
           <input type="checkbox" class="bulk-check emb-check" value="{{ item.id }}" style="cursor:pointer">
@@ -261,7 +198,6 @@
               {{ badge(_(item.status), item.status_tone) }}
               {% if item.is_enabled %}{{ badge(_('启用'), 'success') }}{% else %}{{ badge(_('暂停'), 'warning') }}{% endif %}
               <span class="pill">{{ _(item.deploy_mode) }}</span>
-              {% if verified %}{{ badge(_('链路已验证'), 'success') }}{% else %}{{ badge(_('待验证'), 'warning') }}{% endif %}
             </div>
             {% if item.tags %}<div class="emb-tags">{% for tag in item.tags %}<span class="pill">{{ tag }}</span>{% endfor %}</div>{% endif %}
           </div>

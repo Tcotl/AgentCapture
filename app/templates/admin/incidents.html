@@ -4,13 +4,10 @@
 {{ page_header('shield-alert', _('安全事件'), _('汇聚多源告警与日志，按实体和时间窗还原为安全事件；支持 AI 研判、人工反馈与规则候选。')) }}
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:20px">
-  {{ metric_card(_('事件总数'), stats.total, 'info') }}
   {{ metric_card(_('待研判'), stats.open, 'warning') }}
   {{ metric_card(_('调查中'), stats.investigating, 'warning') }}
   {{ metric_card(_('已确认'), stats.confirmed, 'danger') }}
-  {{ metric_card(_('误报'), stats.false_positive, 'info') }}
   {{ metric_card(_('高危'), stats.high, 'danger') }}
-  {{ metric_card(_('规则候选'), stats.candidates, 'warning') }}
 </div>
 
 <section class="panel">
@@ -27,21 +24,21 @@
       <thead>
         <tr>
           <th>{{ _('事件') }}</th>
-          <th>{{ _('标题') }}</th>
           <th class="numeric">{{ _('风险') }}</th>
           <th>{{ _('状态') }}</th>
           <th>{{ _('来源系统') }}</th>
           <th>{{ _('实体') }}</th>
           <th>{{ _('ATT&CK') }}</th>
-          <th class="numeric">{{ _('事件数') }}</th>
           <th>{{ _('最近更新') }}</th>
         </tr>
       </thead>
       <tbody>
         {% for inc in incidents %}
         <tr>
-          <td><a href="/admin/incidents/{{ inc.incident_id }}"><code>{{ inc.incident_id }}</code></a></td>
-          <td><a href="/admin/incidents/{{ inc.incident_id }}">{{ inc.title }}</a></td>
+          <td>
+            <a href="/admin/incidents/{{ inc.incident_id }}">{{ inc.title }}</a>
+            <code style="display:block;margin-top:3px;font-size:10.5px">{{ inc.incident_id }}</code>
+          </td>
           <td class="numeric"><span class="badge {% if inc.severity >= 80 %}badge-danger{% elif inc.severity >= 60 %}badge-warning{% else %}badge-info{% endif %}">{{ inc.severity }}</span></td>
           <td>
             {% if inc.status == 'confirmed' %}{{ badge(_('已确认'), 'danger') }}
@@ -53,11 +50,10 @@
           <td>{% for s in inc.source_systems_json or [] %}<span class="pill">{{ s }}</span> {% endfor %}</td>
           <td>{% for e in (inc.entities_json or [])[:3] %}<code style="font-size:11px">{{ e }}</code> {% endfor %}</td>
           <td>{% for t in (inc.techniques_json or [])[:4] %}<span class="pill" title="{{ t.name }}">{{ t.id }}</span> {% endfor %}</td>
-          <td class="numeric">{{ (inc.event_ids_json or [])|length }}</td>
           <td><small>{{ inc.updated_at | dt('%m-%d %H:%M:%S') }}</small></td>
         </tr>
         {% else %}
-        {{ empty_state(_('暂无安全事件'), _('通过 SOC Bridge 接入多源告警/日志后，关联事件会出现在这里。'), 9, 'SC') }}
+        {{ empty_state(_('暂无安全事件'), _('通过 SOC Bridge 接入多源告警/日志后，关联事件会出现在这里。'), 7, 'SC') }}
         {% endfor %}
       </tbody>
     </table>

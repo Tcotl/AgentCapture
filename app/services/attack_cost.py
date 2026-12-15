@@ -248,9 +248,11 @@ def get_attack_cost_report(
 
     for r in event_rows:
         ip = str(r[0] or "")
-        if _local_source(ip):
+        if _local_source(ip) or ip not in rows:
+            # Cost rows are driven by tarpit/tool samples; unrelated event
+            # sources with zero cost would otherwise flood the table.
             continue
-        row = _row(ip)
+        row = rows[ip]
         row["requests"] = int(r[1] or 0)
         row["tool_calls"] = int(r[2] or 0)
         row["commands"] = int(r[3] or 0)

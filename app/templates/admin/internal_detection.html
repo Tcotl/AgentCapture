@@ -8,8 +8,6 @@
   {{ metric_card(_('持久化'), overview.stats.persistence, 'danger') }}
   {{ metric_card(_('横向移动'), overview.stats.lateral, 'warning') }}
   {{ metric_card(_('隐蔽行为'), overview.stats.covert, 'warning') }}
-  {{ metric_card(_('检测事件'), overview.stats.detections, 'danger') }}
-  {{ metric_card(_('传感器 / 主机'), overview.stats.sensors ~ ' / ' ~ overview.stats.hosts, 'info') }}
 </div>
 
 <section class="panel">
@@ -92,13 +90,4 @@
   </div>
 </section>
 
-{% if overview.sensors or overview.hosts %}
-<section class="panel" style="margin-top:18px">
-  {{ section_header(_('传感器与主机'), _('最近上报内部遥测的传感器标识和主机。')) }}
-  <div class="actions-inline" style="margin-top:12px;gap:6px;flex-wrap:wrap">
-    {% for s in overview.sensors %}<span class="pill">{{ s }}</span>{% endfor %}
-    {% for h in overview.hosts %}<span class="pill">{{ h }}</span>{% endfor %}
-  </div>
-</section>
-{% endif %}
 {% endblock %}
