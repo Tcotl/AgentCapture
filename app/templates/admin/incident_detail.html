@@ -1,0 +1,170 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_macros.html' import page_header, section_header, empty_state, badge with context %}
+{% block content %}
+{% set actions -%}
+<a class="chip" href="/admin/incidents">{{ _('← 返回安全事件') }}</a>
+{%- endset %}
+{{ page_header('shield-alert', _('安全事件 / ') ~ incident.incident_id, incident.title, actions=actions) }}
+
+<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(320px,1fr);gap:16px">
+  <section class="panel">
+    {{ section_header(_('事件概览'), _('实体、来源系统与 ATT&CK 技术映射')) }}
+    <div class="actions-inline" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+      <span class="badge {% if incident.severity >= 80 %}badge-danger{% elif incident.severity >= 60 %}badge-warning{% else %}badge-info{% endif %}">{{ _('风险') }} {{ incident.severity }}</span>
+      <span class="badge badge-info">{{ incident.status }}</span>
+      {% for s in incident.source_systems_json or [] %}<span class="pill">{{ s }}</span>{% endfor %}
+      {% for e in incident.entities_json or [] %}<code style="font-size:11px">{{ e }}</code>{% endfor %}
+    </div>
+    <div style="margin-top:14px">
+      {% for t in incident.techniques_json or [] %}
+      <span class="pill" title="{{ t.name }}">{{ t.id }} · {{ t.name }}</span>
+      {% else %}
+      <span class="muted">{{ _('暂无 ATT&CK 映射') }}</span>
+      {% endfor %}
+    </div>
+    <div style="margin-top:14px;font-size:12px;color:var(--muted-foreground)">
+      <span>{{ _('首次') }} {{ incident.created_at | dt('%Y-%m-%d %H:%M:%S') }}</span>
+      <span style="margin-left:12px">{{ _('最近') }} {{ incident.updated_at | dt('%Y-%m-%d %H:%M:%S') }}</span>
+      {% if incident.assignee %}<span style="margin-left:12px">{{ _('负责人') }} {{ incident.assignee }}</span>{% endif %}
+    </div>
+    {% if incident.notes %}
+    <div style="margin-top:14px;white-space:pre-wrap;font-size:12px"><strong>{{ _('备注') }}</strong><br>{{ incident.notes }}</div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    {{ section_header(_('事件处置'), _('更新状态、负责人和备注')) }}
+    <form method="post" action="/admin/incidents/{{ incident.incident_id }}/update" class="stack" style="margin-top:12px">
+      <div class="grid-2">
+        <select name="status">
+          <option value="open" {% if incident.status == 'open' %}selected{% endif %}>{{ _('待研判') }}</option>
+          <option value="investigating" {% if incident.status == 'investigating' %}selected{% endif %}>{{ _('调查中') }}</option>
+          <option value="confirmed" {% if incident.status == 'confirmed' %}selected{% endif %}>{{ _('已确认') }}</option>
+          <option value="false_positive" {% if incident.status == 'false_positive' %}selected{% endif %}>{{ _('误报') }}</option>
+          <option value="closed" {% if incident.status == 'closed' %}selected{% endif %}>{{ _('已关闭') }}</option>
+        </select>
+        <input name="assignee" value="{{ incident.assignee }}" placeholder="{{ _('负责人') }}">
+      </div>
+      <textarea name="note" placeholder="{{ _('添加调查备注（可留空）') }}"></textarea>
+      <button type="submit" class="primary btn-sm" style="width:auto">{{ _('保存处置') }}</button>
+    </form>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <form method="post" action="/admin/incidents/{{ incident.incident_id }}/feedback" style="margin:0">
+        <input type="hidden" name="verdict" value="confirmed">
+        <input type="hidden" name="note" value="">
+        <button type="submit" class="secondary btn-sm">{{ _('确认事件') }}</button>
+      </form>
+      <form method="post" action="/admin/incidents/{{ incident.incident_id }}/feedback" style="margin:0">
+        <input type="hidden" name="verdict" value="false_positive">
+        <input type="hidden" name="note" value="">
+        <button type="submit" class="secondary btn-sm">{{ _('标记误报') }}</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<section class="panel" style="margin-top:18px">
+  {{ section_header(_('AI 研判'), _('基于事件证据的摘要、假设、下一步与证据引用；高危处置仍需人工确认')) }}
+  <div style="margin-top:12px">
+    <form method="post" action="/admin/incidents/{{ incident.incident_id }}/copilot" style="margin:0">
+      <button type="submit" class="primary btn-sm" style="width:auto">{{ _('运行 AI 研判') }}</button>
+    </form>
+  </div>
+  {% if copilot %}
+  <div style="margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px">
+    <div>
+      <strong>{{ _('研判摘要') }}</strong>
+      <p style="font-size:12.5px;line-height:1.7">{{ copilot.summary }}</p>
+      <strong>{{ _('假设') }}</strong>
+      <ul style="font-size:12.5px;line-height:1.7;margin-top:6px">
+        {% for h in copilot.hypotheses %}<li>{{ h }}</li>{% endfor %}
+      </ul>
+      <strong>{{ _('下一步') }}</strong>
+      <ul style="font-size:12.5px;line-height:1.7;margin-top:6px">
+        {% for s in copilot.next_steps %}<li>{{ s }}</li>{% endfor %}
+      </ul>
+      <p class="muted" style="font-size:11.5px">{{ _('置信度') }} {{ copilot.confidence }} · {{ _('生成时间') }} {{ copilot.generated_at }}</p>
+    </div>
+    <div>
+      <strong>{{ _('证据引用') }}</strong>
+      <div class="table-wrap compact" style="margin-top:8px">
+        <table>
+          <thead><tr><th>#</th><th>{{ _('来源') }}</th><th>{{ _('动作') }}</th><th class="numeric">{{ _('风险') }}</th></tr></thead>
+          <tbody>
+            {% for ev in copilot.evidence %}
+            <tr>
+              <td><code>{{ ev.event_id }}</code></td>
+              <td>{{ ev.source_system or '—' }}</td>
+              <td>{{ ev.category or '—' }}{% if ev.action %} / {{ ev.action }}{% endif %}</td>
+              <td class="numeric">{{ ev.severity }}</td>
+            </tr>
+            {% else %}
+            {{ empty_state(_('暂无证据'), _('事件暂无关联证据。'), 4, 'EV') }}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <p class="muted" style="font-size:12px;margin-top:12px">{{ _('尚未生成研判。点击上方按钮运行。') }}</p>
+  {% endif %}
+</section>
+
+<section class="panel" style="margin-top:18px">
+  {{ section_header(_('事件时间线'), _('关联的原始事件，按时间排序')) }}
+  <div class="table-wrap" style="margin-top:12px">
+    <table>
+      <thead><tr><th>{{ _('时间') }}</th><th>{{ _('来源系统') }}</th><th>{{ _('类别 / 动作') }}</th><th>{{ _('主机 / 用户') }}</th><th class="numeric">{{ _('风险') }}</th><th>{{ _('消息') }}</th></tr></thead>
+      <tbody>
+        {% for event in events %}
+        {% set p = event.payload_json or {} %}
+        <tr>
+          <td><small>{{ event.created_at | dt('%m-%d %H:%M:%S') }}</small></td>
+          <td><code>{{ p.get('source_system') or '—' }}</code></td>
+          <td>{{ p.get('category') or '—' }}{% if p.get('action') %} / {{ p.get('action') }}{% endif %}</td>
+          <td>{{ p.get('host') or '—' }}{% if p.get('user') %} / {{ p.get('user') }}{% endif %}</td>
+          <td class="numeric"><span class="badge {% if event.risk_score >= 80 %}badge-danger{% elif event.risk_score >= 60 %}badge-warning{% else %}badge-info{% endif %}">{{ event.risk_score }}</span></td>
+          <td><span style="display:block;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ p.get('message') or '' }}">{{ p.get('message') or '—' }}</span></td>
+        </tr>
+        {% else %}
+        {{ empty_state(_('暂无关联事件'), _('该事件没有关联的原始事件。'), 6, 'EV') }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if candidates %}
+<section class="panel" style="margin-top:18px">
+  {{ section_header(_('规则候选'), _('来自确认反馈的检测规则候选；人工审核后生效')) }}
+  <div class="table-wrap" style="margin-top:12px">
+    <table>
+      <thead><tr><th>{{ _('技术') }}</th><th>{{ _('信号') }}</th><th>{{ _('状态') }}</th><th>{{ _('创建时间') }}</th><th>{{ _('操作') }}</th></tr></thead>
+      <tbody>
+        {% for c in candidates %}
+        <tr>
+          <td><code>{{ c.technique }}</code></td>
+          <td><code>{{ c.signal }}</code></td>
+          <td>{{ badge(c.status, 'warning' if c.status == 'candidate' else ('success' if c.status == 'approved' else 'info')) }}</td>
+          <td><small>{{ c.created_at | dt('%m-%d %H:%M') }}</small></td>
+          <td>
+            {% if c.status == 'candidate' %}
+            <div class="actions-inline" style="gap:4px;flex-wrap:nowrap">
+              <form method="post" action="/admin/incidents/{{ incident.incident_id }}/candidates/{{ c.id }}" style="margin:0">
+                <input type="hidden" name="status" value="approved"><button type="submit" class="secondary btn-sm">{{ _('通过') }}</button>
+              </form>
+              <form method="post" action="/admin/incidents/{{ incident.incident_id }}/candidates/{{ c.id }}" style="margin:0">
+                <input type="hidden" name="status" value="rejected"><button type="submit" class="secondary btn-sm">{{ _('拒绝') }}</button>
+              </form>
+            </div>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

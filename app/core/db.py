@@ -87,6 +87,7 @@ def init_db() -> None:
     from app.models.docker_honeypot import DockerHoneypot  # noqa: F401
     from app.models.prompt_injection import PromptInjectionTemplate  # noqa: F401
     from app.models.service import ServiceCatalog, ServiceTemplate  # noqa: F401
+    from app.models.soc import SocIncident, SocRuleCandidate  # noqa: F401
     from app.models.system_setting import SystemSetting  # noqa: F401
     from app.models.tarpit import TarpitWorkflow  # noqa: F401
     from app.models.user import User  # noqa: F401

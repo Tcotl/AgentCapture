@@ -13,6 +13,7 @@ GROUPS = [
     "lures",
     "costs",
     "internal",
+    "soc",
 ]
 
 # Longest-prefix translations for dynamically composed titles, e.g.

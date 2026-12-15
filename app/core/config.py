@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     internal_detection_enabled: bool = True
     internal_sensor_token: str = ""  # falls back to NODE_AUTH_TOKEN when empty
     internal_max_batch: int = 200
+    # SOC Bridge: multi-source telemetry ingest, incident correlation and cases.
+    soc_ingest_enabled: bool = True
+    soc_ingest_token: str = ""  # falls back to NODE_AUTH_TOKEN when empty
+    soc_max_batch: int = 200
+    soc_incident_window_minutes: int = 1440
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

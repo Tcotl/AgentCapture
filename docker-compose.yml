@@ -48,6 +48,10 @@ services:
       INTERNAL_DETECTION_ENABLED: ${INTERNAL_DETECTION_ENABLED:-true}
       INTERNAL_SENSOR_TOKEN: ${INTERNAL_SENSOR_TOKEN:-}
       INTERNAL_MAX_BATCH: ${INTERNAL_MAX_BATCH:-200}
+      SOC_INGEST_ENABLED: ${SOC_INGEST_ENABLED:-true}
+      SOC_INGEST_TOKEN: ${SOC_INGEST_TOKEN:-}
+      SOC_MAX_BATCH: ${SOC_MAX_BATCH:-200}
+      SOC_INCIDENT_WINDOW_MINUTES: ${SOC_INCIDENT_WINDOW_MINUTES:-1440}
       SITE_ID: ${SITE_ID:-docker-local}
       DATABASE_URL: sqlite:////data/agent_capture.db
       # No fallback on purpose: a public default key lets anyone forge an admin session.

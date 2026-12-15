@@ -23,6 +23,7 @@ from app.routes.health import router as health_router
 from app.routes.internal_api import router as internal_api_router
 from app.routes.node_agent import router as node_agent_router
 from app.routes.public_api import router as public_api_router
+from app.routes.soc_api import router as soc_api_router
 from app.services import deployed_server
 from app.services.seeds import seed_defaults
 
@@ -235,6 +236,8 @@ app.include_router(node_agent_router)
 app.include_router(edge_api_router)
 # Internal-depth telemetry ingestion (traffic sensors / EDR-lite).
 app.include_router(internal_api_router)
+# SOC Bridge: multi-source telemetry ingest + incident correlation.
+app.include_router(soc_api_router)
 # Employee-agent canary sensors (read-only sensing channel; no task capability)
 app.include_router(sensor_api_router)
 # Admin-plane MCP server: operate the honeypot from an operator AI agent

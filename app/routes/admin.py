@@ -401,6 +401,7 @@ NAV_GROUPS = [
             ("攻击来源", "/admin/attack-sources"),
             ("攻击成本", "/admin/attack-costs"),
             ("内部检测", "/admin/internal-detection"),
+            ("安全事件", "/admin/incidents"),
             ("攻击者画像", "/admin/attacker-profiles"),
             ("行为序列指纹", "/admin/counter-offense/behavior"),
             "告警与情报",
@@ -611,6 +612,7 @@ NAV_ICONS = {
     "/admin/attack-sources": "locate",
     "/admin/attack-costs": "hourglass",
     "/admin/internal-detection": "pulse",
+    "/admin/incidents": "shield-alert",
     "/admin/attacker-profiles": "users",
     "/admin/counter-offense/behavior": "fingerprint",
     "/admin/alerts": "bell-ring",
@@ -651,6 +653,7 @@ NAV_DESCRIPTIONS = {
     "/admin/attack-sources": "来源 IP 画像与行为聚类",
     "/admin/attack-costs": "拟真业务诱捕消耗与攻击成本量化",
     "/admin/internal-detection": "流量侧与终端侧内部纵深检测：持久化、横向移动、隐蔽行为",
+    "/admin/incidents": "多源安全事件汇聚、关联还原、AI 研判与规则反馈",
     "/admin/credentials": "凭证蜜饵登录记录",
     "/admin/recon-data": "JSONP 反制成功记录",
     "/admin/lateral": "横向移动检测：交互会话中的内部目标、跳板工具与凭证复用",
@@ -4352,6 +4355,105 @@ def admin_attack_costs(request: Request, days: int = 7, db: Session = Depends(ge
             "days": window,
         },
     )
+
+
+@router.get("/admin/incidents", response_class=HTMLResponse)
+def admin_incidents(request: Request, status: str = "", db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services.soc_service import incident_stats, list_incidents
+
+    incidents = list_incidents(db, status=status, limit=200)
+    return _render(
+        request,
+        "admin/incidents.html",
+        {
+            "title": "安全事件",
+            "current_user": user,
+            "incidents": incidents,
+            "stats": incident_stats(db),
+            "status_filter": status,
+        },
+    )
+
+
+@router.get("/admin/incidents/{incident_id}", response_class=HTMLResponse)
+def admin_incident_detail(incident_id: str, request: Request, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services.soc_service import get_incident, incident_events, list_candidates
+
+    incident = get_incident(db, incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="incident not found")
+    return _render(
+        request,
+        "admin/incident_detail.html",
+        {
+            "title": f"安全事件 / {incident.incident_id}",
+            "current_user": user,
+            "incident": incident,
+            "events": incident_events(db, incident),
+            "candidates": list_candidates(db, incident.incident_id),
+            "copilot": (incident.meta_json or {}).get("copilot"),
+        },
+    )
+
+
+@router.post("/admin/incidents/{incident_id}/update")
+def admin_incident_update(
+    incident_id: str, request: Request,
+    status: str = Form(""), assignee: str = Form(""), note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    _require_user(request, db)
+    from app.services.soc_service import get_incident, update_incident
+
+    incident = get_incident(db, incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="incident not found")
+    update_incident(db, incident, status=status or None, assignee=assignee, note=note)
+    return _redirect(f"/admin/incidents/{incident_id}")
+
+
+@router.post("/admin/incidents/{incident_id}/copilot")
+def admin_incident_copilot(incident_id: str, request: Request, db: Session = Depends(get_db)):
+    _require_user(request, db)
+    from app.services.soc_service import analyze_incident, get_incident
+
+    incident = get_incident(db, incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="incident not found")
+    analyze_incident(db, incident)
+    return _redirect(f"/admin/incidents/{incident_id}")
+
+
+@router.post("/admin/incidents/{incident_id}/feedback")
+def admin_incident_feedback(
+    incident_id: str, request: Request,
+    verdict: str = Form(""), note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = _require_user(request, db)
+    from app.services.soc_service import add_feedback, get_incident
+
+    incident = get_incident(db, incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="incident not found")
+    add_feedback(db, incident, verdict=verdict, actor=user.username, note=note)
+    return _redirect(f"/admin/incidents/{incident_id}")
+
+
+@router.post("/admin/incidents/{incident_id}/candidates/{candidate_id}")
+def admin_incident_candidate_review(
+    incident_id: str, candidate_id: int, request: Request,
+    status: str = Form(""), db: Session = Depends(get_db),
+):
+    user = _require_user(request, db)
+    from app.services.soc_service import review_candidate
+
+    cand = review_candidate(db, candidate_id, status, user.username)
+    if cand is None or cand.incident_id != incident_id:
+        raise HTTPException(status_code=404, detail="rule candidate not found")
+    return _redirect(f"/admin/incidents/{incident_id}")
 
 
 @router.get("/admin/internal-detection", response_class=HTMLResponse)
