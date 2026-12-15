@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     edge_steer_enabled: bool = False
     edge_steer_pool: str = "tarpit"
     edge_steer_target: str = ""
+    # Internal-depth telemetry (Zeek/Suricata/NetFlow/EDR-lite ingestion).
+    internal_detection_enabled: bool = True
+    internal_sensor_token: str = ""  # falls back to NODE_AUTH_TOKEN when empty
+    internal_max_batch: int = 200
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

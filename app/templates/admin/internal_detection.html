@@ -1,0 +1,104 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
+{% block content %}
+{{ page_header('pulse', _('内部检测'), _('流量侧与终端侧内部纵深检测：归一化 Zeek/Suricata/NetFlow 与 EDR-lite 事件，识别持久化、横向移动和隐蔽行为。')) }}
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:20px">
+  {{ metric_card(_('遥测事件'), overview.stats.telemetry, 'info') }}
+  {{ metric_card(_('持久化'), overview.stats.persistence, 'danger') }}
+  {{ metric_card(_('横向移动'), overview.stats.lateral, 'warning') }}
+  {{ metric_card(_('隐蔽行为'), overview.stats.covert, 'warning') }}
+  {{ metric_card(_('检测事件'), overview.stats.detections, 'danger') }}
+  {{ metric_card(_('传感器 / 主机'), overview.stats.sensors ~ ' / ' ~ overview.stats.hosts, 'info') }}
+</div>
+
+<section class="panel">
+  {{ section_header(_('内部关系图'), _('基于最近内部遥测构建的主机、用户、进程与持久化关联；点击节点可跳转来源画像。')) }}
+  <div class="actions-inline" style="margin-top:12px;gap:6px">
+    <a class="chip {% if hours == 24 %}primary{% endif %}" href="/admin/internal-detection?hours=24">{{ _('近 24 小时') }}</a>
+    <a class="chip {% if hours == 72 %}primary{% endif %}" href="/admin/internal-detection?hours=72">{{ _('近 72 小时') }}</a>
+    <a class="chip {% if hours == 168 %}primary{% endif %}" href="/admin/internal-detection?hours=168">{{ _('近 7 天') }}</a>
+  </div>
+  {% if overview.graph.nodes %}
+  <div class="table-wrap" style="margin-top:12px;overflow:auto">
+    <svg viewBox="0 0 {{ overview.graph.width }} {{ overview.graph.height }}" role="img" aria-label="{{ _('内部关系图') }}" style="width:100%;min-width:720px;height:auto;display:block">
+      {% for e in overview.graph.edges %}
+      <line x1="{{ e.x1 }}" y1="{{ e.y1 }}" x2="{{ e.x2 }}" y2="{{ e.y2 }}" stroke="var(--border)" stroke-width="1.2" opacity="0.8"></line>
+      {% endfor %}
+      {% for n in overview.graph.nodes %}
+      <a href="/admin/attacks?source_ip={{ n.label|urlencode }}">
+        <circle cx="{{ n.x }}" cy="{{ n.y }}" r="10" fill="{% if n.kind == 'host' %}var(--info){% elif n.kind == 'user' %}var(--warning){% elif n.kind == 'process' %}var(--success){% else %}var(--danger){% endif %}" opacity="0.9"></circle>
+        <text x="{{ n.x }}" y="{{ n.y + 24 }}" text-anchor="middle" font-size="10" fill="var(--foreground)" style="font-family:'Fira Code',monospace">{{ n.label[:26] }}</text>
+      </a>
+      {% endfor %}
+    </svg>
+  </div>
+  <p class="muted" style="font-size:12px;margin-top:8px">{{ _('图例：蓝=主机，橙=用户，绿=进程，红=持久化/文件工件；最多展示 24 个节点。') }}</p>
+  {% else %}
+  <div class="empty-state" style="padding:18px 0">
+    <div class="empty-title">{{ _('暂无内部遥测') }}</div>
+    <div class="empty-description">{{ _('接入 Zeek/Suricata/NetFlow 或 EDR-lite 并上报事件后，关系图会出现在这里。') }}</div>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel" style="margin-top:18px">
+  {{ section_header(_('最近检测事件'), _('持久化、横向移动与隐蔽行为检测结果；原始遥测事件保留在攻击流量中。')) }}
+  <div class="table-wrap" style="margin-top:12px">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ _('时间') }}</th>
+          <th>{{ _('类型') }}</th>
+          <th>{{ _('传感器') }}</th>
+          <th>{{ _('来源') }}</th>
+          <th>{{ _('目标 / 行为') }}</th>
+          <th>{{ _('信号') }}</th>
+          <th class="numeric">{{ _('风险') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in overview.detections %}
+        {% set p = event.payload_json or {} %}
+        <tr>
+          <td><small>{{ event.created_at | dt('%m-%d %H:%M:%S') }}</small></td>
+          <td>
+            {% if event.event_type == 'internal_persistence' %}{{ badge(_('持久化'), 'danger') }}
+            {% elif event.event_type == 'internal_lateral' %}{{ badge(_('横向移动'), 'warning') }}
+            {% else %}{{ badge(_('隐蔽行为'), 'warning') }}{% endif %}
+          </td>
+          <td><code>{{ p.get('sensor_id') or '—' }}</code></td>
+          <td>
+            {% if event.source_ip and event.source_ip != 'unknown' %}
+            <a href="/admin/attack-sources/{{ event.source_ip }}"><code>{{ event.source_ip }}</code></a>
+            {% else %}—{% endif %}
+            {% if p.get('source_host') %}<small class="muted"> · {{ p.get('source_host') }}</small>{% endif %}
+          </td>
+          <td>
+            {% if p.get('dest_ip') or p.get('dest_host') %}<code>{{ p.get('dest_host') or p.get('dest_ip') }}</code>{% endif %}
+            {% if p.get('dest_port') %}<small class="muted">:{{ p.get('dest_port') }}</small>{% endif %}
+            {% if p.get('protocol') %}<small class="muted"> · {{ p.get('protocol') }}</small>{% endif %}
+            {% if p.get('path') %}<code style="display:block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ p.get('path') }}">{{ p.get('path') }}</code>{% endif %}
+            {% if p.get('command_line') %}<code style="display:block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ p.get('command_line') }}">{{ p.get('command_line') }}</code>{% endif %}
+          </td>
+          <td>{% for s in event.signals_json or [] %}<span class="pill">{{ s }}</span> {% else %}<span class="text-muted">—</span>{% endfor %}</td>
+          <td class="numeric"><span class="badge {% if event.risk_score >= 80 %}badge-danger{% elif event.risk_score >= 60 %}badge-warning{% else %}badge-info{% endif %}">{{ event.risk_score }}</span></td>
+        </tr>
+        {% else %}
+        {{ empty_state(_('暂无检测事件'), _('持久化、横向移动或隐蔽行为命中后会出现在这里。'), 7, 'ID') }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if overview.sensors or overview.hosts %}
+<section class="panel" style="margin-top:18px">
+  {{ section_header(_('传感器与主机'), _('最近上报内部遥测的传感器标识和主机。')) }}
+  <div class="actions-inline" style="margin-top:12px;gap:6px;flex-wrap:wrap">
+    {% for s in overview.sensors %}<span class="pill">{{ s }}</span>{% endfor %}
+    {% for h in overview.hosts %}<span class="pill">{{ h }}</span>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

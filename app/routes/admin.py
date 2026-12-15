@@ -400,6 +400,7 @@ NAV_GROUPS = [
             ("攻击流量", "/admin/attacks"),
             ("攻击来源", "/admin/attack-sources"),
             ("攻击成本", "/admin/attack-costs"),
+            ("内部检测", "/admin/internal-detection"),
             ("攻击者画像", "/admin/attacker-profiles"),
             ("行为序列指纹", "/admin/counter-offense/behavior"),
             "告警与情报",
@@ -609,6 +610,7 @@ NAV_ICONS = {
     "/admin/attacks": "activity",
     "/admin/attack-sources": "locate",
     "/admin/attack-costs": "hourglass",
+    "/admin/internal-detection": "pulse",
     "/admin/attacker-profiles": "users",
     "/admin/counter-offense/behavior": "fingerprint",
     "/admin/alerts": "bell-ring",
@@ -648,6 +650,7 @@ NAV_DESCRIPTIONS = {
     "/admin/attacks": "攻击流量聚合与回溯",
     "/admin/attack-sources": "来源 IP 画像与行为聚类",
     "/admin/attack-costs": "拟真业务诱捕消耗与攻击成本量化",
+    "/admin/internal-detection": "流量侧与终端侧内部纵深检测：持久化、横向移动、隐蔽行为",
     "/admin/credentials": "凭证蜜饵登录记录",
     "/admin/recon-data": "JSONP 反制成功记录",
     "/admin/lateral": "横向移动检测：交互会话中的内部目标、跳板工具与凭证复用",
@@ -4347,6 +4350,28 @@ def admin_attack_costs(request: Request, days: int = 7, db: Session = Depends(ge
             "current_user": user,
             "report": report,
             "days": window,
+        },
+    )
+
+
+@router.get("/admin/internal-detection", response_class=HTMLResponse)
+def admin_internal_detection(request: Request, hours: int = 24, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services.internal_detection import internal_overview
+
+    try:
+        window = max(1, min(int(hours or 24), 24 * 30))
+    except (TypeError, ValueError):
+        window = 24
+    overview = internal_overview(db, hours=window)
+    return _render(
+        request,
+        "admin/internal_detection.html",
+        {
+            "title": "内部检测",
+            "current_user": user,
+            "overview": overview,
+            "hours": window,
         },
     )
 

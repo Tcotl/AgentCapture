@@ -45,6 +45,9 @@ services:
       EDGE_STEER_ENABLED: ${EDGE_STEER_ENABLED:-false}
       EDGE_STEER_POOL: ${EDGE_STEER_POOL:-tarpit}
       EDGE_STEER_TARGET: ${EDGE_STEER_TARGET:-}
+      INTERNAL_DETECTION_ENABLED: ${INTERNAL_DETECTION_ENABLED:-true}
+      INTERNAL_SENSOR_TOKEN: ${INTERNAL_SENSOR_TOKEN:-}
+      INTERNAL_MAX_BATCH: ${INTERNAL_MAX_BATCH:-200}
       SITE_ID: ${SITE_ID:-docker-local}
       DATABASE_URL: sqlite:////data/agent_capture.db
       # No fallback on purpose: a public default key lets anyone forge an admin session.
