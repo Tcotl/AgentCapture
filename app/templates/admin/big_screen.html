@@ -381,12 +381,12 @@
   .lm-link-label { fill: var(--bs-muted); font-size: 8.5px; }
   .bs-flatmap svg { width: 100%; height: 100%; display: block; }
   .fm-country { fill: var(--bs-hairline); stroke: var(--bs-line); stroke-width: 0.6; }
-  .fm-arc { fill: none; stroke-width: 1.1; opacity: 0.38; }
-  .fm-arc-glow { fill: none; stroke-width: 7; opacity: 0.26; }
+  .fm-arc { fill: none; stroke-width: 0.9; opacity: 0.42; stroke-dasharray: 5 5; stroke-linecap: round; }
+  .fm-arc-glow { fill: none; stroke-width: 3.5; opacity: 0.14; }
   .fm-arc-flow {
-    fill: none; stroke-width: 2.4; stroke-linecap: round;
-    stroke-dasharray: 18 140;
-    animation: fmFlow 2.4s linear infinite;
+    fill: none; stroke-width: 1.2; stroke-linecap: round;
+    stroke-dasharray: 12 120;
+    animation: fmFlow 3.2s linear infinite;
   }
   @keyframes fmFlow { to { stroke-dashoffset: -158; } }
   .fm-point { filter: drop-shadow(0 0 4px currentColor); }
@@ -1096,10 +1096,10 @@
         .arcEndLat('endLat')
         .arcEndLng('endLng')
         .arcColor('color')
-        .arcDashLength(0.4)
-        .arcDashGap(0.25)
-        .arcDashAnimateTime(2600)
-        .arcStroke(0.9)
+        .arcDashLength(0.12)
+        .arcDashGap(0.08)
+        .arcDashAnimateTime(3600)
+        .arcStroke(0.3)
         .arcAltitudeAutoScale(0.5)
         .ringsData(pointData)
         .ringColor((d) => {
@@ -1245,10 +1245,10 @@
       const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}`;
       const duration = (2.8 - p.intensity * 0.012).toFixed(2);
       const delay = ((index % 10) * 0.22).toFixed(2);
-      const weight = 0.9 + p.intensity * 0.012;
-      parts.push(`<path class="fm-arc-glow" stroke="${p.color}" filter="url(#fmGlow)" style="stroke-width:${(weight * 4 + 2).toFixed(1)}px" d="${d}"/>`);
-      parts.push(`<path class="fm-arc" stroke="${p.color}" style="stroke-width:${(weight * 0.55).toFixed(1)}px" d="${d}"/>`);
-      parts.push(`<path class="fm-arc-flow" stroke="${p.color}" filter="url(#fmGlow)" style="stroke-width:${weight.toFixed(1)}px;animation-duration:${duration}s;animation-delay:-${delay}s" d="${d}"/>`);
+      const baseWidth = Math.max(0.7, Math.min(1.5, 0.75 + p.intensity * 0.0012));
+      parts.push(`<path class="fm-arc-glow" stroke="${p.color}" filter="url(#fmGlow)" style="stroke-width:${(baseWidth * 3 + 1.2).toFixed(1)}px" d="${d}"/>`);
+      parts.push(`<path class="fm-arc" stroke="${p.color}" style="stroke-width:${baseWidth.toFixed(1)}px" d="${d}"/>`);
+      parts.push(`<path class="fm-arc-flow" stroke="${p.color}" filter="url(#fmGlow)" style="stroke-width:${Math.max(0.9, baseWidth * 0.9).toFixed(1)}px;animation-duration:${duration}s;animation-delay:-${delay}s" d="${d}"/>`);
       parts.push(`<circle r="2.2" fill="${p.color}" filter="url(#fmGlow)" opacity="0.95"><animateMotion dur="${duration}s" begin="${delay}s" repeatCount="indefinite" path="${d}"/></circle>`);
       const r = 1.5 + p.intensity * 0.045;
       const ripple = 7 + p.intensity * 0.18;
