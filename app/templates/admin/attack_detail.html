@@ -1,5 +1,5 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, section_header, metric_card, empty_state with context %}
+{% from 'admin/_macros.html' import page_header, section_header, metric_card, empty_state, badge, pagination with context %}
 {% block content %}
 {% set risk_tone = 'danger' if (detail.max_risk_score or 0) >= 70 else ('warning' if (detail.max_risk_score or 0) >= 45 else 'default') %}
 {% set dur = detail.duration_seconds or 0 %}
@@ -69,17 +69,69 @@
     font-weight: 700; color: var(--foreground); font-variant-numeric: tabular-nums;
   }
 
-  /* 时间线 pre 限高 */
-  .ad-pre {
-    max-height: 132px;
-    overflow: auto;
-    font-size: 11px;
-    line-height: 1.5;
-    min-width: 240px;
+
+  /* 时间线：紧凑表格 + 详情抽屉 */
+  .ad-tl-count { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+  .ad-tl-perpage { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted-foreground); }
+  .ad-tl-perpage select { width: auto; height: 30px; padding: 0 8px; font-size: 12px; }
+  .ad-timeline-wrap { overflow-x: auto; }
+  .ad-timeline { width: 100%; table-layout: fixed; }
+  .ad-timeline th, .ad-timeline td { padding-top: 9px; padding-bottom: 9px; }
+  .ad-timeline td { max-width: none; }
+  .ad-timeline td:last-child { text-align: center; }
+  .ad-nowrap { white-space: nowrap; }
+  .ad-event-cell { white-space: normal !important; overflow: visible !important; text-align: left !important; }
+  .ad-event-line { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; text-align: left; }
+  .ad-event-type {
+    flex: 0 0 auto; font-family: "Fira Code", ui-monospace, monospace; font-size: 10.5px;
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    color: var(--foreground); white-space: nowrap;
   }
-  .ad-pre::-webkit-scrollbar { width: 8px; height: 8px; }
-  .ad-pre::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
-  @media (max-width: 980px) { .ad-kv-grid { grid-template-columns: 1fr; } }
+  .ad-event-line code { flex: 0 0 auto; font-size: 11px; }
+  .ad-event-line code.ad-path {
+    flex: 0 0 auto; max-width: 200px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; color: var(--muted-foreground); text-align: left;
+  }
+  .ad-payload-hint {
+    margin-top: 4px; font-family: "Fira Code", ui-monospace, monospace; font-size: 11px; line-height: 1.4;
+    color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; max-width: 340px;
+  }
+  .ad-payload-hint.is-cmd { color: var(--foreground); }
+  .ad-cmd-prompt { color: var(--info); }
+  .ad-signal-cell { white-space: nowrap !important; overflow: hidden !important; }
+  .ad-sig {
+    display: inline-flex; align-items: center; max-width: 140px; padding: 2px 7px;
+    margin: 2px 3px 2px 0; border-radius: 999px; border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    font-size: 10.5px; line-height: 1.4; color: var(--muted-foreground);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+  }
+  .ad-sig-more { color: var(--foreground); cursor: help; }
+  .ad-detail-cell { text-align: center; }
+  .ad-detail-btn { min-width: 56px; }
+  .ad-drawer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-bottom: 14px; }
+  .ad-drawer-kv > span {
+    display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted-foreground); font-family: "Fira Code", ui-monospace, monospace; margin-bottom: 3px;
+  }
+  .ad-drawer-kv > div { font-size: 12.5px; color: var(--foreground); }
+  .ad-drawer-section { margin-top: 14px; }
+  .ad-drawer-label {
+    font-family: "Fira Code", ui-monospace, monospace; font-size: 10.5px; font-weight: 700;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground); margin-bottom: 6px;
+  }
+  .ad-drawer-req { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .ad-drawer-req code { word-break: break-all; white-space: normal; }
+  .ad-drawer-sigs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ad-json {
+    margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    font-family: "Fira Code", ui-monospace, monospace; font-size: 11px; line-height: 1.55;
+    white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; color: var(--foreground);
+  }
+  @media (max-width: 980px) { .ad-kv-grid { grid-template-columns: 1fr; } .ad-drawer-grid { grid-template-columns: 1fr; } }
 </style>
 
 {{ page_header('AD', _('攻击详情 / ') ~ detail.session_id, _('按单个会话展开完整时间线，便于回溯入口、路径、请求头、载荷、风险信号与凭据尝试。')) }}
@@ -160,7 +212,125 @@
   </section>
 {% endif %}
 <section class="panel">
-  {{ section_header(_('时间线'), _('按时间顺序排列的事件与证据')) }}
-  <div class="table-wrap"><table><thead><tr><th class="numeric">#</th><th>{{ _('时间') }}</th><th class="numeric">Δms</th><th>{{ _('类型') }}</th><th>{{ _('请求') }}</th><th>{{ _('决策') }}</th><th class="numeric">{{ _('分数') }}</th><th class="cell-prose">{{ _('信号') }}</th><th>Headers</th><th>Payload</th></tr></thead><tbody>{% for item in detail.timeline %}<tr><td class="numeric ad-mono">{{ item.index }}</td><td class="ad-mono">{{ item.event.created_at.strftime('%m-%d %H:%M:%S') }}</td><td class="numeric ad-mono">{{ item.delta_ms }}</td><td>{{ item.event.event_type }}</td><td><code>{{ item.event.method }}</code> <code title="{{ item.event.path }}">{{ item.event.path }}</code></td><td><span class="badge {% if item.event.decision == 'block' %}badge-danger{% elif item.event.decision == 'isolate' %}badge-warning{% elif item.event.decision in ['challenge', 'observe'] %}badge-info{% else %}badge-success{% endif %}">{{ item.event.decision|decision_zh }}</span></td><td class="numeric"><span class="ad-risk {% if item.event.risk_score >= 70 %}danger{% elif item.event.risk_score >= 45 %}warn{% endif %}">{{ item.event.risk_score }}</span></td><td class="cell-prose">{{ (item.event.signals_json or [])|signal_zh|join(', ' if lang == 'en' else '，') }}</td><td><pre class="ad-pre">{{ item.event.headers_json }}</pre></td><td><pre class="ad-pre">{{ item.event.payload_json }}</pre></td></tr>{% else %}{{ empty_state(_('暂无时间线'), _('当前会话没有可展示的事件。'), 10, 'TL') }}{% endfor %}</tbody></table></div>
+  {% set timeline_actions -%}
+  <span class="ad-tl-count">{{ _('共') }} {{ timeline_total }} {{ _('条') }}</span>
+  <form method="get" action="/admin/attacks/{{ detail.session_id|urlencode }}" class="ad-tl-perpage">
+    <label>{{ _('每页') }}
+      <select name="per_page" onchange="this.form.submit()">
+        {% if timeline_pager.per_page not in [25, 50, 100] %}<option value="{{ timeline_pager.per_page }}" selected>{{ timeline_pager.per_page }}</option>{% endif %}
+        {% for n in [25, 50, 100] %}<option value="{{ n }}" {% if timeline_pager.per_page == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select>
+    </label>
+  </form>
+  {%- endset %}
+  {{ section_header(_('时间线'), _('按时间顺序排列的事件与证据；点击「查看」展开请求头与载荷'), timeline_actions) }}
+  <div class="table-wrap ad-timeline-wrap">
+    <table class="ad-timeline">
+      <colgroup>
+        <col style="width:52px"><col style="width:150px"><col style="width:86px"><col>
+        <col style="width:82px"><col style="width:58px"><col style="width:240px"><col style="width:84px">
+      </colgroup>
+      <thead><tr>
+        <th class="numeric">#</th><th>{{ _('时间') }}</th><th class="numeric">{{ _('间隔') }}</th><th>{{ _('事件') }}</th>
+        <th>{{ _('决策') }}</th><th class="numeric">{{ _('分数') }}</th><th>{{ _('信号') }}</th><th>{{ _('详情') }}</th>
+      </tr></thead>
+      <tbody>
+        {% for row in timeline_rows %}
+        <tr>
+          <td class="numeric ad-mono">{{ row.index }}</td>
+          <td class="ad-mono ad-nowrap">{{ row.time }}</td>
+          <td class="numeric ad-mono ad-nowrap" title="{{ row.delta_ms }} ms">{{ row.delta_display }}</td>
+          <td class="ad-event-cell">
+            <div class="ad-event-line">
+              <span class="ad-event-type">{{ row.event_type }}</span>
+              <code>{{ row.method }}</code>
+              <code class="ad-path" title="{{ row.path }}">{{ row.path }}</code>
+            </div>
+            {% if row.payload_summary %}
+            <div class="ad-payload-hint{% if row.payload_summary_kind == 'command' %} is-cmd{% endif %}" title="{{ row.payload_summary }}">
+              {% if row.payload_summary_kind == 'command' %}<span class="ad-cmd-prompt">$</span> {% endif %}{{ row.payload_summary }}
+            </div>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.decision == 'block' %}{{ badge(row.decision_label, 'danger') }}
+            {% elif row.decision == 'isolate' %}{{ badge(row.decision_label, 'warning') }}
+            {% elif row.decision in ['challenge', 'observe'] %}{{ badge(row.decision_label, 'info') }}
+            {% else %}{{ badge(row.decision_label, 'success') }}{% endif %}
+          </td>
+          <td class="numeric"><span class="ad-risk {% if row.risk_score >= 70 %}danger{% elif row.risk_score >= 45 %}warn{% endif %}">{{ row.risk_score }}</span></td>
+          <td class="ad-signal-cell">
+            {% for sig in row.signals[:2] %}<span class="ad-sig" title="{{ sig }}">{{ sig }}</span>{% endfor %}
+            {% if row.signals|length > 2 %}<span class="ad-sig ad-sig-more" title="{{ row.signals|join(', ' if lang == 'en' else '，') }}">+{{ row.signals|length - 2 }}</span>{% endif %}
+            {% if not row.signals %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td class="ad-detail-cell">
+            <button type="button" class="secondary btn-sm ad-detail-btn" onclick="adOpenDetail({{ loop.index0 }})" title="{{ _('查看请求头与载荷') }}">{{ _('查看') }}</button>
+          </td>
+        </tr>
+        {% else %}
+        {{ empty_state(_('暂无时间线'), _('当前会话没有可展示的事件。'), 8, 'TL') }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pagination(timeline_pager.page, timeline_pager.per_page, timeline_pager.total, timeline_pager.base_url) }}
 </section>
+<script id="ad-timeline-data" type="application/json">{{ timeline_rows|tojson }}</script>
+<script>
+(function () {
+  var rows = [];
+  try { rows = JSON.parse(document.getElementById('ad-timeline-data').textContent || '[]') || []; } catch (e) {}
+  var L = {
+    detail: {{ _('事件详情') | tojson }},
+    time: {{ _('时间') | tojson }},
+    interval: {{ _('间隔') | tojson }},
+    type: {{ _('类型') | tojson }},
+    request: {{ _('请求') | tojson }},
+    status: {{ _('状态码') | tojson }},
+    decision: {{ _('决策') | tojson }},
+    risk: {{ _('风险分') | tojson }},
+    signals: {{ _('信号') | tojson }}
+  };
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pretty(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'string') {
+      var s = v.trim();
+      if (!s) return '';
+      try { return JSON.stringify(JSON.parse(s), null, 2); } catch (e) { return v; }
+    }
+    try { return JSON.stringify(v, null, 2); } catch (e) { return String(v); }
+  }
+  function kv(label, html) {
+    return '<div class="ad-drawer-kv"><span>' + esc(label) + '</span><div>' + html + '</div></div>';
+  }
+  window.adOpenDetail = function (i) {
+    var r = rows[i];
+    if (!r) return;
+    var tone = r.decision === 'block' ? 'danger' : (r.decision === 'isolate' ? 'warning' : (r.decision === 'challenge' || r.decision === 'observe' ? 'info' : 'success'));
+    var riskCls = r.risk_score >= 70 ? 'danger' : (r.risk_score >= 45 ? 'warn' : '');
+    var sigs = (r.signals || []).map(function (s) { return '<span class="ad-sig">' + esc(s) + '</span>'; }).join('');
+    var payload = r.has_payload ? pretty(r.payload) : '';
+    var headers = r.has_headers ? pretty(r.headers) : '';
+    var body = '<div class="ad-drawer-grid">'
+      + kv(L.time, '<span class="ad-mono">' + esc(r.time) + '</span>')
+      + kv(L.interval, '<span class="ad-mono">' + esc(r.delta_display) + ' <span class="muted">(' + esc(r.delta_ms) + ' ms)</span></span>')
+      + kv(L.type, '<span class="ad-event-type">' + esc(r.event_type) + '</span>')
+      + kv(L.status, '<span class="ad-mono">' + esc(r.status_code) + '</span>')
+      + kv(L.decision, '<span class="badge badge-' + tone + '">' + esc(r.decision_label) + '</span>')
+      + kv(L.risk, '<span class="ad-risk ' + riskCls + '">' + esc(r.risk_score) + '</span>')
+      + '</div>'
+      + '<div class="ad-drawer-section"><div class="ad-drawer-label">' + esc(L.request) + '</div><div class="ad-drawer-req"><code>' + esc(r.method) + '</code><code>' + esc(r.path) + '</code></div></div>'
+      + '<div class="ad-drawer-section"><div class="ad-drawer-label">' + esc(L.signals) + '</div><div class="ad-drawer-sigs">' + (sigs || '<span class="muted">—</span>') + '</div></div>'
+      + (payload ? '<div class="ad-drawer-section"><div class="ad-drawer-label">Payload</div><pre class="ad-json">' + esc(payload) + '</pre></div>' : '')
+      + (headers ? '<div class="ad-drawer-section"><div class="ad-drawer-label">Headers</div><pre class="ad-json">' + esc(headers) + '</pre></div>' : '');
+    if (window.acDrawer) window.acDrawer(L.detail + ' #' + r.index, body);
+  };
+})();
+</script>
 {% endblock %}

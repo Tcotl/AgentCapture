@@ -338,4 +338,12 @@ EN = {
     "关闭后漏洞探测返回普通首页（事件与告警照常记录）": "When disabled vulnerability probes get the normal homepage (events and alerts are still recorded)",
     "会话回放 · ": "Session Replay · ",
     "加入任务队列": "Queue task",
+    "事件详情": "Event Detail",
+    "共": "Total",
+    "按时间顺序排列的事件与证据；点击「查看」展开请求头与载荷": "Events and evidence in chronological order; click View to inspect headers and payload",
+    "查看": "View",
+    "查看请求头与载荷": "View headers and payload",
+    "每页": "Per page",
+    "状态码": "Status",
+    "间隔": "Interval",
 }

@@ -78,6 +78,7 @@ from app.services.events import (
     node_attack_context,
     session_detail,
     source_profile,
+    translate_decision,
     translate_signal,
 )
 from app.services.execution import filter_execution_history, list_execution_history, log_execution
@@ -4227,16 +4228,114 @@ def admin_attacks_export(
     )
 
 
+def _attack_delta_label(delta_ms: object) -> str:
+    try:
+        ms = int(delta_ms or 0)
+    except (TypeError, ValueError):
+        return "—"
+    if ms <= 0:
+        return "—"
+    if ms < 1000:
+        return f"+{ms}ms"
+    seconds = ms / 1000
+    if seconds < 60:
+        return f"+{seconds:.1f}s" if seconds < 10 else f"+{round(seconds)}s"
+    total = int(round(seconds))
+    if total < 3600:
+        minutes, secs = divmod(total, 60)
+        return f"+{minutes}m {secs}s" if secs else f"+{minutes}m"
+    hours, rem = divmod(total, 3600)
+    minutes = rem // 60
+    return f"+{hours}h {minutes}m" if minutes else f"+{hours}h"
+
+
+def _attack_payload_summary(payload: object) -> tuple[str, str]:
+    """Return a compact (summary, kind) for the timeline row."""
+    if not isinstance(payload, dict) or not payload:
+        return "", ""
+    for key in ("command", "body_sample", "query", "path", "username", "password"):
+        value = payload.get(key)
+        if isinstance(value, (dict, list)):
+            value = json.dumps(value, ensure_ascii=False)
+        text = str(value or "").strip()
+        if text:
+            return text, ("command" if key == "command" else "field")
+    for key, value in payload.items():
+        if key in ("source_ip", "body_sample") or value in (None, "", [], {}):
+            continue
+        if isinstance(value, (dict, list)):
+            value = json.dumps(value, ensure_ascii=False)
+        return f"{key}: {value}", "field"
+    return "", ""
+
+
+def _attack_timeline_row(item: dict) -> dict:
+    ev = item["event"]
+    headers = ev.headers_json if isinstance(ev.headers_json, dict) else {}
+    payload = ev.payload_json if isinstance(ev.payload_json, dict) else {}
+    summary, summary_kind = _attack_payload_summary(payload)
+    signals = [translate_signal(sig) for sig in (ev.signals_json or [])]
+    return {
+        "index": item["index"],
+        "time": ev.created_at.strftime("%m-%d %H:%M:%S"),
+        "delta_ms": int(item["delta_ms"] or 0),
+        "delta_display": _attack_delta_label(item["delta_ms"]),
+        "event_type": ev.event_type,
+        "method": ev.method,
+        "path": ev.path,
+        "status_code": ev.status_code,
+        "decision": ev.decision,
+        "decision_label": translate_decision(ev.decision),
+        "risk_score": int(ev.risk_score or 0),
+        "signals": signals,
+        "headers": headers,
+        "payload": payload,
+        "payload_summary": summary,
+        "payload_summary_kind": summary_kind,
+        "has_headers": bool(headers),
+        "has_payload": bool(payload),
+    }
+
+
 @router.get("/admin/attacks/{session_id}", response_class=HTMLResponse)
-def admin_attack_detail(session_id: str, request: Request, db: Session = Depends(get_db)):
+def admin_attack_detail(
+    session_id: str,
+    request: Request,
+    page: int = 1,
+    per_page: int = 50,
+    db: Session = Depends(get_db),
+):
     user = _require_user(request, db)
     detail = session_detail(db, session_id)
     if not detail:
         raise HTTPException(status_code=404, detail="session not found")
+    timeline_all = detail.get("timeline") or []
+    total = len(timeline_all)
+    per_page = max(10, min(int(per_page or 50), 200))
+    pages = max(1, -(-total // per_page))
+    page = max(1, min(int(page or 1), pages))
+    start = (page - 1) * per_page
+    timeline_rows = [
+        _attack_timeline_row(item) for item in timeline_all[start:start + per_page]
+    ]
+    base_url = f"/admin/attacks/{quote(session_id, safe='')}?per_page={per_page}"
     return _render(
         request,
         "admin/attack_detail.html",
-        {"title": "攻击详情", "current_user": user, "detail": detail, "nav_base": "/admin/attacks"},
+        {
+            "title": "攻击详情",
+            "current_user": user,
+            "detail": detail,
+            "timeline_rows": timeline_rows,
+            "timeline_total": total,
+            "timeline_pager": {
+                "page": page,
+                "per_page": per_page,
+                "total": total,
+                "base_url": base_url,
+            },
+            "nav_base": "/admin/attacks",
+        },
     )
 
 
