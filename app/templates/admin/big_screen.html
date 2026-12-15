@@ -65,6 +65,10 @@
     --bs-map-ring: rgba(96, 165, 250, 0.09);
     --bs-map-grid: rgba(148, 163, 184, 0.075);
     --bs-map-star: rgba(191, 219, 254, 0.55);
+    --bs-map-ocean-top: #071b36;
+    --bs-map-ocean-bottom: #0b3057;
+    --bs-map-land: #2d5a63;
+    --bs-map-coast: rgba(147, 197, 253, 0.36);
   }
 
   /* 亮色主题装饰覆盖：文字/背景/边框已由 admin 变量翻转，这里只处理
@@ -82,6 +86,10 @@
     --bs-map-ring: rgba(37, 99, 235, 0.10);
     --bs-map-grid: rgba(100, 116, 139, 0.11);
     --bs-map-star: rgba(37, 99, 235, 0.42);
+    --bs-map-ocean-top: #dbeafe;
+    --bs-map-ocean-bottom: #f0f7ff;
+    --bs-map-land: #c9ddcf;
+    --bs-map-coast: rgba(30, 64, 175, 0.28);
   }
   [data-theme="light"] body { --bs-bg: var(--background); }
   /* 站点 light 主题下的浅色 re-skin 令牌已移除：大屏在两种主题下统一使用上述深色令牌。 */
@@ -413,15 +421,13 @@
   .lm-link.is-high { stroke: var(--bs-red); stroke-opacity: 0.6; }
   .lm-link-label { fill: var(--bs-muted); font-size: 8.5px; }
   .bs-flatmap svg { width: 100%; height: 100%; display: block; }
-  .fm-country { fill: var(--bs-hairline); stroke: var(--bs-line); stroke-width: 0.6; }
-  .fm-arc { fill: none; stroke-width: 0.9; opacity: 0.42; stroke-dasharray: 5 5; stroke-linecap: round; }
-  .fm-arc-glow { fill: none; stroke-width: 3.5; opacity: 0.14; }
-  .fm-arc-flow {
-    fill: none; stroke-width: 1.2; stroke-linecap: round;
-    stroke-dasharray: 12 120;
-    animation: fmFlow 3.2s linear infinite;
-  }
-  @keyframes fmFlow { to { stroke-dashoffset: -158; } }
+  .fm-ocean-top { stop-color: var(--bs-map-ocean-top); }
+  .fm-ocean-bottom { stop-color: var(--bs-map-ocean-bottom); }
+  .fm-ocean { opacity: 0.96; }
+  .fm-country { fill: var(--bs-map-land); fill-opacity: 0.94; stroke: var(--bs-map-coast); stroke-width: 0.55; }
+  /* Flat-map arcs mirror the 3D globe: thin, dashed at 0.12/0.08 arc ratio, 3.6s flow. */
+  .fm-arc { fill: none; stroke-width: 0.9; opacity: 0.68; stroke-dasharray: 10 7; stroke-linecap: round; animation: fmArcFlow 3.6s linear infinite; }
+  @keyframes fmArcFlow { to { stroke-dashoffset: -17; } }
   .fm-point { filter: drop-shadow(0 0 4px currentColor); }
   .fm-ring { fill: none; stroke-width: 1; opacity: 0.8; }
   .bs-map-toolbar {
@@ -1236,7 +1242,12 @@
     fetch('/static/vendor/countries.geojson')
       .then((r) => r.json())
       .then((geo) => {
-        const parts = [];
+        const parts = [
+          '<defs><linearGradient id="fmOcean" x1="0" y1="0" x2="0" y2="1">'
+          + '<stop offset="0%" class="fm-ocean-top"/><stop offset="100%" class="fm-ocean-bottom"/>'
+          + '</linearGradient></defs>',
+          '<rect class="fm-ocean" x="0" y="0" width="1000" height="500" rx="10" fill="url(#fmOcean)"/>',
+        ];
         for (const feature of geo.features) {
           const g = feature.geometry;
           if (!g) continue;
@@ -1265,7 +1276,7 @@
       });
       group.labels.push(hub.label);
       group.subs.push(hub.sub);
-      group.colors.push(hub.kind === 'embedded' ? '#fbbf24' : '#38bdf8');
+      group.colors.push(hub.kind === 'embedded' ? '#fbbf24' : '#e8eef7');
     });
     const parts = [];
     sourcePoints().forEach((p, index) => {
@@ -1279,10 +1290,7 @@
       const duration = (2.8 - p.intensity * 0.012).toFixed(2);
       const delay = ((index % 10) * 0.22).toFixed(2);
       const baseWidth = Math.max(0.7, Math.min(1.5, 0.75 + p.intensity * 0.0012));
-      parts.push(`<path class="fm-arc-glow" stroke="${p.color}" filter="url(#fmGlow)" style="stroke-width:${(baseWidth * 3 + 1.2).toFixed(1)}px" d="${d}"/>`);
-      parts.push(`<path class="fm-arc" stroke="${p.color}" style="stroke-width:${baseWidth.toFixed(1)}px" d="${d}"/>`);
-      parts.push(`<path class="fm-arc-flow" stroke="${p.color}" filter="url(#fmGlow)" style="stroke-width:${Math.max(0.9, baseWidth * 0.9).toFixed(1)}px;animation-duration:${duration}s;animation-delay:-${delay}s" d="${d}"/>`);
-      parts.push(`<circle r="2.2" fill="${p.color}" filter="url(#fmGlow)" opacity="0.95"><animateMotion dur="${duration}s" begin="${delay}s" repeatCount="indefinite" path="${d}"/></circle>`);
+      parts.push(`<path class="fm-arc" stroke="${p.color}" style="stroke-width:${baseWidth.toFixed(1)}px;animation-delay:-${delay}s" d="${d}"/>`);
       const r = 1.5 + p.intensity * 0.045;
       const ripple = 7 + p.intensity * 0.18;
       const rippleDur = duration;
