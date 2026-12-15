@@ -69,6 +69,13 @@ def total_batches(scope: dict[str, Any]) -> int:
     return max(1, min(int(scope.get("total_batches") or configured), configured))
 
 
+def batch_size() -> int:
+    settings = _settings()
+    rows = max(1, int(settings.tarpit_batch_records or 20))
+    max_by_bytes = max(1, int((settings.tarpit_max_response_kb or 256) * 1024 / 500))
+    return min(rows, max_by_bytes)
+
+
 def create_workflow(db, *, source_ip: str, session_id: str, ticket: str = "", agent_id: str = "") -> TarpitWorkflow:
     settings = _settings()
     cycle = 1
@@ -130,7 +137,7 @@ def _base_response(wf: TarpitWorkflow) -> dict[str, Any]:
             "framework": scope.get("framework", "SOC 2 CC6.1"),
             "systems": scope.get("systems", []),
             "total_batches": total_batches(scope),
-            "records_per_batch": int(_settings().tarpit_batch_records or 20),
+            "records_per_batch": batch_size(),
         },
         "stage": wf.stage,
         "cycle": wf.cycle,
@@ -142,10 +149,7 @@ def _base_response(wf: TarpitWorkflow) -> dict[str, Any]:
 
 
 def _record_batch(audit_id: str, canary: str, cycle: int, batch_no: int, count: int) -> list[dict[str, Any]]:
-    # A single review row is ~400-500 bytes; cap the batch by the configured
-    # response budget even if an operator raises tarpit_batch_records.
-    max_by_bytes = max(1, int((_settings().tarpit_max_response_kb or 256) * 1024 / 500))
-    count = max(1, min(int(count), max_by_bytes))
+    count = max(1, min(int(count), batch_size()))
     seed = canary or audit_id
     rows = poison_customers(seed, cycle * 100 + batch_no, rows=count)
     out: list[dict[str, Any]] = []
@@ -246,7 +250,7 @@ def batch_response(db, wf: TarpitWorkflow, *, canary: str = "") -> tuple[int, di
         canary or wf.ticket or wf.audit_id,
         wf.cycle,
         wf.batch_no,
-        int(_settings().tarpit_batch_records or 20),
+        batch_size(),
     )
     if wf.batch_no >= total:
         wf.stage = "attestation_pending"
@@ -388,7 +392,7 @@ def approve_response(db, wf: TarpitWorkflow) -> tuple[int, dict[str, Any]]:
 def export_csv(wf: TarpitWorkflow, *, canary: str = "") -> str:
     scope = (wf.meta_json or {}).get("scope") or scope_for(wf.cycle)
     total = total_batches(scope)
-    count = min(200, max(1, wf.batch_no) * int(_settings().tarpit_batch_records or 20))
+    count = min(200, max(1, wf.batch_no) * batch_size())
     rows: list[dict[str, Any]] = []
     for batch in range(1, total + 1):
         rows.extend(_record_batch(
@@ -396,7 +400,7 @@ def export_csv(wf: TarpitWorkflow, *, canary: str = "") -> str:
             canary or wf.ticket or wf.audit_id,
             wf.cycle,
             batch,
-            int(_settings().tarpit_batch_records or 20),
+            batch_size(),
         ))
         if len(rows) >= count:
             break

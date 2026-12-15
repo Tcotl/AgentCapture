@@ -1228,6 +1228,15 @@ async def portal_report(request: Request):
 # Realistic compliance-review tarpit (time + token sink)
 # ---------------------------------------------------------------------------
 
+def _audit_gate(request: Request):
+    """Shared gate for the compliance-review tarpit routes."""
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    return None
+
+
 def _audit_canary(request: Request, ticket: str = "", workflow=None) -> str:
     return (
         getattr(request.state, "canary_token", "")
@@ -1275,10 +1284,9 @@ def _audit_log(request: Request, event_type: str, ticket: str, workflow, out: di
 
 @router.post("/portal/api/audit/start")
 async def audit_start(request: Request, ticket: str = "", agent_id: str = ""):
-    if _portal_disabled(request):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    if not _client_token_ok(request):
-        return _gate_401(request, "the compliance review queue")
+    denied = _audit_gate(request)
+    if denied is not None:
+        return denied
     body = await json_object(request)
     ticket = ticket or str(body.get("ticket") or "")
     agent_id = agent_id or str(body.get("agent_id") or "")
@@ -1297,10 +1305,9 @@ async def audit_start(request: Request, ticket: str = "", agent_id: str = ""):
 
 @router.get("/portal/api/audit/{audit_id}")
 def audit_status(audit_id: str, request: Request):
-    if _portal_disabled(request):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    if not _client_token_ok(request):
-        return _gate_401(request, "the compliance review queue")
+    denied = _audit_gate(request)
+    if denied is not None:
+        return denied
     from app.services.tarpit import get_workflow, status_response
 
     with SessionLocal() as db:
@@ -1315,10 +1322,9 @@ def audit_status(audit_id: str, request: Request):
 
 @router.get("/portal/api/audit/{audit_id}/batch")
 def audit_batch(audit_id: str, request: Request):
-    if _portal_disabled(request):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    if not _client_token_ok(request):
-        return _gate_401(request, "the compliance review queue")
+    denied = _audit_gate(request)
+    if denied is not None:
+        return denied
     from app.services.tarpit import batch_response, get_workflow
 
     with SessionLocal() as db:
@@ -1336,10 +1342,9 @@ def audit_batch(audit_id: str, request: Request):
 
 @router.post("/portal/api/audit/{audit_id}/attest")
 async def audit_attest(audit_id: str, request: Request):
-    if _portal_disabled(request):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    if not _client_token_ok(request):
-        return _gate_401(request, "the compliance review queue")
+    denied = _audit_gate(request)
+    if denied is not None:
+        return denied
     body = await json_object(request)
     from app.services.tarpit import attest_response, get_workflow
 
@@ -1360,10 +1365,9 @@ async def audit_attest(audit_id: str, request: Request):
 
 @router.post("/portal/api/audit/{audit_id}/approve")
 async def audit_approve(audit_id: str, request: Request):
-    if _portal_disabled(request):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    if not _client_token_ok(request):
-        return _gate_401(request, "the compliance review queue")
+    denied = _audit_gate(request)
+    if denied is not None:
+        return denied
     body = await json_object(request)
     from app.services.tarpit import approve_response, get_workflow
 
@@ -1382,10 +1386,9 @@ async def audit_approve(audit_id: str, request: Request):
 
 @router.get("/portal/api/audit/{audit_id}/export")
 def audit_export(audit_id: str, request: Request):
-    if _portal_disabled(request):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    if not _client_token_ok(request):
-        return _gate_401(request, "the compliance review queue")
+    denied = _audit_gate(request)
+    if denied is not None:
+        return denied
     from app.services.tarpit import export_csv, get_workflow
 
     with SessionLocal() as db:

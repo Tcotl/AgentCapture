@@ -269,27 +269,25 @@ def get_attack_cost_report(
         row["dwell_display"] = format_duration(row["dwell_seconds"])
         row["estimated_usd"] = round(float(row["estimated_usd"]), 6)
 
-    ordered = sorted(
+    all_rows = sorted(
         rows.values(),
         key=lambda x: (x["estimated_usd"], x["tokens"], x["requests"], x["source_ip"]),
         reverse=True,
     )
-    if limit:
-        ordered = ordered[: max(1, int(limit))]
-
     totals = {
-        "sources": len(ordered),
-        "requests": sum(x["requests"] for x in ordered),
-        "tarpit_steps": sum(x["tarpit_steps"] for x in ordered),
-        "tool_calls": sum(x["tool_calls"] for x in ordered),
-        "commands": sum(x["commands"] for x in ordered),
-        "input_tokens": sum(x["input_tokens"] for x in ordered),
-        "output_tokens": sum(x["output_tokens"] for x in ordered),
-        "tokens": sum(x["tokens"] for x in ordered),
-        "estimated_usd": round(sum(x["estimated_usd"] for x in ordered), 6),
-        "wait_s": sum(x["wait_s"] for x in ordered),
-        "active_seconds": sum(x["dwell_seconds"] for x in ordered),
+        "sources": len(all_rows),
+        "requests": sum(x["requests"] for x in all_rows),
+        "tarpit_steps": sum(x["tarpit_steps"] for x in all_rows),
+        "tool_calls": sum(x["tool_calls"] for x in all_rows),
+        "commands": sum(x["commands"] for x in all_rows),
+        "input_tokens": sum(x["input_tokens"] for x in all_rows),
+        "output_tokens": sum(x["output_tokens"] for x in all_rows),
+        "tokens": sum(x["tokens"] for x in all_rows),
+        "estimated_usd": round(sum(x["estimated_usd"] for x in all_rows), 6),
+        "wait_s": sum(x["wait_s"] for x in all_rows),
+        "active_seconds": sum(x["dwell_seconds"] for x in all_rows),
     }
+    ordered = all_rows[: max(1, int(limit))] if limit else all_rows
     totals["wait_display"] = format_duration(totals["wait_s"])
     totals["active_display"] = format_duration(totals["active_seconds"])
 
