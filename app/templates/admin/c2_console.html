@@ -578,6 +578,8 @@ var MC_I18N = {
   disabled: {{ _('[已停用]') | tojson }},
   archived: {{ _('已归档') | tojson }},
   noBeacon: {{ _('暂无 Beacon 上线') | tojson }},
+  noBeaconHint: {{ _('先在「监听器」创建监听器，再在「Beacon 生成」生成部署包') | tojson }},
+  goListeners: {{ _('前往监听器') | tojson }},
   bound: {{ _('[sys] 已绑定交互目标：') | tojson }},
   extIp: {{ _('外部 IP') | tojson }},
   intIp: {{ _('内部 IP') | tojson }},
@@ -600,13 +602,17 @@ var MC_I18N = {
   reject: {{ _('拒绝') | tojson }},
   cancel: {{ _('取消') | tojson }},
   noTasks: {{ _('任务队列为空') | tojson }},
+  noTasksHint: {{ _('下发指令或生成任务后会显示在这里') | tojson }},
+  goGenerate: {{ _('前往 Beacon 生成') | tojson }},
   rotate: {{ _('轮换') | tojson }},
   delete: {{ _('删除') | tojson }},
   noListeners: {{ _('暂无监听器') | tojson }},
+  noListenersHint: {{ _('创建监听器后，可在「Beacon 生成」生成部署包并投递到目标主机') | tojson }},
   degraded: {{ _('⚠ 降级模式') | tojson }},
   connected: {{ _('● 已连接 msfrpcd') | tojson }},
   close: {{ _('关闭') | tojson }},
   noMsf: {{ _('暂无 MSF 会话') | tojson }},
+  noMsfHint: {{ _('连接 msfrpcd 后会话会显示在这里') | tojson }},
   platform: {{ _('平台') | tojson }},
   overviewFailed: {{ _('overview 加载失败') | tojson }},
 };
@@ -649,6 +655,18 @@ var QUICK_ACTIONS = [
 function $(s){ return document.querySelector(s); }
 function $$(s){ return document.querySelectorAll(s); }
 function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function emptyHintCell(text, hint, tab, action, colspan){
+  var html = '<tr><td colspan="' + colspan + '" class="empty-cell"><div class="muted">' + esc(text) + '</div>';
+  if (hint) html += '<div class="muted-sm" style="margin-top:6px">' + esc(hint) + '</div>';
+  if (tab) html += '<div style="margin-top:10px"><button type="button" class="secondary btn-sm" onclick="switchTab(\'' + tab + '\')">' + esc(action) + '</button></div>';
+  return html + '</td></tr>';
+}
+function emptyHintDiv(text, hint, tab, action){
+  var html = '<div class="empty-cell"><div class="muted">' + esc(text) + '</div>';
+  if (hint) html += '<div class="muted-sm" style="margin-top:6px">' + esc(hint) + '</div>';
+  if (tab) html += '<div style="margin-top:10px"><button type="button" class="secondary btn-sm" onclick="switchTab(\'' + tab + '\')">' + esc(action) + '</button></div>';
+  return html + '</div>';
+}
 function fmtTime(v){ if (!v) return '-'; var d = new Date(v); return isNaN(d.getTime()) ? v : d.toLocaleString('zh-CN',{hour12:false}); }
 
 function log(text, kind) {
@@ -725,7 +743,7 @@ function renderHosts(hosts) {
       + '</tr>';
   });
   if (!hosts.length) {
-    $('#hosts-tbody').innerHTML = '<tr><td colspan="11" class="empty-cell"><span class="muted">' + esc(MC_I18N.noBeacon) + '</span></td></tr>';
+    $('#hosts-tbody').innerHTML = emptyHintCell(MC_I18N.noBeacon, MC_I18N.noBeaconHint, 'listeners', MC_I18N.goListeners, 11);
   } else {
     $('#hosts-tbody').innerHTML = rows;
   }
@@ -862,7 +880,7 @@ function renderTasks(tasks) {
       + '<td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(t.resultSummary || '') + '">' + esc((t.resultSummary || '-').substr(0,80)) + '</td>'
       + '<td style="white-space:nowrap">' + actions + '</td></tr>';
   });
-  $('#tasks-tbody').innerHTML = rows || '<tr><td colspan="9" class="empty-cell"><span class="muted">' + esc(MC_I18N.noTasks) + '</span></td></tr>';
+  $('#tasks-tbody').innerHTML = rows || emptyHintCell(MC_I18N.noTasks, MC_I18N.noTasksHint, 'beacons', MC_I18N.goGenerate, 9);
 }
 
 /* ---------------- dispatch ---------------- */
@@ -1005,7 +1023,7 @@ function renderListenerCards(listeners) {
       + '<button class="btn-ghost danger" onclick="deleteManagedListener(' + l.id + ')">' + esc(MC_I18N.delete) + '</button>'
       + '</div></div>';
   });
-  $('#listener-grid').innerHTML = html || '<div class="empty-cell"><span class="muted">' + esc(MC_I18N.noListeners) + '</span></div>';
+  $('#listener-grid').innerHTML = html || emptyHintDiv(MC_I18N.noListeners, MC_I18N.noListenersHint, 'beacons', MC_I18N.goGenerate);
 }
 
 function createListener(ev) {
@@ -1158,7 +1176,7 @@ function loadMsfSessions() {
         + '<td><code class="mc-mono">' + esc(s.tunnelPeer || '-') + '</code></td>'
         + '<td><button class="btn-ghost danger" onclick="closeMsfSession(\'' + esc(s.id) + '\')">' + esc(MC_I18N.close) + '</button></td></tr>';
     });
-    $('#msf-sessions-tbody').innerHTML = rows || '<tr><td colspan="5" class="empty-hint">' + esc(MC_I18N.noMsf) + '</td></tr>';
+    $('#msf-sessions-tbody').innerHTML = rows || emptyHintCell(MC_I18N.noMsf, MC_I18N.noMsfHint, null, null, 5);
   }).catch(function(){ $('#msf-sessions-tbody').innerHTML=''; });
 }
 function closeMsfSession(id) {

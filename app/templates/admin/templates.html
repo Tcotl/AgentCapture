@@ -617,7 +617,7 @@
         </thead>
         <tbody>
           <tr>
-            <td><strong style="color:#f8fbff">{{ _( '内置节点' ) }}</strong></td>
+            <td><strong style="color:var(--foreground)">{{ _( '内置节点' ) }}</strong></td>
             <td><span class="pill">{{ _( 'ThinkPHP Web 蜜罐（默认）' ) }}</span></td>
             <td><span class="pill">{{ _( 'ThinkPHP 仿真门面' ) }}</span></td>
             <td><code>0.0.0.0:{{ default_honeypot.port }}</code></td>
@@ -639,7 +639,7 @@
           {% for d in deployed %}
           <tr>
             <td>
-              <strong style="color:#f8fbff">{{ _(d.node_name) }}</strong>
+              <strong style="color:var(--foreground)">{{ _(d.node_name) }}</strong>
             </td>
             <td>
               <span class="pill">{{ _(d.template_name) }}</span>

@@ -19,9 +19,9 @@
     <tbody>
     {% for pb in playbooks %}
       <tr>
-        <td>
+        <td class="cell-prose" style="white-space:normal">
           <strong style="font-size:13px">{{ _(pb.name) }}</strong>
-          <div class="muted" style="font-size:12px;line-height:1.7;margin-top:4px">{{ _(pb.description) }}</div>
+          <div class="muted" style="font-size:12px;line-height:1.7;margin-top:4px;white-space:normal">{{ _(pb.description) }}</div>
         </td>
         <td>
           <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">

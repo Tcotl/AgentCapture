@@ -81,7 +81,7 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 1920px;
+    width: var(--bs-width, 1920px);
     height: 1080px;
     transform: translate(-50%, -50%) scale(var(--bs-scale, 1));
     transform-origin: center center;
@@ -1361,10 +1361,15 @@
     // Phones: fit to width only and let the deck scroll vertically — a
     // min(w,h) fit would shrink the 1080p deck into an unreadable strip.
     const narrow = window.innerWidth <= 768;
+    // Desktop: fill the viewport height and let the 1920px design width
+    // shrink down to 1440px before scaling — keeps fonts readable on laptops
+    // instead of shrinking a 1920×1080 canvas to ~0.75 scale.
     const scale = narrow
       ? window.innerWidth / 1920
-      : Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+      : Math.min(1, window.innerHeight / 1080, window.innerWidth / 1440);
+    const stageWidth = narrow ? 1920 : Math.max(1440, Math.min(1920, window.innerWidth / scale));
     stage.style.setProperty('--bs-scale', String(scale));
+    stage.style.setProperty('--bs-width', stageWidth.toFixed(1) + 'px');
     document.documentElement.style.overflowY = narrow ? 'auto' : 'hidden';
   }
 

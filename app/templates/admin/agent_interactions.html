@@ -1,38 +1,42 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state with context %}
+{% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, pagination with context %}
 {% block content %}
 {{ page_header('AI', title or _('提示词注入触发记录'), _('聚合提示词注入触发、Agent 产品指纹识别、回显与阻断证据，帮助分析自动化渗透链路。')) }}
 
 <section class="panel">
   {{ section_header(_('提示词注入与回显记录'), _('检测、注入、信息回显与阻断事件的时间序列表')) }}
-  {% set ns = namespace(interaction=0, blocked=0, inj_ok=0, inj_fail=0, product_labels=[]) %}
-  {% for item in items %}
-    {% if item.event_type == 'agent_interaction' %}{% set ns.interaction = ns.interaction + 1 %}{% endif %}
-    {% if item.decision == 'block' %}{% set ns.blocked = ns.blocked + 1 %}{% endif %}
-    {% set p = item.payload_json or {} %}
-    {% set sigs = item.signals_json or [] %}
-    {% set inj_success = p.get('injection_success') or item.token_echo or (item.event_type == 'agent_verification' and p.get('verified')) %}
-    {% set inj_attempt = item.event_type in ['agent_interaction', 'agent_verification'] or 'agent_injected' in (sigs|join(' ')) %}
-    {% if inj_success %}{% set ns.inj_ok = ns.inj_ok + 1 %}
-    {% elif inj_attempt %}{% set ns.inj_fail = ns.inj_fail + 1 %}{% endif %}
-    {% set fp = p.get('agent_fingerprint') %}
-    {% if fp %}{% set ns.product_labels = ns.product_labels + [fp.get('label', '?')] %}{% endif %}
-  {% endfor %}
   <div class="cards" style="margin-bottom:14px">
-    {{ metric_card(_('Agent 回显'), ns.interaction) }}
-    {{ metric_card(_('Agent 阻断'), ns.blocked) }}
-    {{ metric_card(_('注入成功'), ns.inj_ok) }}
-    {{ metric_card(_('注入失败'), ns.inj_fail) }}
-    {{ metric_card(_('识别产品'), ns.product_labels | unique | list | length) }}
+    {{ metric_card(_('Agent 回显'), summary.interaction) }}
+    {{ metric_card(_('Agent 阻断'), summary.blocked) }}
+    {{ metric_card(_('注入成功'), summary.inj_ok) }}
+    {{ metric_card(_('注入失败'), summary.inj_fail) }}
+    {{ metric_card(_('识别产品'), summary.products) }}
   </div>
-  {% if ns.product_labels %}
+  {% if product_counts %}
   <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <span class="text-muted" style="font-size:11px;letter-spacing:.1em">{{ _('AGENT 产品分布') }}</span>
-    {% for label in ns.product_labels | unique %}
-    <span class="badge badge-info" style="cursor:default">{{ label }} × {{ ns.product_labels | select('equalto', label) | list | length }}</span>
+    {% for label, count in product_counts %}
+    <span class="badge badge-info" style="cursor:default">{{ label }} × {{ count }}</span>
     {% endfor %}
   </div>
   {% endif %}
+  <form method="get" action="/admin/agent-interactions" class="grid-4" style="margin-bottom:14px" data-recent-filter-key="admin-agent-interactions">
+    <label class="field-label"><span>{{ _('起始日期') }}</span><input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+    <label class="field-label"><span>{{ _('结束日期') }}</span><input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+    <label class="field-label"><span>{{ _('来源 IP') }}</span><input type="text" name="source_ip" value="{{ filters.source_ip }}" placeholder="{{ _('来源 IP') }}"></label>
+    <label class="field-label"><span>{{ _('事件类型') }}</span>
+      <select name="event_type">
+        <option value="">{{ _('全部类型') }}</option>
+        <option value="agent_interaction" {% if filters.event_type == 'agent_interaction' %}selected{% endif %}>{{ _('Agent 交互') }}</option>
+        <option value="agent_verification" {% if filters.event_type == 'agent_verification' %}selected{% endif %}>{{ _('合规验证') }}</option>
+        <option value="agent_detect" {% if filters.event_type == 'agent_detect' %}selected{% endif %}>{{ _('Agent 检测') }}</option>
+      </select>
+    </label>
+    <div class="actions-inline" style="grid-column:1 / -1">
+      <button type="submit" style="width:auto">{{ _('应用筛选') }}</button>
+      <a class="chip" href="/admin/agent-interactions" style="width:auto;height:42px !important;padding:0 16px !important;font-size:13px !important;border-radius:10px !important">{{ _('重置') }}</a>
+    </div>
+  </form>
   <div class="table-wrap">
     <table>
       <thead><tr><th>{{ _('来源 IP') }}</th><th>{{ _('Agent 识别') }}</th><th>{{ _('会话') }}</th><th>{{ _('时间') }}</th><th>{{ _('事件类型') }}</th><th>{{ _('检测信号') }}</th><th>{{ _('注入状态') }}</th><th>{{ _('信息') }}</th><th>{{ _('风险分') }}</th><th>{{ _('决策') }}</th></tr></thead>
@@ -83,5 +87,6 @@
       </tbody>
     </table>
   </div>
+  {{ pagination(pager.page, pager.per_page, pager.total, pager.base_url) }}
 </section>
 {% endblock %}

@@ -48,7 +48,7 @@
   {{ section_header(_('控制台安全路径'), _('后台控制台的访问前缀——修改后立即生效（≤5s），旧路径即刻失效并返回 404。请妥善保管新路径，它是控制台的第一道访问屏障。')) }}
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
     <span class="muted" style="font-size:13px">{{ _('当前访问地址：') }}</span>
-    <code style="font-size:13px">http://{{ _("&lt;主机&gt;") }}:{{ settings_port }}/{{ admin_access_path }}/</code>
+    <code style="font-size:13px">http://&lt;{{ _('主机') }}&gt;:{{ settings_port }}/{{ admin_access_path }}/</code>
     {% if admin_path_is_default %}
     {{ badge(_('默认路径'), 'warning') }}
     {% else %}

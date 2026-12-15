@@ -37,6 +37,10 @@
         <span class="nt-lg"><i class="off"></i>{{ _( '离线' ) }}</span>
         <span class="nt-hint">{{ _( '拖拽节点或区域编排 · 滚轮缩放 · 点击节点管理' ) }}</span>
       </div>
+      <div class="nt-empty-hint" id="nt-empty-hint" hidden>
+        <strong>{{ _( '暂无远程节点' ) }}</strong>
+        <span>{{ _( '点击右上角「＋ 新增节点」接入探针节点；内置控制台已作为核心节点展示。' ) }}</span>
+      </div>
       <div class="nt-zoom">
         <button type="button" id="nt-zoom-out" title="{{ _( '缩小' ) }}">−</button>
         <span class="nt-zoom-pct" id="nt-zoom-pct">100%</span>
@@ -99,6 +103,16 @@
 <script src="/static/iso-topo.js?v=2"></script>
 <style>
   .node-topo-wrap { display: flex; align-items: stretch; position: relative; border-radius: 12px; overflow: hidden; }
+  .nt-empty-hint {
+    position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 6;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    max-width: min(540px, 80%); padding: 10px 16px; border-radius: 12px;
+    border: 1px dashed var(--border); background: color-mix(in srgb, var(--card) 90%, transparent);
+    color: var(--muted-foreground); font-size: 12px; line-height: 1.6; text-align: center;
+    pointer-events: none;
+  }
+  .nt-empty-hint strong { color: var(--foreground); font-size: 13px; }
+  .nt-empty-hint[hidden] { display: none; }
   .nt-canvas-shell {
     position: relative; flex: 1 1 auto; min-width: 0; display: flex; min-height: 580px;
     background: radial-gradient(ellipse 75% 70% at 50% 48%, #0d1628 0%, #070b16 68%, #05070d 100%);
@@ -1018,7 +1032,7 @@
     insp.classList.toggle('collapsed', collapsed);
     if (persist) { try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (e) {} }
   }
-  try { setCollapsed(localStorage.getItem(COLLAPSE_KEY) === '1', false); } catch (e) {}
+  try { setCollapsed(localStorage.getItem(COLLAPSE_KEY) !== '0', false); } catch (e) {}
   document.getElementById('nt-insp-rail').addEventListener('click', function () { setCollapsed(false, true); });
   function clearSelection() {
     currentId = null;
@@ -1236,6 +1250,8 @@
   });
   zoneNames.forEach(function (z) { arrangeZone(z); });
   NODES.forEach(function (n) { if (!n.is_builtin) drawNode(n); });
+  var emptyHint = document.getElementById('nt-empty-hint');
+  if (emptyHint) emptyHint.hidden = NODES.some(function (n) { return !n.is_builtin; });
   drawEdges();
   drawZones();
   resolveZoneOverlaps();

@@ -75,7 +75,7 @@
           </div>
           <code style="font-size:11px;color:var(--muted-foreground)">{{ tpl.server_name }} v{{ tpl.version }}</code>
         </td>
-        <td class="muted" style="font-size:12px;line-height:1.7">{{ _(tpl.description) }}</td>
+        <td class="muted cell-prose" style="font-size:12px;line-height:1.7;white-space:normal" title="{{ _(tpl.description) }}">{{ _(tpl.description) }}</td>
         <td>
           <div style="display:flex;flex-direction:column;gap:3px">
             {% for t in tpl.tools %}

@@ -145,6 +145,10 @@
   {{ metric_card(_('API 注入'), summary.api, 'warning') }}
 </div>
 
+<style>
+  .table-wrap.sticky-actions th, .table-wrap.sticky-actions td { padding-left: 9px; padding-right: 9px; }
+  .prompt-description-cell { min-width: 200px; }
+</style>
 <section class="panel">
   {{ section_header(_('提示词注入模板表格'), _('通过表格选择模板，点击“编辑”后在弹窗中修改模板内容。')) }}
   <div class="prompt-table-toolbar">
@@ -154,7 +158,7 @@
       <button type="button" class="danger btn-sm bulk-del-btn">{{ _( '批量删除' ) }}</button>
     </form>
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap sticky-actions">
     <table>
       <thead>
         <tr>

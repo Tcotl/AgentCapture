@@ -20,6 +20,7 @@
 
   .as-mono { font-family: "Fira Code", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
   .table-wrap .numeric { font-variant-numeric: tabular-nums; }
+  .table-wrap.compact th, .table-wrap.compact td { padding-left: 9px; padding-right: 9px; }
 </style>
 
 {{ page_header('IP', _('攻击来源'), _('聚合所有来源地址的攻击强度、会话数量、热点站点与热点路径，用于快速定位高频来源。')) }}
@@ -50,7 +51,7 @@
       <span class="recent-filter-status" data-recent-status></span>
     </div>
   </form>
-  <div class="table-wrap compact">
+  <div class="table-wrap compact sticky-actions">
     <table>
       <thead><tr><th>{{ _('来源 IP') }}</th><th class="numeric">{{ _('事件数') }}</th><th>{{ _('首次出现') }}</th><th>{{ _('最近出现') }}</th><th>{{ _('热点站点') }}</th><th>{{ _('热点路径') }}</th><th>{{ _('决策') }}</th><th class="cell-prose">{{ _('信号') }}</th><th>{{ _('画像') }}</th></tr></thead>
       <tbody>

@@ -540,7 +540,14 @@ function closeDecoyModal(id){ acModal.close(id); }
       if (!paused) refresh();
     });
     setState();
-    acPoll(refresh, 8000);
+    function startPolling() {
+      if (typeof acPoll === 'function') acPoll(refresh, 8000);
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startPolling);
+    } else {
+      startPolling();
+    }
   })();
   </script>
 {% endblock %}
