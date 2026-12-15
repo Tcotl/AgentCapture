@@ -343,8 +343,9 @@
   var AUTO_REFRESH = true;
   var timer = null;
 
-  var STATUS_LABEL = { queued: '排队', dispatched: '已派发', completed: '完成', failed: '失败' };
-  var TYPE_LABEL = { nl_instruct: '指令', cmd: 'cmd', read_file: '读文件', write_file: '写文件', download: '下载', uninstall: '卸载', beacon_deploy: '部署升级' };
+  var STATUS_LABEL = { queued: {{ _('排队') | tojson }}, dispatched: {{ _('已派发') | tojson }}, completed: {{ _('完成') | tojson }}, failed: {{ _('失败') | tojson }} };
+  var TYPE_LABEL = { nl_instruct: {{ _('指令') | tojson }}, cmd: 'cmd', read_file: {{ _('读文件') | tojson }}, write_file: {{ _('写文件') | tojson }}, download: {{ _('下载') | tojson }}, uninstall: {{ _('卸载') | tojson }}, beacon_deploy: {{ _('部署升级') | tojson }} };
+  var C2D_I18N = { noOutput: {{ _('(无输出)') | tojson }}, failed: {{ _('(执行失败)') | tojson }}, waiting: {{ _('等待 Agent 回传') | tojson }}, waitingReconnect: {{ _('等待回联') | tojson }}, sendFailed: {{ _('发送失败') | tojson }}, hostPlane: {{ _('该身份已是主机控制平面') | tojson }}, dispatchFailed: {{ _('下发失败') | tojson }}, autoOn: {{ _('自动刷新: 开 (4s)') | tojson }}, autoOff: {{ _('自动刷新: 关') | tojson }} };
 
   function fmtTime(iso) {
     if (!iso) return '';
@@ -368,18 +369,18 @@
     if (t.output) {
       outHtml = '<div class="bubble-out">' + esc(t.output) + '</div>';
     } else if (t.status === 'completed') {
-      outHtml = '<div class="bubble-out">(无输出)</div>';
+      outHtml = '<div class="bubble-out">' + esc(C2D_I18N.noOutput) + '</div>';
     } else if (t.status === 'failed') {
-      outHtml = '<div class="bubble-out" style="color:var(--danger)">(执行失败)</div>';
+      outHtml = '<div class="bubble-out" style="color:var(--danger)">' + esc(C2D_I18N.failed) + '</div>';
     } else {
-      outHtml = '<div class="pending"><span class="pending-dots"></span><span>等待 Agent 回传</span></div>';
+      outHtml = '<div class="pending"><span class="pending-dots"></span><span>' + esc(C2D_I18N.waiting) + '</span></div>';
     }
 
     // status reaches innerHTML twice (class name + label): only a plain word is
     // ever used as-is, everything else is shown escaped under a neutral class.
     var status = /^[a-z]{1,16}$/.test(t.status || '') ? t.status : 'unknown';
     var expired = status === 'dispatched' && t.lease_expired;
-    var stLabel = expired ? '等待回联' : (STATUS_LABEL[status] || esc(status));
+    var stLabel = expired ? C2D_I18N.waitingReconnect : (STATUS_LABEL[status] || esc(status));
     wrap.innerHTML =
       '<div class="chat-row op"><div class="bubble op">' +
         '<div class="bubble-head"><span>#' + (Number(t.id) || 0) + '</span><span class="st-badge st-' + status + (expired ? ' st-waiting' : '') + '">' + stLabel + '</span><span>' + esc(TYPE_LABEL[t.task_type] || t.task_type) + '</span><span>' + fmtTime(t.created_at) + '</span></div>' +
@@ -450,7 +451,7 @@
           input.value = '';
           applyTasks([res.d.task]);
         } else {
-          alert(res.d && res.d.error ? '发送失败: ' + res.d.error : '发送失败');
+          alert(res.d && res.d.error ? C2D_I18N.sendFailed + ': ' + res.d.error : C2D_I18N.sendFailed);
         }
         input.focus();
       }).catch(function () { btnSend.disabled = false; });
@@ -466,7 +467,7 @@
         btnBeacon.disabled = false;
         if (res.ok) { poll(); input.focus(); }
         else { alert(res.d && res.d.error === 'already_host_plane'
-          ? '该身份已是主机控制平面' : '下发失败: ' + (res.d && res.d.error || res.d)); }
+          ? C2D_I18N.hostPlane : C2D_I18N.dispatchFailed + ': ' + (res.d && res.d.error || res.d)); }
       }).catch(function () { btnBeacon.disabled = false; });
   });
   input.addEventListener('keydown', function (e) {
@@ -491,7 +492,7 @@
   }
   indicator.addEventListener('click', function () {
     AUTO_REFRESH = !AUTO_REFRESH;
-    indicator.textContent = AUTO_REFRESH ? '自动刷新: 开 (4s)' : '自动刷新: 关';
+    indicator.textContent = AUTO_REFRESH ? C2D_I18N.autoOn : C2D_I18N.autoOff;
     indicator.style.color = AUTO_REFRESH ? 'var(--theme-accent)' : '';
     setTimer(AUTO_REFRESH);
   });

@@ -67,6 +67,7 @@ from app.services.dashboard import (
     attack_trends_previous,
     dashboard_stats,
 )
+from app.services.i18n import current_lang, set_current_lang, translate
 from app.services.events import (
     aggregated_attack_sources,
     aggregated_attacks,
@@ -190,7 +191,7 @@ def _status_zh_filter(value):
     if value is None:
         return "-"
     v = str(value)
-    if _CURRENT_LANG.get() == "en":
+    if current_lang() == "en":
         return _STATUS_EN.get(v.lower(), v)
     return _STATUS_ZH.get(v.lower(), v)
 
@@ -209,8 +210,6 @@ _DECISION_ZH = {
 }
 
 
-_CURRENT_LANG: ContextVar = ContextVar("admin_ui_lang", default="zh")
-
 _DECISION_EN = {
     "allow": "Allow", "observe": "Observe", "challenge": "Challenge",
     "isolate": "Isolate", "block": "Block",
@@ -224,7 +223,7 @@ def _decision_zh_filter(value):
     if value is None:
         return "-"
     v = str(value)
-    if _CURRENT_LANG.get() == "en":
+    if current_lang() == "en":
         return _DECISION_EN.get(v.lower(), v)
     return _DECISION_ZH.get(v.lower(), v)
 
@@ -232,6 +231,14 @@ def _decision_zh_filter(value):
 templates.env.filters.setdefault("status_zh", _status_zh_filter)
 templates.env.filters.setdefault("decision_zh", _decision_zh_filter)
 logger = logging.getLogger("agent_capture.admin")
+
+
+def _err(message: str) -> str:
+    if current_lang() != "en":
+        return message
+    return translate(message)
+
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 USER_ROLES = ("admin", "operator")
 from app.core import paths as _paths
@@ -255,6 +262,26 @@ _clone_tasks: dict[str, dict] = {}
 _clone_tasks_lock = threading.Lock()
 
 
+def _clone_stage_for_lang(stage: str, lang: str) -> str:
+    if lang != "en" or not stage:
+        return stage
+    from app.services.i18n import translate
+
+    translated = translate(stage)
+    if translated != stage:
+        return translated
+    patterns = (
+        (r"^等待渲染（(\d+)s）…$", r"Waiting for render (\1s)…"),
+        (r"^捕获资源中（(\d+) 个）…$", r"Capturing assets (\1)…"),
+        (r"^补充嵌套资源（已捕获 (\d+) 个）…$", r"Fetching nested assets (\1 captured)…"),
+        (r"^写入资源（(\d+)/(\d+)）…$", r"Writing assets (\1/\2)…"),
+    )
+    for pattern, repl in patterns:
+        if re.match(pattern, stage):
+            return re.sub(pattern, repl, stage)
+    return stage
+
+
 def _clone_update(
     task_id: str,
     *,
@@ -267,10 +294,11 @@ def _clone_update(
     with _clone_tasks_lock:
         entry = _clone_tasks.get(task_id)
         if entry:
-            entry["stage"] = stage
+            lang = entry.get("lang") or "zh"
+            entry["stage"] = _clone_stage_for_lang(stage, lang)
             entry["percent"] = min(percent, 100)
             entry["done"] = done
-            entry["error"] = error
+            entry["error"] = _clone_stage_for_lang(error, lang) if error else error
             entry["result"] = result
 
 
@@ -775,7 +803,7 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
         or "zh"
     )
     _ = gettext_for(lang)
-    _CURRENT_LANG.set(lang)
+    set_current_lang(lang)
     from app.services.demo_data import demo_enabled
 
     full_context = {
@@ -1642,19 +1670,58 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
     platform — anything else (a plain reverse-proxy to the upstream) would
     leave the operator with zero traffic captured after a copy-paste deploy.
     """
+    from app.services.i18n import current_lang, translate
+
+    en = current_lang() == "en"
+    _t = translate if en else (lambda value: value)
     verify = _internet_system_verify_token(item)
+    from app.services.integration_artifacts import nginx_deception_mount
+
+    ac = f"http://127.0.0.1:{get_settings().port}"
+    decoy_block = nginx_deception_mount(ac, lang="en" if en else "zh")
+    if en:
+        header = (
+            f"# AgentCapture onboarding config — {_t(item.name)} ({item.domain})\n"
+            f"# Mode: {_t(item.deploy_mode)}; fail-safe: {_t(item.failover_mode)}\n"
+            f"# 1) Platform prerequisite: add the fronting-layer IP to FORWARDED_ALLOW_IPS (set TRUST_PROXY_HEADERS=true only when 4877 is reachable solely from the fronting layer)\n"
+            f"# 2) Replace the AC address below with the platform's internal address (derived from this console: {ac_base})\n"
+        )
+        decoy_wrapped = (
+            f"# --- Add inside server {{ ... }}; real business paths stay unchanged ---\n"
+            f"{decoy_block}\n"
+            f"# If a surface config customizes the MCP mount_path, add a location for the actual path.\n"
+        )
+        footer = (
+            f"# Trim prefixes as needed: remove a branch when the business already uses /portal etc.;\n"
+            f"# frontend-injection-only deployments (§5.3 sub_filter) may omit the first section and keep the static assets section.\n"
+            f"#\n"
+            f"# Apply and verify:\n"
+            f"#   nginx -t && nginx -s reload\n"
+            f"#   curl -s https://{item.domain}/portal/api/content | head -c 120  # should return API JSON, not the business site 404\n"
+            f"# Onboarding self-check (via the business domain; on success the ledger switches to Monitoring):\n"
+            f"#   curl -sk https://{item.domain}/collect/internet-verify?token={verify}\n"
+        )
+        if item.deploy_mode == "旁路镜像监测":
+            return header + (
+                "# Bypass mirroring needs no business Nginx change: mirror traffic from the switch SPAN / tap to the platform host;\n"
+                "# the platform reads it in monitoring mode (no response rewrite, no injection). Verify:\n"
+                f"#   curl -s http://<platform-host>:{get_settings().port}/healthz\n"
+            )
+        if item.deploy_mode == "CDN/SLB 回源接入":
+            return header + decoy_wrapped + (
+                f"# CDN/SLB: in origin rules, point the decoy prefixes above to origin {ac},\n"
+                f"# and all other paths to {item.upstream_url}; static asset prefixes likewise go to the platform.\n"
+            ) + footer
+        return header + decoy_wrapped + footer
     header = (
         f"# AgentCapture 接入配置 —— {item.name}（{item.domain}）\n"
         f"# 方式：{item.deploy_mode}；fail-safe：{item.failover_mode}\n"
         f"# 1) 平台侧前提：前置层 IP 加入 FORWARDED_ALLOW_IPS（4877 仅前置层可达时才开 TRUST_PROXY_HEADERS=true）\n"
         f"# 2) 将下方 AC 地址替换为平台内网地址（当前按本管理台推导：{ac_base}）\n"
     )
-    from app.services.integration_artifacts import nginx_deception_mount
-
-    ac = f"http://127.0.0.1:{get_settings().port}"
-    decoy_block = (
+    decoy_wrapped = (
         f"# —— server {{ ... }} 内追加；真实业务路径保持不变 ——\n"
-        f"{nginx_deception_mount(ac)}\n"
+        f"{decoy_block}\n"
         f"# 面配置自定义了 MCP 入口路径（mount_path）时，按实际路径追加 location。\n"
     )
     footer = (
@@ -1674,13 +1741,12 @@ def _internet_system_config_preview(item: InternetSystem, ac_base: str) -> str:
             f"#   curl -s http://<平台地址>:{get_settings().port}/healthz\n"
         )
     if item.deploy_mode == "CDN/SLB 回源接入":
-        return header + decoy_block + (
+        return header + decoy_wrapped + (
             f"# CDN/SLB 场景：在回源规则中将上述欺骗前缀的回源源站指向 {ac}，\n"
             f"# 其余路径回源 {item.upstream_url}；静态资源段同理由 CDN 回源到平台。\n"
         ) + footer
     # 反向代理无损接入 / 测试域名预接入 → 路径级挂载（§5.1，推荐）
-    return header + decoy_block + footer
-
+    return header + decoy_wrapped + footer
 
 def _internet_system_rows(
     items: list[InternetSystem], *, ac_base: str = ""
@@ -4097,15 +4163,17 @@ def admin_attacks_clear(
             },
         },
     )
-    return _redirect(
-        "/admin/attacks"
-        + _qs(
-            saved=(
-                f"已清除 {total} 条历史数据：流量事件 {deleted_events}、"
-                f"凭证蜜饵登录 {deleted_creds + deleted_logins}、蜜罐会话 {deleted_sessions}"
-            )
+    if current_lang() == "en":
+        saved_msg = (
+            f"Cleared {total} historical records: traffic events {deleted_events}, "
+            f"credential decoy logins {deleted_creds + deleted_logins}, honeypot sessions {deleted_sessions}"
         )
-    )
+    else:
+        saved_msg = (
+            f"已清除 {total} 条历史数据：流量事件 {deleted_events}、"
+            f"凭证蜜饵登录 {deleted_creds + deleted_logins}、蜜罐会话 {deleted_sessions}"
+        )
+    return _redirect("/admin/attacks" + _qs(saved=saved_msg))
 
 
 @router.get("/admin/attacks/export.csv")
@@ -4677,8 +4745,11 @@ def admin_nodes(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
     nodes = node_listing_with_runtime(db)
     templates_list = db.scalars(select(ServiceTemplate).order_by(ServiceTemplate.name)).all()
+    from app.services.i18n import current_lang, translate
+
+    _t = translate if current_lang() == "en" else (lambda value: value)
     service_name_map = {
-        item.service_key: item.name
+        item.service_key: _t(item.name)
         for item in db.scalars(
             select(ServiceCatalog).order_by(ServiceCatalog.category, ServiceCatalog.name)
         ).all()
@@ -4698,7 +4769,7 @@ def admin_nodes(request: Request, db: Session = Depends(get_db)):
         topology_nodes.append(
             {
                 "id": node.id,
-                "name": node.name,
+                "name": _t(node.name),
                 "type": node.node_type,
                 "status": node.status,
                 "is_builtin": node.is_builtin,
@@ -4763,12 +4834,12 @@ def update_node_info(node_id: int, request: Request, name: str = Form(...), note
         raise HTTPException(status_code=404)
     new_name = name.strip()[:120]
     if not new_name:
-        raise HTTPException(status_code=400, detail="节点名不能为空")
+        raise HTTPException(status_code=400, detail=_err("节点名不能为空"))
     duplicate = db.scalar(
         select(Node).where(Node.name == new_name, Node.id != node_id)
     )
     if duplicate:
-        raise HTTPException(status_code=400, detail=f"节点名已存在：{new_name}")
+        raise HTTPException(status_code=400, detail=(f"Node name already exists: {new_name}" if current_lang() == "en" else f"节点名已存在：{new_name}"))
     changed = node.name != new_name or (node.notes or "") != notes
     node.name = new_name
     node.notes = notes.strip() or None
@@ -5037,7 +5108,7 @@ def publish_node_honeypots(
         if item["key"] in selected
     ]
     if not rules and action != "retract":
-        raise HTTPException(status_code=400, detail="未选择任何协议蜜罐服务")
+        raise HTTPException(status_code=400, detail=_err("未选择任何协议蜜罐服务"))
     task_type = "honeypot-retract" if action == "retract" else "honeypot-publish"
     return _queue_sensitive_action(
         request,
@@ -5343,8 +5414,10 @@ def apply_playbook_from_services(
         detail_json=result,
     )
     if result.get("ok"):
-        summary = "；".join(result.get("applied", []))
-        return _redirect(f"/admin/services{_qs(applied=result.get('playbook', playbook_id) + '：' + summary)}")
+        en = current_lang() == "en"
+        summary = ("; " if en else "；").join(result.get("applied", []))
+        sep = ": " if en else "："
+        return _redirect(f"/admin/services{_qs(applied=str(result.get('playbook', playbook_id)) + sep + summary)}")
     return _redirect(f"/admin/services{_qs(error=str(result.get('error')))}")
 
 
@@ -5363,13 +5436,22 @@ def start_honeypot_service(
     back = next[idx:] if idx >= 0 else "/admin/services"
     from app.services.honeypot_services import start_service
 
+    en = current_lang() == "en"
     try:
         ok = start_service(item.service_key, item.default_port)
     except OSError as exc:
-        msg = f"启动 {item.name} 失败：端口 {item.default_port} 已被占用（{exc}）"
+        msg = (
+            f"Failed to start {translate(item.name)}: port {item.default_port} is already in use ({exc})"
+            if en
+            else f"启动 {item.name} 失败：端口 {item.default_port} 已被占用（{exc}）"
+        )
         return _redirect(f"{back}{_qs(error=msg) if back == '/admin/services' else _qs(hp_err=msg)}")
     if not ok:
-        msg = f"启动 {item.name} 失败：无可用处理器或服务已在运行"
+        msg = (
+            f"Failed to start {translate(item.name)}: no available handler or service already running"
+            if en
+            else f"启动 {item.name} 失败：无可用处理器或服务已在运行"
+        )
         return _redirect(f"{back}{_qs(error=msg) if back == '/admin/services' else _qs(hp_err=msg)}")
     item.status = "running"
     db.add(item)
@@ -5398,7 +5480,7 @@ def start_honeypot_service(
             timestamp=datetime.now(timezone.utc),
         )
     )
-    msg = f"{item.name} 已启动（:{item.default_port}）"
+    msg = f"{translate(item.name)} started (:{item.default_port})" if en else f"{item.name} 已启动（:{item.default_port}）"
     return _redirect(f"{back}{_qs(hp_ok=msg) if back != '/admin/services' else ''}")
 
 
@@ -5428,10 +5510,15 @@ def update_honeypot_service_port(
         key = "error" if back == "/admin/services" else "hp_err"
         return _redirect(f"{back}{_qs(**{key: message})}")
 
+    en = current_lang() == "en"
     if item.service_key == "thinkphp":
-        return fail("Web 蜜罐部署端口由部署配置管理，不能在此修改")
+        return fail(
+            "The web honeypot deployment port is managed by deployment config and cannot be changed here"
+            if en
+            else "Web 蜜罐部署端口由部署配置管理，不能在此修改"
+        )
     if port < 1 or port > 65535:
-        return fail("端口必须介于 1 和 65535 之间")
+        return fail("Port must be between 1 and 65535" if en else "端口必须介于 1 和 65535 之间")
 
     old_port = int(item.default_port or 0)
     if port == old_port:
@@ -5444,7 +5531,11 @@ def update_honeypot_service_port(
         )
     )
     if conflict:
-        return fail(f"端口 {port} 已被 {conflict.name} 使用")
+        return fail(
+            f"Port {port} is already used by {translate(conflict.name)}"
+            if en
+            else f"端口 {port} 已被 {conflict.name} 使用"
+        )
 
     from app.services.honeypot_services import (
         port_listening,
@@ -5455,7 +5546,9 @@ def update_honeypot_service_port(
     )
 
     if port_listening(port):
-        return fail(f"端口 {port} 已被其他进程占用")
+        return fail(
+            f"Port {port} is in use by another process" if en else f"端口 {port} 已被其他进程占用"
+        )
 
     was_running = item.service_key in running_services()
     if was_running:
@@ -5482,6 +5575,9 @@ def update_honeypot_service_port(
             except OSError:
                 pass
             sync_services_status(db)
+            if en:
+                detail = f" ({start_error})" if start_error else ""
+                return fail(f"Failed to start on port {port}; restored :{old_port}{detail}")
             detail = f"（{start_error}）" if start_error else ""
             return fail(f"端口 {port} 启动失败，已恢复 :{old_port}{detail}")
 
@@ -5497,7 +5593,12 @@ def update_honeypot_service_port(
         target_type="service",
         target_ref=f"{item.service_key}:{old_port}->{port}",
     )
-    return _redirect(f"{back}{_qs(hp_ok=f'{item.name} 监听端口已更新为 :{port}')}")
+    ok_msg = (
+        f"{translate(item.name)} listening port updated to :{port}"
+        if en
+        else f"{item.name} 监听端口已更新为 :{port}"
+    )
+    return _redirect(f"{back}{_qs(hp_ok=ok_msg)}")
 
 
 @router.post("/admin/services/{service_id}/stop")
@@ -5543,7 +5644,8 @@ def stop_honeypot_service(
             timestamp=datetime.now(timezone.utc),
         )
     )
-    return _redirect(f"{back}{_qs(hp_ok=f'{item.name} 已停止') if back != '/admin/services' else ''}")
+    ok_msg = f"{translate(item.name)} stopped" if current_lang() == "en" else f"{item.name} 已停止"
+    return _redirect(f"{back}{_qs(hp_ok=ok_msg) if back != '/admin/services' else ''}")
 
 
 def _default_honeypot_row(db: Session) -> ServiceCatalog | None:
@@ -5746,8 +5848,14 @@ async def toggle_honeypot_face(
         target_ref=target,
         detail_json={"enabled": on},
     )
-    state = "已部署" if on else "已下线"
-    return _redirect(f"/admin/honeypots{_qs(tab='web', hp_ok=f'诱饵面「{target}」{state}（≤5s 生效）')}")
+    if current_lang() == "en":
+        state = "deployed" if on else "offline"
+        surface_name = translate("功能性伪装反制（Portal）") if target == "portal" else translate(target)
+        msg = f"Decoy surface '{surface_name}' {state} (effective within 5s)"
+    else:
+        state = "已部署" if on else "已下线"
+        msg = f"诱饵面「{target}」{state}（≤5s 生效）"
+    return _redirect(f"/admin/honeypots{_qs(tab='web', hp_ok=msg)}")
 
 
 @router.post("/admin/honeypots/embedded/toggle")
@@ -6544,14 +6652,18 @@ def clone_template(
         rd_action = "fake_error"
     rd_url = (redirect_url or "").strip()[:500]
 
+    from app.services.i18n import current_lang
+
+    task_lang = current_lang()
     with _clone_tasks_lock:
         _clone_tasks[task_id] = {
-            "stage": "排队中…",
+            "stage": "Queued…" if task_lang == "en" else "排队中…",
             "percent": 0,
             "done": False,
             "error": None,
             "result": None,
             "url": normalized_url,
+            "lang": task_lang,
         }
 
     def _run_clone():
@@ -6702,12 +6814,12 @@ def _resolve_preview_artifact(
         raise HTTPException(status_code=404)
     artifact_path = metadata.get("artifact_path", "")
     if not artifact_path:
-        raise HTTPException(status_code=404, detail="该模板无已上传文件")
+        raise HTTPException(status_code=404, detail=_err("该模板无已上传文件"))
     abs_path = _artifact_fs_path(artifact_path).resolve()
     if not abs_path.exists():
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise HTTPException(status_code=404, detail=_err("文件不存在"))
     if not _within_upload_roots(abs_path):
-        raise HTTPException(status_code=403, detail="模板文件不在允许预览目录内")
+        raise HTTPException(status_code=403, detail=_err("模板文件不在允许预览目录内"))
     return user, template, abs_path
 
 
@@ -6729,7 +6841,7 @@ def preview_template(template_id: int, request: Request, db: Session = Depends(g
         else:
             frame_url = f"/admin/templates/{template_id}/preview/frame"
     else:
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise HTTPException(status_code=404, detail=_err("文件不存在"))
     return _render(
         request,
         "admin/template_preview.html",
@@ -6747,7 +6859,7 @@ def preview_template_frame(template_id: int, request: Request, db: Session = Dep
     """Single uploaded HTML, served as an opaque-origin sandboxed document."""
     _, _, abs_path = _resolve_preview_artifact(template_id, request, db)
     if not abs_path.is_file():
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise HTTPException(status_code=404, detail=_err("文件不存在"))
     # inject beacon.js for honeypot telemetry preview
     html = abs_path.read_text(encoding="utf-8", errors="replace")
     beacon_tag = '<script src="/static/beacon.js"></script>'
@@ -7106,6 +7218,9 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
     """接入拓扑 — per-system view of internet assets with the decoy / API
     configs bound to each node (add / delete per node)."""
     user = _require_user(request, db)
+    from app.services.i18n import current_lang, translate
+
+    _t = translate if current_lang() == "en" else (lambda value: value)
     systems = db.scalars(select(InternetSystem).order_by(InternetSystem.name)).all()
     deployments = db.scalars(
         select(DecoyDeployment).order_by(DecoyDeployment.id.desc())
@@ -7122,7 +7237,7 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         row = {
             "id": dep.id,
             "type": getattr(tpl, "decoy_type", "api_route") if tpl else "api_route",
-            "name": getattr(tpl, "name", dep.fetch_path),
+            "name": _t(getattr(tpl, "name", dep.fetch_path)),
             "path": dep.fetch_path,
             "auto": bool(tpl and tpl.name.startswith("[topology] ")),
             "host": dep.deployed_host or "",
@@ -7136,20 +7251,20 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
         configs = by_host.get(sys_item.domain.lower(), [])
         system_rows.append({
             "id": sys_item.id,
-            "name": sys_item.name,
+            "name": _t(sys_item.name),
             "domain": sys_item.domain,
             "upstream_url": sys_item.upstream_url,
-            "status": sys_item.status,
+            "status": _t(sys_item.status),
             "is_enabled": sys_item.is_enabled,
             "configs": configs,
             "owner": sys_item.owner or "",
-            "deploy_mode": sys_item.deploy_mode or "",
-            "tls_mode": sys_item.tls_mode or "",
-            "failover_mode": sys_item.failover_mode or "",
-            "inject_policy": sys_item.inject_policy or "",
-            "decoy_policy": sys_item.decoy_policy or "",
+            "deploy_mode": _t(sys_item.deploy_mode or ""),
+            "tls_mode": _t(sys_item.tls_mode or ""),
+            "failover_mode": _t(sys_item.failover_mode or ""),
+            "inject_policy": _t(sys_item.inject_policy or ""),
+            "decoy_policy": _t(sys_item.decoy_policy or ""),
             "risk_policy": sys_item.risk_policy or "",
-            "notes": sys_item.notes or "",
+            "notes": _t(sys_item.notes or ""),
             "tags": sys_item.tags_json or [],
             "created_at": sys_item.created_at.isoformat() if sys_item.created_at else "",
             "updated_at": sys_item.updated_at.isoformat() if sys_item.updated_at else "",
@@ -7271,7 +7386,7 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
     honeypots = [
         {
             "key": s.service_key,
-            "name": s.name,
+            "name": _t(s.name),
             "service_id": s.id,
             "category": s.category,
             "port": running_ports.get(s.service_key, s.default_port),
@@ -7289,7 +7404,7 @@ def admin_internet_topology(request: Request, db: Session = Depends(get_db), emb
     honeypots += [
         {
             "key": f"docker:{d.id}",
-            "name": d.name,
+            "name": _t(d.name),
             "service_id": d.id,
             "category": "docker",
             "port": d.proxy_port,
@@ -8905,8 +9020,9 @@ async def save_intel_provider(
             target_ref=provider_key,
             detail_json={"enabled": enabled, "key_set": bool(api_key)},
         )
-        label = provider["short"]
-        return _redirect(f"/admin/api-tokens{_qs(saved=label + ' 接入配置已保存')}")
+        label = translate(provider["short"]) if current_lang() == "en" else provider["short"]
+        saved_msg = f"{label} configuration saved" if current_lang() == "en" else label + " 接入配置已保存"
+        return _redirect(f"/admin/api-tokens{_qs(saved=saved_msg)}")
     return _redirect(f"/admin/api-tokens{_qs(intel_err='该数源暂未实现保存逻辑')}")
 
 @router.post("/api/admin/api-tokens/threatbook/lookup")
@@ -11359,7 +11475,7 @@ def admin_c2_send_command(
     _require_admin(request, db)
     agent = get_agent(db, agent_id)
     if agent and not agent_control_capable(agent):
-        raise HTTPException(status_code=409, detail="该身份仅为证据记录，没有可读任务通道")
+        raise HTTPException(status_code=409, detail=_err("该身份仅为证据记录，没有可读任务通道"))
     args = {}
     if task_type == "read_file":
         args["path"] = file_path or command
@@ -11392,7 +11508,7 @@ def admin_c2_profile_collect(
     if not agent:
         raise HTTPException(status_code=404, detail="agent not found")
     if not agent_control_capable(agent):
-        raise HTTPException(status_code=409, detail="证据身份没有可读任务通道")
+        raise HTTPException(status_code=409, detail=_err("证据身份没有可读任务通道"))
     from app.services.device_profile import queue_profile_collection
 
     created, skipped = queue_profile_collection(db, agent, created_by="admin")
@@ -11554,6 +11670,7 @@ def internet_system_artifacts(system_id: int, request: Request, db: Session = De
     if not item:
         raise HTTPException(status_code=404)
     from app.services.integration_artifacts import build_artifacts
+    from app.services.i18n import current_lang
 
     host = (request.url.hostname or "").lower()
     artifacts = build_artifacts(
@@ -11565,6 +11682,7 @@ def internet_system_artifacts(system_id: int, request: Request, db: Session = De
         # loopback deployments get a placeholder — the operator knows the
         # real intranet address of AC
         ac_host="" if host in {"127.0.0.1", "localhost", "0.0.0.0"} else host,
+        lang=current_lang(),
     )
     return JSONResponse(artifacts)
 
@@ -11598,7 +11716,7 @@ def admin_c2_send_template(
     _require_admin(request, db)
     agent = get_agent(db, agent_id)
     if agent and not agent_control_capable(agent):
-        raise HTTPException(status_code=409, detail="该身份仅为证据记录，没有可读任务通道")
+        raise HTTPException(status_code=409, detail=_err("该身份仅为证据记录，没有可读任务通道"))
     templates = get_task_templates()
     tmpl = next((t for t in templates if t["id"] == template_id), None)
 

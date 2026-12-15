@@ -456,13 +456,21 @@ def _display_window(first: datetime, last: datetime) -> tuple[str, str, str]:
     )
 
 
-def translate_decision(decision: str, lang: str = "zh") -> str:
+def translate_decision(decision: str, lang: str | None = None) -> str:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
     if lang == "en":
         return DECISION_EN.get(decision, decision)
     return DECISION_ZH.get(decision, decision)
 
 
-def translate_signal(signal: str, lang: str = "zh") -> str:
+def translate_signal(signal: str, lang: str | None = None) -> str:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
     table = SIGNAL_EN if lang == "en" else SIGNAL_ZH
     # Handle dynamic keys with prefixes (e.g. agent_injected:default).
     if ":" in signal and signal not in table:
@@ -474,6 +482,13 @@ def translate_signal(signal: str, lang: str = "zh") -> str:
 
 
 RISK_TIER_LABELS = {"high": "高危", "medium": "中危", "low": "低危"}
+PORTRAIT_LABELS_EN = {
+    "自动化客户端": "Automated client",
+    "蜜饵命中": "Bait hit",
+    "Canary 回显": "Canary echo",
+    "凭据提交": "Credential submission",
+    "低特征会话": "Low-signature session",
+}
 
 
 def risk_tier(score: int) -> str:
@@ -1136,13 +1151,17 @@ def aggregated_attacks(
     db: Session,
     limit: int | None = 100,
     *,
-    lang: str = "zh",
+    lang: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
     source_ip: str | None = None,
     site_id: str | None = None,
     offset: int = 0,
 ) -> list[dict]:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
     if limit is not None:
         return _fast_aggregated_attacks(
             db, limit, offset, lang=lang, date_from=date_from, date_to=date_to,
@@ -1216,13 +1235,17 @@ def aggregated_attack_sources(
     db: Session,
     limit: int | None = 100,
     *,
-    lang: str = "zh",
+    lang: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
     source_ip: str | None = None,
     site_id: str | None = None,
     offset: int = 0,
 ) -> list[dict]:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
     if limit is not None:
         return _fast_aggregated_attack_sources(
             db, limit, offset, lang=lang, date_from=date_from, date_to=date_to,
@@ -1445,6 +1468,9 @@ def session_detail(db: Session, session_id: str) -> dict | None:
         labels.append("凭据提交")
     if not labels:
         labels.append("低特征会话")
+    from app.services.i18n import current_lang
+    if current_lang() == "en":
+        labels = [PORTRAIT_LABELS_EN.get(label, label) for label in labels]
 
     timeline = []
     previous_time = first.created_at

@@ -279,11 +279,11 @@
       {% for item in templates_list %}
       <tr data-decoy-type="{{ item.decoy_type }}">
         <td><input type="checkbox" class="bulk-check" value="{{ item.id }}" style="cursor:pointer"></td>
-        <td><span class="decoy-chip">{{ item.type_label }}</span></td>
-        <td class="cell-prose"><strong>{{ item.name }}</strong><div class="muted">{{ item.file_name }}</div>{% if item.meta.artifact_path %}<div class="muted">{{ _("上传文件：") }}{{ item.meta.uploaded_file_name }} · {{ item.meta.uploaded_size }} bytes</div>{% endif %}<div class="decoy-desc">{{ item.description }}</div></td>
+        <td><span class="decoy-chip">{{ _(item.type_label) }}</span></td>
+        <td class="cell-prose"><strong>{{ _(item.name) }}</strong><div class="muted">{{ item.file_name }}</div>{% if item.meta.artifact_path %}<div class="muted">{{ _("上传文件：") }}{{ item.meta.uploaded_file_name }} · {{ item.meta.uploaded_size }} bytes</div>{% endif %}<div class="decoy-desc">{{ _(item.description) }}</div></td>
         <td>{% if item.decoy_type == 'api_route' %}<code class="decoy-path">{{ item.route_path }}</code><div class="muted">{{ item.exposure_channel }}</div>{% else %}<span>{{ item.target_service_key }}</span><div class="muted">{{ item.username_dictionary }}</div>{% endif %}</td>
-        <td><div class="decoy-chip-list">{% if item.bound_route_name %}<span class="decoy-chip">{{ _("路由：") }}{{ item.bound_route_name }}</span>{% endif %}{% if item.bound_credential_name %}<span class="decoy-chip">{{ _("凭证：") }}{{ item.bound_credential_name }}</span>{% endif %}{% if not item.bound_route_name and not item.bound_credential_name %}<span class="muted">{{ _("未绑定") }}</span>{% endif %}</div></td>
-        <td><form method="post" action="/admin/decoys/templates/{{ item.id }}/deploy" class="decoy-deploy-form"><input type="hidden" name="return_to" value="/admin/decoy-management"><select name="node_id"><option value="">{{ _("无节点") }}</option>{% for node in nodes %}<option value="{{ node.id }}">{{ node.name }}</option>{% endfor %}</select><input name="deployed_host" placeholder="{{ _('业务主机 / 系统') }}"><button type="submit">{{ _("生成") }}</button></form></td>
+        <td><div class="decoy-chip-list">{% if item.bound_route_name %}<span class="decoy-chip">{{ _("路由：") }}{{ _(item.bound_route_name) }}</span>{% endif %}{% if item.bound_credential_name %}<span class="decoy-chip">{{ _("凭证：") }}{{ _(item.bound_credential_name) }}</span>{% endif %}{% if not item.bound_route_name and not item.bound_credential_name %}<span class="muted">{{ _("未绑定") }}</span>{% endif %}</div></td>
+        <td><form method="post" action="/admin/decoys/templates/{{ item.id }}/deploy" class="decoy-deploy-form"><input type="hidden" name="return_to" value="/admin/decoy-management"><select name="node_id"><option value="">{{ _("无节点") }}</option>{% for node in nodes %}<option value="{{ node.id }}">{{ _(node.name) }}</option>{% endfor %}</select><input name="deployed_host" placeholder="{{ _('业务主机 / 系统') }}"><button type="submit">{{ _("生成") }}</button></form></td>
         <td><div class="actions-inline"><button type="button" class="secondary" onclick="openDecoyModal('decoy-edit-{{ item.id }}')">{{ _("编辑") }}</button><form method="post" action="/admin/decoys/templates/{{ item.id }}/delete" data-confirm="{{ _('确认删除该蜜饵部署？删除后不可恢复。') }}"><input type="hidden" name="return_to" value="/admin/decoy-management"><button class="secondary" type="submit">{{ _("删除") }}</button></form></div></td>
       </tr>
       {% else %}{{ empty_state(_('暂无蜜饵模板'), _('新增 API 路由、文件或凭证蜜饵后可生成部署记录。'), 7, 'DC') }}{% endfor %}
@@ -376,9 +376,9 @@
         {% set item = row.item %}
         <tr>
           <td>{{ item.created_at|dt('%m-%d %H:%M:%S') }}</td>
-          <td><span class="decoy-chip">{{ row.type_label }}</span></td>
+          <td><span class="decoy-chip">{{ _(row.type_label) }}</span></td>
           <td>{{ item.status|status_zh }}</td>
-          <td>{% if row.template %}<strong>{{ row.template.name }}</strong>{% endif %}<div class="decoy-deploy-cell"><code class="decoy-path">{{ item.fetch_path }}</code><span class="muted" title="{{ item.target_endpoint }}">{{ item.target_endpoint }}</span></div><div style="margin-top:6px"><a class="chip" href="/admin/decoys/deployments/{{ item.id }}/manifest.json">{{ _("下载 manifest") }}</a></div></td>
+          <td>{% if row.template %}<strong>{{ _(row.template.name) }}</strong>{% endif %}<div class="decoy-deploy-cell"><code class="decoy-path">{{ item.fetch_path }}</code><span class="muted" title="{{ item.target_endpoint }}">{{ item.target_endpoint }}</span></div><div style="margin-top:6px"><a class="chip" href="/admin/decoys/deployments/{{ item.id }}/manifest.json">{{ _("下载 manifest") }}</a></div></td>
           <td>{{ item.generated_username }} / {{ item.generated_password }}</td>
           <td>
             <div class="decoy-snippet-label">{{ row.snippets.primary_label }}</div>
@@ -425,8 +425,8 @@
       <input name="file_name" placeholder="{{ _('文件名，如 db-backup-readme.txt') }}">
       <input type="file" name="uploaded_file">
       <select name="target_service_key"><option value="file-decoy">{{ _("文件下载蜜饵") }}</option><option value="manual">{{ _("手册投放") }}</option><option value="config">{{ _("配置文件投放") }}</option></select>
-      <select name="bind_route_template_id"><option value="">{{ _("绑定 API 路由蜜饵（可选）") }}</option>{% for item in decoy_groups.api_route %}<option value="{{ item.id }}">{{ item.name }} · {{ item.route_path }}</option>{% endfor %}</select>
-      <select name="bind_credential_template_id"><option value="">{{ _("绑定凭证蜜饵（可选）") }}</option>{% for item in decoy_groups.credential %}<option value="{{ item.id }}">{{ item.name }} · {{ item.target_service_key }}</option>{% endfor %}</select>
+      <select name="bind_route_template_id"><option value="">{{ _("绑定 API 路由蜜饵（可选）") }}</option>{% for item in decoy_groups.api_route %}<option value="{{ item.id }}">{{ _(item.name) }} · {{ item.route_path }}</option>{% endfor %}</select>
+      <select name="bind_credential_template_id"><option value="">{{ _("绑定凭证蜜饵（可选）") }}</option>{% for item in decoy_groups.credential %}<option value="{{ item.id }}">{{ _(item.name) }} · {{ item.target_service_key }}</option>{% endfor %}</select>
       <textarea class="span-2" name="description" placeholder="{{ _('文件用途与投放位置说明') }}"></textarea>
       <textarea class="span-2" name="content_template" placeholder="{{ _('未上传文件时可直接填写内容，支持') }} $username$ $password$ $honeypot$ $api_route$ $credential_login$ $credential_username$ $credential_password$"></textarea>
     </div>
@@ -440,7 +440,7 @@
     <div class="decoy-mini-help">{{ _("选择端口服务或 Web 后台类型，系统生成可投放的假账号密码；后续登录记录会在“凭证蜜饵登录记录”中聚合。") }}</div>
     <div class="decoy-form-grid">
       <input name="name" placeholder="{{ _('模板名称，如 VPN 运维账号') }}" required>
-      <select name="target_service_key" required>{% for svc in service_catalog %}<option value="{{ svc.service_key }}">{{ svc.name }} · {{ svc.default_port }}/{{ svc.protocols_json|join(',') }}</option>{% endfor %}<option value="web-admin">{{ _("Web 后台") }}</option></select>
+      <select name="target_service_key" required>{% for svc in service_catalog %}<option value="{{ svc.service_key }}">{{ _(svc.name) }} · {{ svc.default_port }}/{{ svc.protocols_json|join(',') }}</option>{% endfor %}<option value="web-admin">{{ _("Web 后台") }}</option></select>
       <input name="username_dictionary" placeholder="{{ _('用户名词典，如 root,admin,payment') }}" value="root,admin" required>
       <input name="password_length" type="number" min="8" max="64" value="16" required>
       <textarea class="span-2" name="description" placeholder="{{ _('凭证投放位置，如数据库连接串、运维手册、Web 后台说明') }}"></textarea>
@@ -455,7 +455,7 @@
 <form method="post" action="/admin/decoys/deploy-default-chain" class="stack">
   <input type="hidden" name="return_to" value="/admin/decoy-management">
   <label class="fl"><span>{{ _("投放节点") }}</span>
-    <select name="node_id"><option value="">{{ _("无节点") }}</option>{% for node in nodes %}<option value="{{ node.id }}">{{ node.name }}</option>{% endfor %}</select>
+    <select name="node_id"><option value="">{{ _("无节点") }}</option>{% for node in nodes %}<option value="{{ node.id }}">{{ _(node.name) }}</option>{% endfor %}</select>
   </label>
   <label class="fl"><span>{{ _("业务系统 / 投放目标") }}</span>
     <input name="deployed_host" value="default-chain" placeholder="{{ _('业务系统 / 投放目标') }}">
@@ -469,23 +469,23 @@
 <div class="decoy-modal-backdrop" id="decoy-edit-{{ item.id }}" data-modal-backdrop hidden>
   <div class="decoy-modal" role="dialog" aria-modal="true" aria-labelledby="decoy-edit-title-{{ item.id }}">
     <div class="decoy-modal-header">
-      <div><h2 class="decoy-modal-title" id="decoy-edit-title-{{ item.id }}">{{ _("编辑蜜饵模板：") }}{{ item.name }}</h2><div class="muted">{{ item.type_label }} · {{ _("调整投放位置、绑定链路与模板内容。") }}</div></div>
+      <div><h2 class="decoy-modal-title" id="decoy-edit-title-{{ item.id }}">{{ _("编辑蜜饵模板：") }}{{ _(item.name) }}</h2><div class="muted">{{ _(item.type_label) }} · {{ _("调整投放位置、绑定链路与模板内容。") }}</div></div>
       <button type="button" class="decoy-modal-close" onclick="closeDecoyModal('decoy-edit-{{ item.id }}')">×</button>
     </div>
     <div class="decoy-modal-body">
       <form method="post" action="/admin/decoys/templates/{{ item.id }}/update" class="stack">
         <input type="hidden" name="return_to" value="/admin/decoy-management">
         <div class="decoy-form-grid">
-          <input name="name" value="{{ item.name }}" placeholder="{{ _('模板名称') }}" required>
+          <input name="name" value="{{ _(item.name) }}" placeholder="{{ _('模板名称') }}" required>
           <input name="file_name" value="{{ item.file_name }}" placeholder="{{ _('文件名 / 路由标识') }}">
           <input name="route_path" value="{{ item.route_path }}" placeholder="{{ _('API 路由，仅 API 路由蜜饵需要') }}">
           <input name="target_service_key" value="{{ item.target_service_key }}" placeholder="{{ _('目标服务 key') }}">
           <input name="username_dictionary" value="{{ item.username_dictionary }}" placeholder="{{ _('用户名词典') }}">
           <input name="password_length" type="number" min="8" max="64" value="{{ item.password_length }}">
           <select name="exposure_channel"><option value="js" {% if item.exposure_channel == 'js' %}selected{% endif %}>{{ _("投放到 JS") }}</option><option value="manual" {% if item.exposure_channel == 'manual' %}selected{% endif %}>{{ _("投放到用户手册") }}</option><option value="config" {% if item.exposure_channel == 'config' %}selected{% endif %}>{{ _("投放到配置文件") }}</option><option value="proxy" {% if item.exposure_channel == 'proxy' %}selected{% endif %}>{{ _("仅反向代理发布") }}</option></select>
-          <select name="bind_route_template_id"><option value="">{{ _("绑定 API 路由蜜饵（可选）") }}</option>{% for route in decoy_groups.api_route %}{% if route.id != item.id %}<option value="{{ route.id }}" {% if item.bind_route_template_id == route.id %}selected{% endif %}>{{ route.name }} · {{ route.route_path }}</option>{% endif %}{% endfor %}</select>
-          <select name="bind_credential_template_id"><option value="">{{ _("绑定凭证蜜饵（可选）") }}</option>{% for cred in decoy_groups.credential %}{% if cred.id != item.id %}<option value="{{ cred.id }}" {% if item.bind_credential_template_id == cred.id %}selected{% endif %}>{{ cred.name }} · {{ cred.target_service_key }}</option>{% endif %}{% endfor %}</select>
-          <textarea class="span-2" name="description" placeholder="{{ _('描述') }}">{{ item.description }}</textarea>
+          <select name="bind_route_template_id"><option value="">{{ _("绑定 API 路由蜜饵（可选）") }}</option>{% for route in decoy_groups.api_route %}{% if route.id != item.id %}<option value="{{ route.id }}" {% if item.bind_route_template_id == route.id %}selected{% endif %}>{{ _(route.name) }} · {{ route.route_path }}</option>{% endif %}{% endfor %}</select>
+          <select name="bind_credential_template_id"><option value="">{{ _("绑定凭证蜜饵（可选）") }}</option>{% for cred in decoy_groups.credential %}{% if cred.id != item.id %}<option value="{{ cred.id }}" {% if item.bind_credential_template_id == cred.id %}selected{% endif %}>{{ _(cred.name) }} · {{ cred.target_service_key }}</option>{% endif %}{% endfor %}</select>
+          <textarea class="span-2" name="description" placeholder="{{ _('描述') }}">{{ _(item.description) }}</textarea>
           <textarea class="span-2" name="content_template" placeholder="{{ _('模板内容，支持变量') }}">{{ item.content_template }}</textarea>
         </div>
         <div class="decoy-modal-footer"><button type="button" class="secondary" onclick="closeDecoyModal('decoy-edit-{{ item.id }}')">{{ _("取消") }}</button><button type="submit">{{ _("保存修改") }}</button></div>

@@ -14,6 +14,8 @@ GROUPS = [
     "costs",
     "internal",
     "soc",
+    "bigscreen",
+    "audit",
 ]
 
 # Longest-prefix translations for dynamically composed titles, e.g.
@@ -27,4 +29,5 @@ PREFIXES = {
     "删除 ": "Delete ",
     "编辑 ": "Edit ",
     "确认删除 ": "Confirm deletion of ",
+    "会话回放 · ": "Session Replay · ",
 }

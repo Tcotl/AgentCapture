@@ -561,7 +561,7 @@ async function mcFetch(url, opts) {
         var opt = document.createElement('option');
         opt.value = l.id;
         opt.textContent = l.name + ' (' + l.protocol + ' :' + l.bind_port + ')'
-          + (l.is_enabled ? '' : ' [已停用]');
+          + (l.is_enabled ? '' : ' ' + MC_I18N.disabled);
         sel.appendChild(opt);
       });
     })
@@ -574,6 +574,43 @@ async function mcFetch(url, opts) {
    single overview poll (5s) feeds every tab; tab switch is local-only;
    dock is visible on table/tasks tabs when a host is selected.
    ========================================================================= */
+var MC_I18N = {
+  disabled: {{ _('[已停用]') | tojson }},
+  archived: {{ _('已归档') | tojson }},
+  noBeacon: {{ _('暂无 Beacon 上线') | tojson }},
+  bound: {{ _('[sys] 已绑定交互目标：') | tojson }},
+  extIp: {{ _('外部 IP') | tojson }},
+  intIp: {{ _('内部 IP') | tojson }},
+  user: {{ _('用户') | tojson }},
+  hostname: {{ _('主机名') | tojson }},
+  os: {{ _('系统') | tojson }},
+  arch: {{ _('架构') | tojson }},
+  status: {{ _('状态') | tojson }},
+  lastHeartbeat: {{ _('最后心跳') | tojson }},
+  session: {{ _('会话') | tojson }},
+  channel: {{ _('传输通道') | tojson }},
+  lease: {{ _('租约') | tojson }},
+  queuedTasks: {{ _('排队任务') | tojson }},
+  runningTasks: {{ _('运行中任务') | tojson }},
+  leaseErrors: {{ _('租约异常') | tojson }},
+  recentTask: {{ _('最近任务') | tojson }},
+  writeFile: {{ _('写文件') | tojson }},
+  kill: {{ _('终止进程') | tojson }},
+  approve: {{ _('批准') | tojson }},
+  reject: {{ _('拒绝') | tojson }},
+  cancel: {{ _('取消') | tojson }},
+  noTasks: {{ _('任务队列为空') | tojson }},
+  rotate: {{ _('轮换') | tojson }},
+  delete: {{ _('删除') | tojson }},
+  noListeners: {{ _('暂无监听器') | tojson }},
+  degraded: {{ _('⚠ 降级模式') | tojson }},
+  connected: {{ _('● 已连接 msfrpcd') | tojson }},
+  close: {{ _('关闭') | tojson }},
+  noMsf: {{ _('暂无 MSF 会话') | tojson }},
+  platform: {{ _('平台') | tojson }},
+  overviewFailed: {{ _('overview 加载失败') | tojson }},
+};
+
 var state = {
   overview: null,
   selectedHostId: null,
@@ -651,7 +688,7 @@ function loadOverview() {
     renderDock();
     if (state.tab === 'listeners') renderListenerCards(data.listeners || []);
     if (dp.hostId !== null) loadDp();
-  }).catch(function(e){ log('[err] overview 加载失败: ' + e.message, 'error'); });
+  }).catch(function(e){ log('[err] ' + MC_I18N.overviewFailed + ': ' + e.message, 'error'); });
 }
 
 function selectedHost() {
@@ -678,7 +715,7 @@ function renderHosts(hosts) {
       + '<td><code class="mc-mono">' + esc((h.externalIps||[])[0] || '-') + '</code></td>'
       + '<td><code class="mc-mono">' + esc((h.internalIps||[])[0] || '-') + '</code></td>'
       + '<td>' + esc(h.username || '-') + '</td>'
-      + '<td>' + esc(h.hostname || h.displayName || '-') + (h.metadata && h.metadata.archived ? ' <span class="badge badge-warning" style="margin-left:4px">已归档</span>' : '') + '</td>'
+      + '<td>' + esc(h.hostname || h.displayName || '-') + (h.metadata && h.metadata.archived ? ' <span class="badge badge-warning" style="margin-left:4px">' + esc(MC_I18N.archived) + '</span>' : '') + '</td>'
       + '<td>' + esc(h.osVersion || h.platform || '-') + '</td>'
       + '<td>' + esc(h.architecture || '-') + '</td>'
       + '<td>' + esc(listenerName(h.listenerId)) + '</td>'
@@ -688,7 +725,7 @@ function renderHosts(hosts) {
       + '</tr>';
   });
   if (!hosts.length) {
-    $('#hosts-tbody').innerHTML = '<tr><td colspan="11" class="empty-cell"><span class="muted">暂无 Beacon 上线</span></td></tr>';
+    $('#hosts-tbody').innerHTML = '<tr><td colspan="11" class="empty-cell"><span class="muted">' + esc(MC_I18N.noBeacon) + '</span></td></tr>';
   } else {
     $('#hosts-tbody').innerHTML = rows;
   }
@@ -709,7 +746,7 @@ function selectHost(id, engage) {
   var label = h.hostname || h.displayName || ('#' + id);
   if (state.interactMode) {
     $('#cmd-prefix').textContent = label + '> ';
-    if (engage) log('[sys] 已绑定交互目标：' + label + '（' + ((h.externalIps||[])[0]||'-') + '）', 'info');
+    if (engage) log(MC_I18N.bound + label + ' (' + ((h.externalIps||[])[0]||'-') + ')', 'info');
   }
   renderDock();
 }
@@ -730,22 +767,22 @@ function renderInfoStrip() {
   var sessions = (state.overview || {}).sessions || [];
   for (var i = 0; i < sessions.length; i++) if (sessions[i].hostId === h.id) { sessionLabel = '#' + sessions[i].id; break; }
   var items = [
-    ['外部 IP', (h.externalIps||[])[0] || '-'],
-    ['内部 IP', (h.internalIps||[]).join(', ') || '-'],
-    ['用户', h.username || '-', h.username === 'root' ? 'root' : ''],
-    ['主机名', h.hostname || h.displayName || '-'],
-    ['系统', h.osVersion || h.platform || '-'],
-    ['架构', h.architecture || '-'],
-    ['状态', h.status],
-    ['最后心跳', fmtTime(h.lastSeenAt)],
-    ['会话', sessionLabel],
-    ['传输通道', listenerName(h.listenerId)],
-    [{{ _('任务') | tojson }}, '共 ' + tasks.length + ' 条'],
-    ['租约', latest ? (latest.taskCode || ('#' + latest.id)) : '-'],
-    ['排队任务', String(queued)],
-    ['运行中任务', String((state.overview.runtimeSummary || {}).runningTaskCount || 0)],
-    ['租约异常', String(((state.overview.leaseDiagnostics || {}).reclaimedTasks || 0) + ((state.overview.leaseDiagnostics || {}).failedTasks || 0))],
-    ['最近任务', latest ? (latest.title || latest.taskType) : '-'],
+    [MC_I18N.extIp, (h.externalIps||[])[0] || '-'],
+    [MC_I18N.intIp, (h.internalIps||[]).join(', ') || '-'],
+    [MC_I18N.user, h.username || '-', h.username === 'root' ? 'root' : ''],
+    [MC_I18N.hostname, h.hostname || h.displayName || '-'],
+    [MC_I18N.os, h.osVersion || h.platform || '-'],
+    [MC_I18N.arch, h.architecture || '-'],
+    [MC_I18N.status, h.status],
+    [MC_I18N.lastHeartbeat, fmtTime(h.lastSeenAt)],
+    [MC_I18N.session, sessionLabel],
+    [MC_I18N.channel, listenerName(h.listenerId)],
+    [{{ _('任务') | tojson }}, {{ _('共 ') | tojson }} + tasks.length + {{ _(' 条') | tojson }}],
+    [MC_I18N.lease, latest ? (latest.taskCode || ('#' + latest.id)) : '-'],
+    [MC_I18N.queuedTasks, String(queued)],
+    [MC_I18N.runningTasks, String((state.overview.runtimeSummary || {}).runningTaskCount || 0)],
+    [MC_I18N.leaseErrors, String(((state.overview.leaseDiagnostics || {}).reclaimedTasks || 0) + ((state.overview.leaseDiagnostics || {}).failedTasks || 0))],
+    [MC_I18N.recentTask, latest ? (latest.title || latest.taskType) : '-'],
   ];
   var html = '';
   items.forEach(function(it){
@@ -760,8 +797,8 @@ function renderQuickActions() {
   QUICK_ACTIONS.forEach(function(a, i){
     html += '<button type="button" class="mc-qbtn" onclick="quickAction(' + i + ')">' + a.label + '</button>';
   });
-  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptWriteFile()">写文件</button>';
-  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptKill()">终止进程</button>';
+  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptWriteFile()">' + esc(MC_I18N.writeFile) + '</button>';
+  html += '<button type="button" class="mc-qbtn" style="border-color:color-mix(in srgb, var(--danger) 40%, transparent);color:var(--danger)" onclick="promptKill()">' + esc(MC_I18N.kill) + '</button>';
   $('#quick-actions').innerHTML = html;
 }
 
@@ -812,9 +849,9 @@ function renderTasks(tasks) {
   scoped.forEach(function(t){
     var actions = '';
     if (t.approvalStatus === 'pending') {
-      actions = '<button class="btn-ghost" onclick="reviewTask(' + t.id + ',\'approve\')">批准</button> <button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'reject\')">拒绝</button>';
+      actions = '<button class="btn-ghost" onclick="reviewTask(' + t.id + ',\'approve\')">' + esc(MC_I18N.approve) + '</button> <button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'reject\')">' + esc(MC_I18N.reject) + '</button>';
     } else if (['queued','leased','running','pending_approval'].indexOf(t.status) >= 0) {
-      actions = '<button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'cancel\')">取消</button>';
+      actions = '<button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'cancel\')">' + esc(MC_I18N.cancel) + '</button>';
     }
     rows += '<tr><td>' + t.id + '</td><td><code class="mc-mono">' + esc(t.taskCode || '-') + '</code></td>'
       + '<td><code class="mc-mono">' + esc(t.taskType) + '</code></td>'
@@ -825,7 +862,7 @@ function renderTasks(tasks) {
       + '<td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(t.resultSummary || '') + '">' + esc((t.resultSummary || '-').substr(0,80)) + '</td>'
       + '<td style="white-space:nowrap">' + actions + '</td></tr>';
   });
-  $('#tasks-tbody').innerHTML = rows || '<tr><td colspan="9" class="empty-cell"><span class="muted">任务队列为空</span></td></tr>';
+  $('#tasks-tbody').innerHTML = rows || '<tr><td colspan="9" class="empty-cell"><span class="muted">' + esc(MC_I18N.noTasks) + '</span></td></tr>';
 }
 
 /* ---------------- dispatch ---------------- */
@@ -964,11 +1001,11 @@ function renderListenerCards(listeners) {
       + '<div class="mc-mono muted-sm" style="margin-bottom:8px">' + esc(l.transport) + ' · ' + esc(l.bindAddress) + ':' + l.bindPort + (l.tlsEnabled ? ' · TLS' : '') + '</div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
       + '<button class="btn-ghost" onclick="toggleManagedListener(' + l.id + ',\'' + (l.status === 'active' ? 'disabled' : 'active') + '\')">' + (l.status === 'active' ? {{ _('停止') | tojson }} : {{ _('启动') | tojson }}) + '</button>'
-      + '<button class="btn-ghost" onclick="rotateManagedListener(' + l.id + ')">轮换</button>'
-      + '<button class="btn-ghost danger" onclick="deleteManagedListener(' + l.id + ')">删除</button>'
+      + '<button class="btn-ghost" onclick="rotateManagedListener(' + l.id + ')">' + esc(MC_I18N.rotate) + '</button>'
+      + '<button class="btn-ghost danger" onclick="deleteManagedListener(' + l.id + ')">' + esc(MC_I18N.delete) + '</button>'
       + '</div></div>';
   });
-  $('#listener-grid').innerHTML = html || '<div class="empty-cell"><span class="muted">暂无监听器</span></div>';
+  $('#listener-grid').innerHTML = html || '<div class="empty-cell"><span class="muted">' + esc(MC_I18N.noListeners) + '</span></div>';
 }
 
 function createListener(ev) {
@@ -1073,9 +1110,9 @@ function copyBeacon() {
 function loadMsfStatus() {
   mcFetch('/api/admin/msf/status').then(function(r){ return r.json(); }).then(function(data){
     var bar = $('#msf-status-bar');
-    if (!data.available) bar.innerHTML = '<span style="color:var(--warning)">⚠ 降级模式</span> — ' + esc(data.reason || '');
-    else if (data.connected) { bar.innerHTML = '<span style="color:var(--success)">● 已连接 msfrpcd ' + esc(data.version) + '</span>'; loadMsfSessions(); }
-    else bar.innerHTML = '<span style="color:var(--warning)">○ 未连接</span> — ' + esc(data.reason || {{ _('守护进程未运行') | tojson }});
+    if (!data.available) bar.innerHTML = '<span style="color:var(--warning)">' + esc(MC_I18N.degraded) + '</span> — ' + esc(data.reason || '');
+    else if (data.connected) { bar.innerHTML = '<span style="color:var(--success)">' + esc(MC_I18N.connected) + ' ' + esc(data.version) + '</span>'; loadMsfSessions(); }
+    else bar.innerHTML = '<span style="color:var(--warning)">' + {{ _('○ 未连接') | tojson }} + '</span> — ' + esc(data.reason || {{ _('守护进程未运行') | tojson }});
     var sel = $('#msf-payload-select');
     if (!sel.options.length) (data.payloadPresets || []).forEach(function(p){
       var o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o);
@@ -1119,9 +1156,9 @@ function loadMsfSessions() {
     (data.sessions || []).forEach(function(s){
       rows += '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.type) + '</td><td>' + esc(s.info) + '</td>'
         + '<td><code class="mc-mono">' + esc(s.tunnelPeer || '-') + '</code></td>'
-        + '<td><button class="btn-ghost danger" onclick="closeMsfSession(\'' + esc(s.id) + '\')">关闭</button></td></tr>';
+        + '<td><button class="btn-ghost danger" onclick="closeMsfSession(\'' + esc(s.id) + '\')">' + esc(MC_I18N.close) + '</button></td></tr>';
     });
-    $('#msf-sessions-tbody').innerHTML = rows || '<tr><td colspan="5" class="empty-hint">暂无 MSF 会话</td></tr>';
+    $('#msf-sessions-tbody').innerHTML = rows || '<tr><td colspan="5" class="empty-hint">' + esc(MC_I18N.noMsf) + '</td></tr>';
   }).catch(function(){ $('#msf-sessions-tbody').innerHTML=''; });
 }
 function closeMsfSession(id) {
@@ -1178,7 +1215,7 @@ function initArtifactUI() {
     label.className = 'art-card' + (i === 0 ? ' selected' : '');
     label.innerHTML = '<input type="radio" name="artfmt" value="' + f.id + '"' + (i===0?' checked':'') + '>'
       + '<div class="af-name">' + f.id + '</div><div class="af-desc">' + f.desc
-      + '<br><span style="opacity:.7">平台: ' + f.plats + '</span></div>';
+      + '<br><span style="opacity:.7">' + esc(MC_I18N.platform) + ': ' + f.plats + '</span></div>';
     label.addEventListener('click', function() {
       grid.querySelectorAll('.art-card').forEach(function(c){ c.classList.remove('selected'); });
       label.classList.add('selected');

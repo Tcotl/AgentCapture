@@ -158,3 +158,13 @@ def flag_emoji(country_code: str) -> str:
 def country_flag(country: str, country_code: str = "") -> str:
     """Flag for a provider's country name, preferring its ISO code."""
     return flag_emoji(country_code) or flag_emoji(country_code_for_name(country))
+
+
+def country_name_en(country_code: str, fallback: str = "") -> str:
+    """English display name for an ISO code; avoids leaking zh region names."""
+    code = (country_code or "").strip().upper()
+    code = _CODE_OVERRIDES.get(code, code)
+    for alias in _ALIASES.get(code, ()):
+        if all(ord(ch) < 128 for ch in alias):
+            return alias
+    return fallback or code

@@ -804,7 +804,7 @@
       {% for cfg in unassigned %}
       <tr>
         <td>{{ cfg.type }}</td>
-        <td>{{ cfg.name }}</td>
+        <td>{{ _(cfg.name) }}</td>
         <td><code style="font-size:11px">{{ cfg.path }}</code></td>
         <td class="muted">{{ cfg.host or '—' }}</td>
       </tr>
@@ -878,6 +878,12 @@
     portLink: {{ _('端口服务') | tojson }},
     coreDesc: {{ _('托管接入门户、蜜罐服务与反制 Agent。') | tojson }},
     netDesc: {{ _('公网攻击流量从这里进入本拓扑，经门户与蜜罐服务分流。') | tojson }},
+    kindExternal: {{ _('外部攻击入口') | tojson }},
+    descExternal: {{ _('公网流量从这里进入接入拓扑，经门户与蜜罐面分流。') | tojson }},
+    kindPortal: {{ _('互联网接入门户') | tojson }},
+    kindHp: {{ _('蜜罐服务') | tojson }},
+    kindCore: {{ _('平台控制面') | tojson }},
+    descCore: {{ _('托管门户接入、蜜罐采集与反制 Agent 数据。') | tojson }},
     nodesLabel: {{ _('节点') | tojson }},
     portalsLabel: {{ _('门户') | tojson }},
     agentsLabel: {{ _('Agent') | tojson }},
@@ -1096,7 +1102,7 @@
     id: 'internet', type: 'internet', name: T.internet, subtitle: '0.0.0.0/0 · External',
     dot: 'var(--topo-accent-rose)', u: internetGrid[0], v: internetGrid[1], stemHeight: 38,
     zone: 'zone-portal', icon: 'globe-mesh', badge: T.external, badgeType: 'risk', hit: true,
-    detail: { kind: '外部攻击入口', desc: '公网流量从这里进入接入拓扑，经门户与蜜罐面分流。' },
+    detail: { kind: T.kindExternal, desc: T.descExternal },
   });
 
   SYSTEMS.forEach(function (s, i) {
@@ -1106,7 +1112,7 @@
       id: 'sys:' + String(s.id), type: 'portal', name: s.name, subtitle: s.domain,
       dot: 'var(--topo-accent-cyan)', u: p[0], v: p[1], stemHeight: 40, zone: 'zone-portal', icon: 'network-router',
       badge: s.enabled ? T.running : T.stopped, badgeType: s.enabled ? 'ok' : 'risk', hit: s.enabled,
-      system: s, detail: { kind: '互联网接入门户', domain: s.domain, configs: s.configs || [], enabled: s.enabled },
+      system: s, detail: { kind: T.kindPortal, domain: s.domain, configs: s.configs || [], enabled: s.enabled },
     });
   });
 
@@ -1117,7 +1123,7 @@
       id: 'hp:' + String(h.key), type: 'hp', name: h.name, subtitle: PLATFORM_IP + ':' + h.port,
       dot: 'var(--topo-accent-amber)', u: p[0], v: p[1], stemHeight: 36, zone: 'zone-hp',
       icon: hpIcon(h.key, h.category), badge: T.running, badgeType: 'ok', hit: false,
-      hp: h, detail: { kind: '蜜罐服务', ip: PLATFORM_IP, port: h.port, category: h.category, serviceId: h.service_id },
+      hp: h, detail: { kind: T.kindHp, ip: PLATFORM_IP, port: h.port, category: h.category, serviceId: h.service_id },
     });
   });
 
@@ -1137,7 +1143,7 @@
     id: 'core', type: 'core', name: T.platform, subtitle: T.control + ' · ' + PLATFORM_IP,
     dot: 'var(--topo-accent-cyan)', u: coreGrid[0], v: coreGrid[1], stemHeight: 42, zone: 'zone-core', icon: 'server-rack',
     badge: T.coreBadge, badgeType: 'ok', hit: true,
-    detail: { kind: '平台控制面', ip: PLATFORM_IP, desc: '托管门户接入、蜜罐采集与反制 Agent 数据。' },
+    detail: { kind: T.kindCore, ip: PLATFORM_IP, desc: T.descCore },
   });
 
   const NODE_BY_ID = {};

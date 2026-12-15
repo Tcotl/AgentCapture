@@ -38,7 +38,7 @@
           <td>{{ row.auth_attempts }}</td>
           <td>{{ row.command_count }}</td>
           <td>{{ (item.duration_s // 60).__str__() + 'm' + (item.duration_s % 60).__str__() + 's' }}</td>
-          <td>{% if row.status == 'active' %}{{ badge('进行中', 'success') }}{% else %}{{ badge('已结束', 'muted') }}{% endif %}</td>
+          <td>{% if row.status == 'active' %}{{ badge(_('进行中'), 'success') }}{% else %}{{ badge(_('已结束'), 'muted') }}{% endif %}</td>
           <td><div class="actions-inline"><a class="chip" data-qv="{{ row.id }}">{{ _( '快览' ) }}</a><a class="chip" href="/admin/honeypot-sessions/{{ row.id }}">{{ _( '回放 →' ) }}</a></div></td>
         </tr>
         {% else %}

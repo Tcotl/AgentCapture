@@ -18,7 +18,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from app.services.country_flags import country_code_for_name, country_flag
+from app.services.country_flags import country_code_for_name, country_flag, country_name_en
+from app.services.i18n import current_lang
 
 _CACHE_TTL_SECONDS = 24 * 3600.0
 _FAILED_TTL_SECONDS = 10 * 60.0
@@ -32,6 +33,16 @@ _INTERNAL_LABELS: list[tuple[str, str]] = [
     ("224.0.0.0/4", "保留 · 组播"),
     ("fe80::/10", "内网 · 链路本地"),
 ]
+
+_INTERNAL_LABELS_EN = {
+    "内网 · 回环地址": "Internal · Loopback",
+    "内网 · 链路本地": "Internal · Link-local",
+    "内网 · 运营商级 NAT": "Internal · CGNAT",
+    "保留 · 组播": "Reserved · Multicast",
+    "内网 · 私有地址": "Internal · Private",
+    "公网": "Public",
+    "保留 / 特殊地址": "Reserved / Special",
+}
 
 
 def _internal_label(ip: ipaddress._BaseAddress) -> str:
@@ -52,6 +63,22 @@ def _internal_label(ip: ipaddress._BaseAddress) -> str:
     if getattr(ip, "is_global", False):
         return "公网"
     return "保留 / 特殊地址"
+
+
+def _internal_label_en(label: str) -> str:
+    return _INTERNAL_LABELS_EN.get(label, label)
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in (text or ""))
+
+
+def _localized(result: dict[str, Any]) -> dict[str, Any]:
+    if current_lang() == "en" and result.get("region_en"):
+        out = dict(result)
+        out["region"] = result["region_en"]
+        return out
+    return result
 
 
 def _coordinate(value: Any) -> float | None:
@@ -78,8 +105,12 @@ def _region_payload(
     if len(parts) <= 1:
         return None
     code = (country_code or country_code_for_name(country)).strip().upper()
+    en_country = country_name_en(code, country if not _has_cjk(country) else "")
+    en_region = region if region and not _has_cjk(region) else ""
+    en_parts = [part for part in ("Public", en_country, en_region) if part]
     return {
         "region": " · ".join(parts),
+        "region_en": " · ".join(en_parts) or "Public · Unknown region",
         "country": country,
         "region_name": region,
         "city": city,
@@ -213,8 +244,10 @@ def _public_region(ip_text: str) -> dict[str, Any]:
                 parts = location.split()
                 country = parts[0] if parts else ""
                 code = country_code_for_name(country)
+                en_country = country_name_en(code, country if not _has_cjk(country) else "")
                 return {
                     "region": f"公网 · {location}",
+                    "region_en": " · ".join(p for p in ("Public", en_country) if p) or "Public",
                     "country": country,
                     "region_name": " ".join(parts[1:]),
                     "city": "",
@@ -227,6 +260,7 @@ def _public_region(ip_text: str) -> dict[str, Any]:
         return fallback
     return {
         "region": "公网 · 未知地区",
+        "region_en": "Public · Unknown region",
         "country": "",
         "region_name": "",
         "city": "",
@@ -244,6 +278,7 @@ def _public_result(ip_text: str, info: dict[str, Any]) -> dict[str, Any]:
         "kind": "public",
         "internal": False,
         "region": info["region"],
+        "region_en": info.get("region_en", info["region"]),
         "country": info.get("country", ""),
         "region_name": info.get("region_name", ""),
         "city": info.get("city", ""),
@@ -260,18 +295,18 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
     if not ip_text or ip_text == "unknown":
         return {
             "ip": ip_text, "kind": "unknown", "internal": False, "region": "未知",
-            "country": "", "region_name": "", "country_code": "", "flag": "",
+            "region_en": "Unknown", "country": "", "region_name": "", "country_code": "", "flag": "",
             "lat": None, "lng": None, "source": "none",
         }
     cached = _cache.get(ip_text)
     if cached and time.monotonic() - cached[0] < cached[2] and not refresh:
-        return cached[1]
+        return _localized(cached[1])
     try:
         ip = ipaddress.ip_address(ip_text)
     except ValueError:
         result = {
             "ip": ip_text, "kind": "unknown", "internal": False, "region": "非 IP 值",
-            "country": "", "region_name": "", "country_code": "", "flag": "",
+            "region_en": "Not an IP", "country": "", "region_name": "", "country_code": "", "flag": "",
             "lat": None, "lng": None, "source": "none",
         }
         _store(ip_text, result)
@@ -283,6 +318,7 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
             "kind": "internal",
             "internal": True,
             "region": _internal_label(ip),
+            "region_en": _internal_label_en(_internal_label(ip)),
             "country": "",
             "region_name": "",
             "country_code": "",
@@ -295,7 +331,7 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
         result = _public_result(ip_text, _public_region(ip_text))
     ttl = _FAILED_TTL_SECONDS if result.get("source") == "none" else _CACHE_TTL_SECONDS
     _store(ip_text, result, ttl=ttl)
-    return result
+    return _localized(result)
 
 
 def _store(ip_text: str, result: dict[str, Any], ttl: float = _CACHE_TTL_SECONDS) -> None:
@@ -323,7 +359,7 @@ def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
     for ip_text in unique:
         cached = _cache.get(ip_text)
         if cached and now - cached[0] < cached[2]:
-            results[ip_text] = cached[1]
+            results[ip_text] = _localized(cached[1])
             continue
         try:
             ip = ipaddress.ip_address(ip_text)
@@ -345,7 +381,7 @@ def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
                 if info:
                     result = _public_result(ip_text, info)
                     _store(ip_text, result)
-                    results[ip_text] = result
+                    results[ip_text] = _localized(result)
                 else:
                     remaining.append(ip_text)
 

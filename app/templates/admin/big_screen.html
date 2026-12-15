@@ -544,7 +544,7 @@
               <div class="bs-ring-center">
                 <strong>{{ risk_ratio }}</strong>
                 <span>{{ _('高危命中 / %') }}</span>
-                <em>{% if risk_ratio >= 60 %}高压预警{% elif risk_ratio >= 30 %}持续观察{% else %}整体可控{% endif %}</em>
+                <em>{% if risk_ratio >= 60 %}{{ _('高压预警') }}{% elif risk_ratio >= 30 %}{{ _('持续观察') }}{% else %}{{ _('整体可控') }}{% endif %}</em>
               </div>
             </div>
             <div class="bs-kpis">
@@ -625,7 +625,7 @@
             </div>
           </div>
           <div class="bs-map-badges">
-            <div class="bs-map-badge">{{ _('高频来源') }}<strong>{{ top_sources[0].source_ip if top_sources else '无' }}</strong></div>
+            <div class="bs-map-badge">{{ _('高频来源') }}<strong>{{ top_sources[0].source_ip if top_sources else _('无') }}</strong></div>
             <div class="bs-map-badge">{{ _('高频路径') }}<strong>{{ top_paths[0][0] if top_paths else '/' }}</strong></div>
           </div>
           <div class="bs-map-legend"><span style="color:#facc15">{{ _('低危') }}</span><span style="color:#f97316">{{ _('中危') }}</span><span style="color:#ef4444">{{ _('高危') }}</span><span style="color:#a855f7">{{ _('极高危') }} / {{ _('反制成果') }}</span><span id="bs-map-legend-note">{{ _('· 示意分布') }}</span></div>
@@ -717,6 +717,28 @@
 <script src="/static/vendor/three.min.js"></script>
 <script src="/static/vendor/globe.gl.min.js"></script>
 <script>
+  const BS_LANG = {{ (lang or 'zh') | tojson }};
+  const BS_I18N = {
+    autoRefreshOn: {{ _('自动刷新：15s') | tojson }},
+    autoRefreshOff: {{ _('自动刷新：关') | tojson }},
+    rotateOn: {{ _('轮播：') | tojson }},
+    rotateOff: {{ _('轮播：关') | tojson }},
+    wakeOn: {{ _('常亮：开') | tojson }},
+    wakeOff: {{ _('常亮') | tojson }},
+    wakeUnsupported: {{ _('常亮：不支持') | tojson }},
+    wakeFailed: {{ _('常亮：失败') | tojson }},
+    unknownSite: {{ _('未知站点') | tojson }},
+    unnamedNode: {{ _('未命名节点') | tojson }},
+    sessionsHit: {{ _('命中会话') | tojson }},
+    riskScore: {{ _('风险分') | tojson }},
+    noRanking: {{ _('暂无排行数据') | tojson }},
+    noTrend: {{ _('暂无趋势数据') | tojson }},
+    times: {{ _('次') | tojson }},
+    countered: {{ _('反制成果') | tojson }},
+    honeypotDeploy: {{ _('蜜罐部署') | tojson }},
+    honeypotHub: {{ _('蜜罐部署中心') | tojson }},
+  };
+
   const SMART_DATA = {
     screen: {{ screen|tojson }},
     rotateInterval: {{ rotate_interval|tojson }},
@@ -733,9 +755,9 @@
   };
 
   const SMART_SCREENS = {
-    overview: { label: '诱捕总览', sub: '[SRC] 来源与触发排行', kicker: '近周期样本' },
-    sources: { label: '攻击来源追踪', sub: '[SRC] 来源集中度与高频路径', kicker: '高频攻击来源聚合' },
-    nodes: { label: '蜜罐节点承压', sub: '[NODE] 节点承压与会话排行', kicker: '蜜罐受击负载视图' },
+    overview: { label: {{ _('诱捕总览') | tojson }}, sub: {{ _('[SRC] 来源与触发排行') | tojson }}, kicker: {{ _('近周期样本') | tojson }} },
+    sources: { label: {{ _('攻击来源追踪') | tojson }}, sub: {{ _('[SRC] 来源集中度与高频路径') | tojson }}, kicker: {{ _('高频攻击来源聚合') | tojson }} },
+    nodes: { label: {{ _('蜜罐节点承压') | tojson }}, sub: {{ _('[NODE] 节点承压与会话排行') | tojson }}, kicker: {{ _('蜜罐受击负载视图') | tojson }} },
   };
 
   let smartRefreshTimer = null;
@@ -748,7 +770,7 @@
   };
 
   function formatNumber(value) {
-    return new Intl.NumberFormat('zh-CN').format(Number(value || 0));
+    return new Intl.NumberFormat(BS_LANG === 'en' ? 'en-US' : 'zh-CN').format(Number(value || 0));
   }
 
   // Ranking rows and map tooltips carry captured attacker traffic (paths,
@@ -773,8 +795,8 @@
     const now = new Date();
     const timeEl = document.getElementById('smart-big-clock');
     const dateEl = document.getElementById('smart-big-date');
-    if (timeEl) timeEl.textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
-    if (dateEl) dateEl.textContent = now.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
+    if (timeEl) timeEl.textContent = now.toLocaleTimeString(BS_LANG === 'en' ? 'en-US' : 'zh-CN', { hour12: false });
+    if (dateEl) dateEl.textContent = now.toLocaleDateString(BS_LANG === 'en' ? 'en-US' : 'zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
   }
 
   function updateUrl() {
@@ -813,7 +835,7 @@
     smartRefreshEnabled = !smartRefreshEnabled;
     const btn = document.getElementById('smart-refresh-toggle');
     if (btn) {
-      btn.textContent = smartRefreshEnabled ? '自动刷新：15s' : '自动刷新：关';
+      btn.textContent = smartRefreshEnabled ? BS_I18N.autoRefreshOn : BS_I18N.autoRefreshOff;
       btn.classList.toggle('is-active', smartRefreshEnabled);
     }
     restartRefresh();
@@ -824,7 +846,7 @@
     smartRotateEnabled = !smartRotateEnabled;
     const btn = document.getElementById('smart-rotate-toggle');
     if (btn) {
-      btn.textContent = smartRotateEnabled ? `轮播：${currentRotateInterval()}s` : '轮播：关';
+      btn.textContent = smartRotateEnabled ? `${BS_I18N.rotateOn}${currentRotateInterval()}s` : BS_I18N.rotateOff;
       btn.classList.toggle('is-active', smartRotateEnabled);
     }
     restartRotate();
@@ -843,20 +865,20 @@
       if ('wakeLock' in navigator && navigator.wakeLock.request) {
         smartWakeLock = await navigator.wakeLock.request('screen');
         if (btn) {
-          btn.textContent = '常亮：开';
+          btn.textContent = BS_I18N.wakeOn;
           btn.classList.add('is-active');
         }
         smartWakeLock.addEventListener('release', () => {
           if (btn) {
-            btn.textContent = '常亮';
+            btn.textContent = BS_I18N.wakeOff;
             btn.classList.remove('is-active');
           }
         });
       } else if (btn) {
-        btn.textContent = '常亮：不支持';
+        btn.textContent = BS_I18N.wakeUnsupported;
       }
     } catch (error) {
-      if (btn) btn.textContent = '常亮：失败';
+      if (btn) btn.textContent = BS_I18N.wakeFailed;
     }
   }
 
@@ -865,7 +887,7 @@
       return (SMART_DATA.topSources || []).slice(0, 10).map((item, index) => ({
         index,
         title: item.source_ip || 'unknown',
-        subtitle: `${item.top_site || '未知站点'} · ${item.top_path || '/'}`,
+        subtitle: `${item.top_site || BS_I18N.unknownSite} · ${item.top_path || '/'}`,
         value: formatNumber(item.count),
         amount: Number(item.count || 0),
       }));
@@ -873,8 +895,8 @@
     if (smartState.screen === 'nodes') {
       return (SMART_DATA.nodeItems || []).slice(0, 10).map((item, index) => ({
         index,
-        title: item.node_name || item.site_id || '未命名节点',
-        subtitle: `${item.node_status || 'unknown'} · 命中会话 ${formatNumber(item.session_count || 0)}`,
+        title: item.node_name || item.site_id || BS_I18N.unnamedNode,
+        subtitle: `${item.node_status || 'unknown'} · ${BS_I18N.sessionsHit} ${formatNumber(item.session_count || 0)}`,
         value: formatNumber(item.event_count || 0),
         amount: Number(item.event_count || 0),
       }));
@@ -882,7 +904,7 @@
     return (SMART_DATA.topAttacks || []).slice(0, 10).map((item, index) => ({
       index,
       title: item.source_ip || 'unknown',
-      subtitle: `${item.top_path || '/'} · 风险分 ${formatNumber(item.risk_score_max || 0)}`,
+      subtitle: `${item.top_path || '/'} · ${BS_I18N.riskScore} ${formatNumber(item.risk_score_max || 0)}`,
       value: formatNumber(item.count || 0),
       amount: Number(item.count || 0),
     }));
@@ -900,7 +922,7 @@
     if (!listEl) return;
     const rows = makeAnalysisRows();
     if (!rows.length) {
-      listEl.innerHTML = '<div class="bs-empty">暂无排行数据</div>';
+      listEl.innerHTML = '<div class="bs-empty">' + escHtml(BS_I18N.noRanking) + '</div>';
       return;
     }
     const max = Math.max(...rows.map((row) => Number(row.amount || 0)), 1);
@@ -933,7 +955,7 @@
     const rows = SMART_DATA.trends || [];
     if (!svg) return;
     if (!rows.length) {
-      svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="rgba(148,163,184,.85)" font-size="13" font-family="monospace">暂无趋势数据</text>';
+      svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="rgba(148,163,184,.85)" font-size="13" font-family="monospace">' + escHtml(BS_I18N.noTrend) + '</text>';
       return;
     }
     const width = 380;
@@ -1000,7 +1022,7 @@
         ringMax: 2.0 + visual * 0.12,
         ringSpeed: 0.7 + visual * 0.075,
         ringPeriod: Math.max(750, 2700 - visual * 20),
-        label: `${item.source_ip}${item.city ? ' · ' + item.city : ''} · ${formatNumber(item.count)} 次${countered ? ' · 反制成果' : ''}`,
+        label: `${item.source_ip}${item.city ? ' · ' + item.city : ''} · ${formatNumber(item.count)} ${BS_I18N.times}${countered ? ' · ' + BS_I18N.countered : ''}`,
         color,
       });
     }
@@ -1013,13 +1035,13 @@
     const raw = (SMART_DATA.hubs || [])
       .map((hub) => ({
         lat: Number(hub.lat), lng: Number(hub.lng),
-        label: hub.label || '蜜罐部署', sub: hub.sub || '', kind: hub.kind || 'platform',
+        label: hub.label || BS_I18N.honeypotDeploy, sub: hub.sub || '', kind: hub.kind || 'platform',
       }))
       .filter((hub) => Number.isFinite(hub.lat) && Number.isFinite(hub.lng));
     if (raw.length) return raw;
     // Local/offline fallback: keep the map usable when the platform address
     // cannot be geolocated, but VPS deployments always supply real hubs.
-    return [{ lat: 31.2, lng: 121.5, label: '蜜罐部署中心', sub: '', kind: 'platform' }];
+    return [{ lat: 31.2, lng: 121.5, label: BS_I18N.honeypotHub, sub: '', kind: 'platform' }];
   }
 
   function hubAt(hubs, index) {
@@ -1294,7 +1316,7 @@
       glow.style.width = `${80 + intensity * 0.6}px`;
       glow.style.height = `${80 + intensity * 0.6}px`;
       glow.style.animationDelay = `${index * 0.45}s`;
-      glow.title = `${item.source_ip} · ${formatNumber(item.count)} 次`;
+      glow.title = `${item.source_ip} · ${formatNumber(item.count)} ${BS_I18N.times}`;
       canvas.appendChild(glow);
     });
   }
@@ -1354,7 +1376,7 @@
     document.getElementById('smart-rotate-interval')?.addEventListener('change', () => {
       document.getElementById('smart-interval-label').textContent = `${currentRotateInterval()}s`;
       if (smartRotateEnabled) {
-        document.getElementById('smart-rotate-toggle').textContent = `轮播：${currentRotateInterval()}s`;
+        document.getElementById('smart-rotate-toggle').textContent = `${BS_I18N.rotateOn}${currentRotateInterval()}s`;
       }
       restartRotate();
       updateUrl();

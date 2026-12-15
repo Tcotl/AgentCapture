@@ -221,6 +221,15 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
+_ATTACKER_TAG_EN = {
+    "凭证尝试": "Credential attempts",
+    "蜜饵命中": "Bait hits",
+    "高危": "High risk",
+    "回头客": "Repeat source",
+    "协议蜜罐": "Protocol honeypot",
+}
+
+
 def attacker_tags(stats: dict[str, Any]) -> list[str]:
     tags: list[str] = []
     if stats.get("agent_products"):
@@ -235,6 +244,9 @@ def attacker_tags(stats: dict[str, Any]) -> list[str]:
         tags.append("回头客")
     if stats.get("honeypot_hits"):
         tags.append("协议蜜罐")
+    from app.services.i18n import current_lang
+    if current_lang() == "en":
+        tags = [_ATTACKER_TAG_EN.get(tag, tag) for tag in tags]
     return tags
 
 

@@ -15,8 +15,8 @@
   </div>
 </div>
 
-{% if hp_ok %}<div class="panel page-banner page-banner-success" style="margin-bottom:14px">{{ hp_ok }}</div>{% endif %}
-{% if hp_err %}<div class="panel page-banner page-banner-warning" style="margin-bottom:14px">{{ hp_err }}</div>{% endif %}
+{% if hp_ok %}<div class="panel page-banner page-banner-success" style="margin-bottom:14px">{{ _(hp_ok) }}</div>{% endif %}
+{% if hp_err %}<div class="panel page-banner page-banner-warning" style="margin-bottom:14px">{{ _(hp_err) }}</div>{% endif %}
 
 <div class="tabs" style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap">
   <a class="chip {% if active_tab == 'web' %}primary{% endif %}" href="/admin/honeypots?tab=web" style="cursor:pointer;text-decoration:none">{{ _( 'Web 应用蜜罐' ) }} <span class="state-dot {% if web_running %}is-on{% endif %}"></span></a>
@@ -60,10 +60,10 @@
       <tbody>
         {% for f in web_faces %}
         <tr>
-          <td><strong style="font-size:13px">{{ f.name }}</strong></td>
-          <td><code style="font-size:11.5px">{{ f.paths }}</code></td>
+          <td><strong style="font-size:13px">{{ _(f.name) }}</strong></td>
+          <td><code style="font-size:11.5px">{{ _(f.paths) }}</code></td>
           <td>{{ f.hits_24h }}</td>
-          <td class="muted" style="font-size:12px">{{ f.note }}</td>
+          <td class="muted" style="font-size:12px">{{ _(f.note) }}</td>
           <td>
             <form method="post" action="/admin/honeypots/face" style="margin:0;display:inline-flex;align-items:center;gap:8px">
               <input type="hidden" name="key" value="{{ f.key }}">
@@ -104,12 +104,12 @@
     </form>
   </div>
   <p class="muted" style="font-size:12.5px;line-height:1.8;margin:10px 0 0">
-    与 Web 蜜罐共用同一套蜜饵与捕获引擎，载体是<b>{{ _( '你自己的业务站点' ) }}</b>：通过投放片段
-    （JS 探针 / Nginx 引流 / SQL / manifest）把蜜饵与信号采集埋进真实页面。
-    总开关控制控制台回传通道的开放：
+    {{ _('与 Web 蜜罐共用同一套蜜饵与捕获引擎，载体是') }}<b>{{ _( '你自己的业务站点' ) }}</b>{{ _('：通过投放片段') }}
+    {{ _('（JS 探针 / Nginx 引流 / SQL / manifest）把蜜饵与信号采集埋进真实页面。') }}
+    {{ _('总开关控制控制台回传通道的开放：') }}
     <code>/collect</code> <code>/recon</code> <code>/_agent</code> <code>/payload</code>
     {% if embedded_enabled %}<span class="badge badge-success" style="margin-left:6px">{{ _( '通道开放' ) }}</span>{% else %}<span class="badge badge-danger" style="margin-left:6px">{{ _( '通道 404' ) }}</span>{% endif %}
-    —— 停用后已投放探针静默失联，蜜罐站点自身不受影响。
+    {{ _('—— 停用后已投放探针静默失联，蜜罐站点自身不受影响。') }}
   </p>
 </section>
 
@@ -155,7 +155,7 @@
         {% for item in protocol_items %}
         {% set up = protocol_running_states.get(item.service_key) %}
         <tr>
-          <td><strong style="font-size:13px">{{ item.name }}</strong></td>
+          <td><strong style="font-size:13px">{{ _(item.name) }}</strong></td>
           <td><code style="font-size:11.5px">:{{ item.default_port }}</code></td>
           <td>
             {% if up %}<span class="badge badge-success">{{ _( '部署中' ) }}</span>{% else %}<span class="badge badge-warning">{{ _( '未部署' ) }}</span>{% endif %}

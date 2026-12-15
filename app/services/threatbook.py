@@ -117,7 +117,10 @@ def lookup_ip(ip: str, *, lang: str = "zh", refresh: bool = False) -> dict[str, 
         if cached is not None:
             return cached
     if not is_enabled():
-        result = {"ip": ip, "ok": False, "error": "微步在线接入未启用或未填写 Key"}
+        from app.services.i18n import current_lang
+
+        err = "ThreatBook integration is disabled or missing an API Key" if current_lang() == "en" else "微步在线接入未启用或未填写 Key"
+        result = {"ip": ip, "ok": False, "error": err}
         _store_result(ip, result)
         return result
 

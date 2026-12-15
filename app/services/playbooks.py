@@ -11,6 +11,20 @@ from __future__ import annotations
 import socket
 from typing import Any
 
+
+def _en() -> bool:
+    from app.services.i18n import current_lang
+
+    return current_lang() == "en"
+
+
+def _tr(text: str) -> str:
+    if not _en():
+        return text
+    from app.services.i18n import translate
+
+    return translate(text)
+
 HONEYPOT_TYPE_LABELS = {
     "web": "Web 应用蜜罐",
     "mcp": "MCP Server 蜜罐",
@@ -90,6 +104,7 @@ def _deploy_latest_clone(db: Any, params: dict[str, Any]) -> str:
     from app.models.service import ServiceTemplate
     from app.services.deployed_server import register_deployed
 
+    en = _en()
     port_lo, port_hi = params.get("port_range", [8896, 8906])
 
     template = db.scalars(
@@ -99,11 +114,15 @@ def _deploy_latest_clone(db: Any, params: dict[str, Any]) -> str:
         .limit(1)
     ).first()
     if template is None:
-        return "部署克隆门户：尚无克隆模板，跳过（先在 Web 应用蜜罐管理执行克隆）"
+        return (
+            "Deploy clone portal: no cloned template yet, skipped (clone one under Web App Honeypots first)"
+            if en
+            else "部署克隆门户：尚无克隆模板，跳过（先在 Web 应用蜜罐管理执行克隆）"
+        )
 
     node = db.scalars(select(Node).order_by(Node.id.asc()).limit(1)).first()
     if node is None:
-        return "部署克隆门户：无可用节点，跳过"
+        return "Deploy clone portal: no available node, skipped" if en else "部署克隆门户：无可用节点，跳过"
 
     used_ports = {
         int(e.get("deploy_port", 0) or 0)
@@ -117,7 +136,11 @@ def _deploy_latest_clone(db: Any, params: dict[str, Any]) -> str:
         None,
     )
     if port is None:
-        return f"部署克隆门户：{port_lo}-{port_hi} 无空闲端口，跳过"
+        return (
+            f"Deploy clone portal: no free port in {port_lo}-{port_hi}, skipped"
+            if en
+            else f"部署克隆门户：{port_lo}-{port_hi} 无空闲端口，跳过"
+        )
 
     entry = {}
     for e in template.services_json or []:
@@ -125,7 +148,7 @@ def _deploy_latest_clone(db: Any, params: dict[str, Any]) -> str:
             entry = dict(e)
             break
     if not entry.get("artifact_path"):
-        return "部署克隆门户：模板缺少 artifact，跳过"
+        return "Deploy clone portal: template has no artifact, skipped" if en else "部署克隆门户：模板缺少 artifact，跳过"
     entry["deploy_port"] = port
     entry["deploy_route"] = "/"
     entry["enabled"] = True
@@ -141,6 +164,8 @@ def _deploy_latest_clone(db: Any, params: dict[str, Any]) -> str:
         port, "/", entry.get("artifact_path"),
         template_id=template.id, node_id=node.id, template_name=template.name,
     )
+    if en:
+        return f"Deploy clone portal: template '{_tr(template.name)}' live on :{port} (download actions = platform-managed stagers)"
     return f"部署克隆门户：模板《{template.name}》已上线 :{port}（下载动作 = 平台化上线程序）"
 
 
@@ -161,12 +186,17 @@ def apply_playbook(db: Any, playbook_id: str, actor: str,
     for other planes are skipped, "global" steps (recruited-agent tasking)
     always run. Without a target every step applies (previous behavior).
     """
+    en = _en()
     playbook = get_playbook(playbook_id)
     if not playbook:
         return {"ok": False, "error": "playbook not found"}
     if target and target not in playbook["targets"]:
         return {"ok": False,
-                "error": f"{HONEYPOT_TYPE_LABELS.get(target, target)} 不在该剧本的适用范围"}
+                "error": (
+                    f"{_tr(HONEYPOT_TYPE_LABELS.get(target, target))} is not in scope for this playbook"
+                    if en
+                    else f"{HONEYPOT_TYPE_LABELS.get(target, target)} 不在该剧本的适用范围"
+                )}
 
     applied: list[str] = []
     skipped = 0
@@ -182,7 +212,7 @@ def apply_playbook(db: Any, playbook_id: str, actor: str,
 
             current = get_runtime_config(db)
             if current.enabled and current.footer_enabled:
-                applied.append("Portal 反制：已处于启用状态")
+                applied.append("Portal counter: already enabled" if en else "Portal 反制：已处于启用状态")
                 continue
             save_config(
                 db,
@@ -193,7 +223,7 @@ def apply_playbook(db: Any, playbook_id: str, actor: str,
                 heartbeat_interval=current.heartbeat_interval,
                 register_max_per_ip_hour=current.register_max_per_ip_hour,
             )
-            applied.append("Portal 反制：已启用")
+            applied.append("Portal counter: enabled" if en else "Portal 反制：已启用")
         elif action == "start_service":
             from app.models.service import ServiceCatalog
             from app.services.honeypot_services import is_running, start_service
@@ -204,21 +234,37 @@ def apply_playbook(db: Any, playbook_id: str, actor: str,
                     ServiceCatalog.service_key == key)
             )
             if row is None:
-                applied.append(f"服务 {key}：未在目录中注册，跳过")
+                applied.append(
+                    f"Service {key}: not registered in catalog, skipped"
+                    if en
+                    else f"服务 {key}：未在目录中注册，跳过"
+                )
                 continue
             if is_running(key):
-                applied.append(f"服务 {key}：已在运行")
+                applied.append(f"Service {key}: already running" if en else f"服务 {key}：已在运行")
                 continue
             try:
                 if start_service(key, row.default_port):
                     row.status = "running"
                     db.add(row)
                     db.commit()
-                    applied.append(f"服务 {key}：已启动 :{row.default_port}")
+                    applied.append(
+                        f"Service {key}: started :{row.default_port}"
+                        if en
+                        else f"服务 {key}：已启动 :{row.default_port}"
+                    )
                 else:
-                    applied.append(f"服务 {key}：无可用引擎或已运行")
+                    applied.append(
+                        f"Service {key}: no available engine or already running"
+                        if en
+                        else f"服务 {key}：无可用引擎或已运行"
+                    )
             except OSError:
-                applied.append(f"服务 {key}：端口 {row.default_port} 被占用，启动失败")
+                applied.append(
+                    f"Service {key}: port {row.default_port} is in use, failed to start"
+                    if en
+                    else f"服务 {key}：端口 {row.default_port} 被占用，启动失败"
+                )
         elif action == "task_recruited":
             from sqlalchemy import or_, select
 
@@ -250,13 +296,21 @@ def apply_playbook(db: Any, playbook_id: str, actor: str,
                     created_by=actor,
                 )
                 count += 1
-            applied.append(f"任务下发：已向 {count} 个上线主体投递 NL 指令")
+            applied.append(
+                f"Task dispatch: sent NL directives to {count} online subjects"
+                if en
+                else f"任务下发：已向 {count} 个上线主体投递 NL 指令"
+            )
         elif action == "deploy_clone":
             applied.append(_deploy_latest_clone(db, params))
 
-    result = {"ok": True, "playbook": playbook["name"], "applied": applied}
+    result = {"ok": True, "playbook": _tr(playbook["name"]) if en else playbook["name"], "applied": applied}
     if target:
-        result["target"] = HONEYPOT_TYPE_LABELS.get(target, target)
+        result["target"] = _tr(HONEYPOT_TYPE_LABELS.get(target, target)) if en else HONEYPOT_TYPE_LABELS.get(target, target)
         if skipped:
-            result["applied"].append(f"已按目标 {result['target']} 跳过 {skipped} 个不相关步骤")
+            result["applied"].append(
+                f"Skipped {skipped} unrelated steps for target {result['target']}"
+                if en
+                else f"已按目标 {result['target']} 跳过 {skipped} 个不相关步骤"
+            )
     return result

@@ -68,12 +68,17 @@ def _drop(key: str) -> None:
 def validate_admin_path(value: str) -> str | None:
     """Return an error message for invalid paths, or None when acceptable."""
     v = (value or "").strip().strip("/").lower()
+    from app.services.i18n import current_lang, translate
+
+    en = current_lang() == "en"
     if not v:
-        return "访问路径不能为空"
+        msg = "访问路径不能为空"
+        return translate(msg) if en else msg
     if not _PATH_RE.fullmatch(v):
-        return "仅允许小写字母、数字与连字符，长度 3-49，且以字母或数字开头"
+        msg = "仅允许小写字母、数字与连字符，长度 3-49，且以字母或数字开头"
+        return translate(msg) if en else msg
     if v in RESERVED_ADMIN_PATHS:
-        return f"「{v}」为系统保留路径，不能使用"
+        return f"\"{v}\" is a reserved system path and cannot be used" if en else f"「{v}」为系统保留路径，不能使用"
     return None
 
 

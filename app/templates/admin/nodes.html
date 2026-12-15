@@ -1382,7 +1382,7 @@
       <div class="nd-name">
         <span class="nd-os">{{ icon(name='server', class_name='ui-icon ui-icon-sm') }}</span>
         <span class="nd-name-text">
-          <a class="nd-name-main" href="/admin/nodes/{{ node.id }}">{{ node.name }}</a>
+          <a class="nd-name-main" href="/admin/nodes/{{ node.id }}">{{ _(node.name) }}</a>
           <span class="nd-name-sub"><code>{{ node.node_type }}</code>{% if node.is_builtin %} <span class="pill">{{ _('内置') }}</span>{% endif %}</span>
         </span>
       </div>
@@ -1400,7 +1400,7 @@
       <span class="nd-status {{ node.status }}">{{ node.status|status_zh }}</span>
       <div class="nd-actions">
         <form method="post" action="/admin/nodes/{{ node.id }}/template">
-          <select name="template_id">{% for t in templates_list %}<option value="{{ t.id }}" {% if node.template_id == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
+          <select name="template_id">{% for t in templates_list %}<option value="{{ t.id }}" {% if node.template_id == t.id %}selected{% endif %}>{{ _(t.name) }}</option>{% endfor %}</select>
           <button type="submit" class="secondary">{{ _('应用模板') }}</button>
         </form>
         <form method="post" action="/admin/nodes/{{ node.id }}/status">
@@ -1427,7 +1427,7 @@
 <form method="post" action="/admin/nodes" class="stack">
   <div class="grid-2"><input name="name" placeholder="{{ _('节点名称') }}" required><select name="node_type"><option value="remote">{{ _('远程节点') }}</option><option value="embedded">{{ _('内置节点') }}</option></select></div>
   <div class="grid-2"><input name="listen_address" placeholder="{{ _('监听地址') }}" value="127.0.0.1" required><input name="callback_address" placeholder="{{ _('回连地址') }}" value="127.0.0.1" required></div>
-  <select name="template_id"><option value="">{{ _('不指定模板') }}</option>{% for item in templates_list %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select>
+  <select name="template_id"><option value="">{{ _('不指定模板') }}</option>{% for item in templates_list %}<option value="{{ item.id }}">{{ _(item.name) }}</option>{% endfor %}</select>
   <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
     <button type="button" class="secondary" data-modal-close>{{ _('取消') }}</button>
     <button type="submit">{{ _('新增节点') }}</button>

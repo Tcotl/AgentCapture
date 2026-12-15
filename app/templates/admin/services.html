@@ -102,7 +102,7 @@
   <form method="post" action="/admin/services/playbook/apply" style="display:inline-flex;gap:8px;align-items:center;margin:0">
     <select name="playbook_id" style="width:auto;min-width:200px">
       <option value="">{{ _( '选择反制剧本…' ) }}</option>
-      {% for pb in playbooks %}<option value="{{ pb.id }}">{{ pb.name }}</option>{% endfor %}
+      {% for pb in playbooks %}<option value="{{ pb.id }}">{{ _(pb.name) }}</option>{% endfor %}
     </select>
     <button type="submit" class="primary btn-sm">{{ _( '一键应用' ) }}</button>
   </form>
@@ -111,17 +111,17 @@
 
 {% if applied %}
 <div class="panel page-banner success">
-  <div class="panel-header"><div><p style="color: var(--success, #34d399); margin: 0;">{{ applied }}</p></div></div>
+  <div class="panel-header"><div><p style="color: var(--success, #34d399); margin: 0;">{{ _(applied) }}</p></div></div>
 </div>
 {% endif %}
 {% if hp_ok %}
 <div class="panel page-banner success">
-  <div class="panel-header"><div><p style="color: var(--success, #34d399); margin: 0;">{{ hp_ok }}</p></div></div>
+  <div class="panel-header"><div><p style="color: var(--success, #34d399); margin: 0;">{{ _(hp_ok) }}</p></div></div>
 </div>
 {% endif %}
 {% if error %}
 <div class="panel page-banner error">
-  <div class="panel-header"><div><p style="color: var(--danger, #fb7185); margin: 0;">{{ error }}</p></div></div>
+  <div class="panel-header"><div><p style="color: var(--danger, #fb7185); margin: 0;">{{ _(error) }}</p></div></div>
 </div>
 {% endif %}
 
@@ -163,7 +163,7 @@
             <tr>
               <td><input type="checkbox" class="bulk-check" value="{{ item.id }}" style="cursor:pointer"></td>
               <td class="sv-key-cell"><code>{{ item.service_key }}</code></td>
-              <td><strong>{{ item.name }}</strong></td>
+              <td><strong>{{ _(item.name) }}</strong></td>
               <td><span class="pill">{{ item.category }}</span></td>
               <td>{{ item.protocols_json|join(', ') }}</td>
               <td class="sv-port-cell">

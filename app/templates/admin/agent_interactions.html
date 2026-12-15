@@ -57,9 +57,9 @@
             {% set inj_success = payload.get('injection_success') or item.token_echo or (item.event_type == 'agent_verification' and payload.get('verified')) %}
             {% set inj_attempt = item.event_type in ['agent_interaction', 'agent_verification'] or 'agent_injected' in (sigs|join(' ')) %}
             {% if inj_success %}
-            <span class="badge badge-danger" style="cursor:default" title="{{ _('Agent 回连并泄露信息/环境') if payload.get('injection_success') else (_('蜜标令牌回显命中') if item.token_echo else _('合规验证通过')) }}">成功</span>
+            <span class="badge badge-danger" style="cursor:default" title="{{ _('Agent 回连并泄露信息/环境') if payload.get('injection_success') else (_('蜜标令牌回显命中') if item.token_echo else _('合规验证通过')) }}">{{ _('成功') }}</span>
             {% elif inj_attempt %}
-            <span class="badge badge-warning" style="cursor:default" title="{{ _('Agent 回连但未泄露信息') if item.event_type in ['agent_interaction','agent_verification'] else _('已注入但未捕获回显或蜜标命中') }}">失败</span>
+            <span class="badge badge-warning" style="cursor:default" title="{{ _('Agent 回连但未泄露信息') if item.event_type in ['agent_interaction','agent_verification'] else _('已注入但未捕获回显或蜜标命中') }}">{{ _('失败') }}</span>
             {% else %}<span class="text-muted">-</span>{% endif %}
           </td>
           <td>

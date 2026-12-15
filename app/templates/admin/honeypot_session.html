@@ -13,7 +13,7 @@
   <div class="panel" style="padding:16px"><p class="muted" style="font-size:12px;margin:0 0 6px">{{ _( '认证尝试 / 命令' ) }}</p><code style="font-size:15px">{{ row.auth_attempts }} / {{ row.command_count }}</code></div>
   <div class="panel" style="padding:16px"><p class="muted" style="font-size:12px;margin:0 0 6px">{{ _('时长 / 状态') }}</p>
     <code style="font-size:15px">{{ (duration_s // 60).__str__() + 'm' + (duration_s % 60).__str__() + 's' }}</code>
-    {% if row.status == 'active' %}{{ badge('进行中', 'success') }}{% else %}{{ badge(_('已结束'), 'muted') }}{% endif %}
+    {% if row.status == 'active' %}{{ badge(_('进行中'), 'success') }}{% else %}{{ badge(_('已结束'), 'muted') }}{% endif %}
   </div>
 </div>
 

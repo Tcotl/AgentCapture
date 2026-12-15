@@ -1,8 +1,10 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, section_header, metric_card, badge, modal_dialog with context %}
 {% block content %}
-{{ page_header('CF', _('功能性伪装反制'), _('Developer API 伪装通道的运营配置：总开关、页脚展示、心跳节奏与注册限速。变更实时生效（≤5s），无需重启。'), actions='<button type="button" class="chip" id="pc-quick-toggle" data-enabled="{{ \'1\' if config.enabled else \'0\' }}" style="margin-right:8px">{{ \'停用通道\' if config.enabled else \'启用通道\' }}</button>'
-              ~ '<button type="button" class="chip primary" data-modal-open="portal-config-modal">编辑配置</button>') }}
+{% set pc_toggle_text = _('停用通道') if config.enabled else _('启用通道') %}
+{% set pc_edit_text = _('编辑配置') %}
+{{ page_header('CF', _('功能性伪装反制'), _('Developer API 伪装通道的运营配置：总开关、页脚展示、心跳节奏与注册限速。变更实时生效（≤5s），无需重启。'), actions='<button type="button" class="chip" id="pc-quick-toggle" data-enabled="{{ \'1\' if config.enabled else \'0\' }}" style="margin-right:8px">' ~ pc_toggle_text ~ '</button>'
+              ~ '<button type="button" class="chip primary" data-modal-open="portal-config-modal">' ~ pc_edit_text ~ '</button>') }}
 
 {% if saved %}
 <div class="panel page-banner" style="border-left:3px solid var(--success,#34d399)">
@@ -43,7 +45,7 @@
       <p style="margin:4px 0">{{ _( '· 三级链路：' ) }}<code>GET /portal/api/content?ticket=</code> → <code>GET|POST /portal/api/client-register</code> → <code>POST /portal/api/client-heartbeat</code>{{ _( '（合并往返：签到 + 交结果 + 领任务）' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 端点位于 observe-only 前缀' ) }} <code>/portal/</code>{{ _( '，永不 challenge / isolate / block' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 收编归因：' ) }}<code>recruit_src</code> {{ _( '= 会话蜜标令牌，C2 名册可回溯初始浏览会话' ) }}</p>
-      <p style="margin:4px 0">{{ _( '· 配置读取走 5 秒 TTL 缓存；最近更新：' ) }}<span id="pc-updated">{{ config.updated_at | dt('%m-%d %H:%M') if config.updated_at else '-' }}</span>（{{ config.updated_by }}）</p>
+      <p style="margin:4px 0">{{ _( '· 配置读取走 5 秒 TTL 缓存；最近更新：' ) }}<span id="pc-updated">{{ config.updated_at | dt('%m-%d %H:%M') if config.updated_at else '-' }}</span>({{ config.updated_by }})</p>
       <p style="margin:4px 0">{{ _( '· 统计自动刷新：10s' ) }} <span class="chip" id="pc-stats-toggle" style="cursor:pointer;margin-left:4px">{{ _( '开' ) }}</span></p>
     </div>
   </section>
@@ -53,11 +55,11 @@
 <form method="post" action="/admin/portal" class="stack" id="pc-form">
   <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
     <input type="checkbox" name="enabled" id="pc-enabled" {% if config.enabled %}checked{% endif %}>
-    启用功能性伪装反制（页脚 Developer API + Portal 端点 + 收编）
+    {{ _('启用功能性伪装反制（页脚 Developer API + Portal 端点 + 收编）') }}
   </label>
   <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
     <input type="checkbox" name="footer_enabled" id="pc-footer" {% if config.footer_enabled %}checked{% endif %}>
-    在公开页面渲染 Developer API 文档段（关闭后端点仍可用，仅停止新引流）
+    {{ _('在公开页面渲染 Developer API 文档段（关闭后端点仍可用，仅停止新引流）') }}
   </label>
   <label class="field-label"><span>{{ _( '页脚标题（对外可见文案）' ) }}</span>
     <input name="footer_title" id="pc-title" value="{{ config.footer_title }}" maxlength="120" placeholder="Developer API">
@@ -134,7 +136,7 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
   var quickBtn = document.getElementById('pc-quick-toggle');
   if (quickBtn) quickBtn.addEventListener('click', function () {
     var target = !currentConfig.enabled;
-    if (!target && !confirm('关闭总开关后：\\n· 公开页面不再展示 Developer API 页脚\\n· /portal/api/* 全部返回 404\\n\\n确认关闭？')) return;
+    if (!target && !confirm({{ _('关闭总开关后：\n· 公开页面不再展示 Developer API 页脚\n· /portal/api/* 全部返回 404\n\n确认关闭？') | tojson }})) return;
     quickBtn.disabled = true;
     fetch('/api/admin/portal', {
       method: 'POST',
@@ -144,11 +146,11 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
       quickBtn.disabled = false;
       if (d.status === 'ok') {
         currentConfig = Object.assign(currentConfig, d.config);
-        quickBtn.textContent = d.config.enabled ? '停用通道' : '启用通道';
+        quickBtn.textContent = d.config.enabled ? {{ _('停用通道') | tojson }} : {{ _('启用通道') | tojson }};
         quickBtn.dataset.enabled = d.config.enabled ? '1' : '0';
-        showToast(d.config.enabled ? '通道已启用 · 即时生效' : '通道已停用 · 端点返回 404');
-      } else { showToast('操作失败', 'err'); }
-    }).catch(function () { quickBtn.disabled = false; showToast('网络错误', 'err'); });
+        showToast(d.config.enabled ? {{ _('通道已启用 · 即时生效') | tojson }} : {{ _('通道已停用 · 端点返回 404') | tojson }});
+      } else { showToast({{ _('操作失败') | tojson }}, 'err'); }
+    }).catch(function () { quickBtn.disabled = false; showToast({{ _('网络错误') | tojson }}, 'err'); });
   });
 
   // ---- toast ----
@@ -212,12 +214,12 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
           hbEl.value = c.heartbeat_interval; capEl.value = c.register_max_per_ip_hour;
           var upd = document.getElementById('pc-updated');
           if (upd && c.updated_at) upd.textContent = c.updated_at.slice(5, 16).replace('T', ' ');
-          showToast('已保存 · 即时生效（≤5s）', 'ok');
+          showToast({{ _('已保存 · 即时生效（≤5s）') | tojson }}, 'ok');
           setTimeout(function () {
             acModal.close('portal-config-modal');
           }, 500);
         } else {
-          showToast('保存失败: ' + (res.d.error || 'unknown'), 'err');
+          showToast({{ _('保存失败: ') | tojson }} + (res.d.error || 'unknown'), 'err');
         }
       }).catch(function () {
         saveBtn.disabled = false;
@@ -240,11 +242,11 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
   function setStats(on) {
     if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
     if (on) statsTimer = setInterval(pollStats, 10000);
-    toggle.textContent = on ? '开' : '关';
+    toggle.textContent = on ? {{ _('开') | tojson }} : {{ _('关') | tojson }};
     toggle.style.color = on ? 'var(--theme-accent)' : '';
   }
   toggle.addEventListener('click', function () {
-    setStats(toggle.textContent === '关');
+    setStats(toggle.textContent === {{ _('关') | tojson }});
   });
   setStats(true);
 
@@ -252,13 +254,13 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
   var copyBtn = document.getElementById('pc-copy-btn');
   if (copyBtn) copyBtn.addEventListener('click', function () {
     // Portal API is served by the web honeypot (port 48777), not the console.
-    var url = location.protocol + '//' + location.hostname + ':48777/portal/api/content?ticket=<会话蜜标令牌>';
+    var url = location.protocol + '//' + location.hostname + ':48777/portal/api/content?ticket=<' + {{ _('会话蜜标令牌') | tojson }} + '>';
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(url).then(function () { showToast('URL 已复制', 'ok'); });
+      navigator.clipboard.writeText(url).then(function () { showToast({{ _('URL 已复制') | tojson }}, 'ok'); });
     } else {
       var ta = document.createElement('textarea');
       ta.value = url; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); showToast('URL 已复制', 'ok'); } catch (_) {}
+      try { document.execCommand('copy'); showToast({{ _('URL 已复制') | tojson }}, 'ok'); } catch (_) {}
       document.body.removeChild(ta);
     }
   });

@@ -597,7 +597,7 @@ EN = {
     " 自动标签": " auto tags",
     "自动标签：": "Auto tags: ",
     "标签（可选）": "Tags (optional)",
-    "标签，如 生产,公网,OA": "Tags, e.g. 生产,公网,OA",
+    "标签，如 生产,公网,OA": "Tags, e.g. prod,public,OA",
     "标签": "Tags",
     " 标签": " tags",
     " 按事件量排序 · 自动标签：AI Agent / 凭证尝试 / 蜜饵命中 / 高危 / 回头客": "Sorted by event volume · auto tags: AI agent / credential attempts / decoy hits / high risk / repeat",

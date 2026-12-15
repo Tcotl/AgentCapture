@@ -5,7 +5,7 @@
 
 {% if error %}
 <div class="panel page-banner error">
-  <div class="panel-header"><div><p style="color: var(--danger, #fb7185); margin: 0;">{{ error }}</p></div></div>
+  <div class="panel-header"><div><p style="color: var(--danger, #fb7185); margin: 0;">{{ _(error) }}</p></div></div>
 </div>
 {% endif %}
 
@@ -134,7 +134,7 @@
               {% elif item.channel_type == 'dingtalk' %}
                 <code>{{ item.config_json.get('webhook_url', '—') }}</code>
                 {% if item.config_json.get('sign_secret') %}<br><small class="muted">sign_secret: ●●●●●●●●</small>{% endif %}
-                {% if item.config_json.get('at_all') == 'true' or item.config_json.get('at_all') == true %}<br>{{ badge('@ 所有人', 'info') }}{% endif %}
+                {% if item.config_json.get('at_all') == 'true' or item.config_json.get('at_all') == true %}<br>{{ badge(_('@ 所有人'), 'info') }}{% endif %}
                 {% if item.config_json.get('at_mobiles') %}<br><small class="muted">@ {{ item.config_json.at_mobiles }}</small>{% endif %}
               {% elif item.channel_type == 'feishu' %}
                 <code>{{ item.config_json.get('webhook_url', '—') }}</code>

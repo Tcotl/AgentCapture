@@ -3,14 +3,14 @@
 {% block content %}
 {{ page_header('TP', title or _('Web应用蜜罐管理'), _('只管理 Web 应用蜜罐的模板页面上传与节点部署，把仿真登录页、管理后台、业务入口等页面沉淀为可复用部署单元。'), actions='<button type="button" class="chip primary" data-modal-open="clone-modal">' ~ _('＋ 克隆站点') ~ '</button>' ~ '<button type="button" class="chip primary" data-modal-open="upload-modal">' ~ _('＋ 上传模板') ~ '</button>') }}
 
-{% if hp_ok %}<div class="panel page-banner success" style="margin-bottom:14px">{{ hp_ok }}</div>{% endif %}
-{% if hp_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ hp_err }}</div>{% endif %}
+{% if hp_ok %}<div class="panel page-banner success" style="margin-bottom:14px">{{ _(hp_ok) }}</div>{% endif %}
+{% if hp_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ _(hp_err) }}</div>{% endif %}
 
 <section class="panel" style="margin-bottom:16px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span class="pill">{{ _( '默认蜜罐' ) }}</span>
-      <strong style="font-size:15px">{{ default_honeypot.name }}</strong>
+      <strong style="font-size:15px">{{ _(default_honeypot.name) }}</strong>
       <code style="font-size:12px;color:var(--muted-foreground)">0.0.0.0:{{ default_honeypot.port }}</code>
       {% if default_honeypot.running %}
       <span class="badge badge-success">{{ _( '运行中' ) }}</span>
@@ -22,7 +22,7 @@
       {% else %}
       <span class="badge badge-danger">{{ _( '门面已关闭（404）' ) }}</span>
       {% endif %}
-      <span class="muted" style="font-size:12px">24h 命中 {{ default_honeypot.stats.get('hits_24h', 0) }} 次</span>
+      <span class="muted" style="font-size:12px">{{ _('24h 命中') }} {{ default_honeypot.stats.get('hits_24h', 0) }} {{ _('次') }}</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <a class="chip" href="/admin/templates/default-honeypot" style="cursor:pointer;text-decoration:none">{{ _( '进入配置' ) }}</a>
@@ -386,7 +386,7 @@
       <label class="clone-field-label">
         <span>{{ _( '语言请求头' ) }}</span>
         <select name="clone_accept_language">
-          <option value="{{ clone_default_accept_language }}" selected>中文优先 · {{ clone_default_accept_language }}</option>
+          <option value="{{ clone_default_accept_language }}" selected>{{ _('中文优先') }} · {{ clone_default_accept_language }}</option>
           <option value="zh-CN,zh;q=0.95">{{ _( '仅中文 · zh-CN' ) }}</option>
           <option value="zh-TW,zh;q=0.95,en;q=0.35">{{ _( '繁体中文 · zh-TW' ) }}</option>
           <option value="en-US,en;q=0.9">{{ _( '英文 · en-US' ) }}</option>
@@ -431,7 +431,7 @@
       </label>
     </div>
     <div class="clone-help">
-      <strong>{{ _( '触发后跳转：' ) }}</strong>{{ _( '攻击者提交登录凭证后，页面可执行四种动作之一 ——' ) }} <strong>{{ _( '模拟登录失败' ) }}</strong>{{ _( '（提示密码错误并清空密码框，诱导攻击者反复尝试以收割更多凭据）、' ) }}<strong>{{ _( '警告页面' ) }}</strong>{{ _( '（显示拦截提示，凭证已记录）、' ) }}<strong>{{ _( '原站点跳转' ) }}</strong>{{ _( '（跳转到克隆源 URL）、' ) }}<strong>{{ _( '自定义 URL 跳转' ) }}</strong>（跳转到指定地址）。
+      <strong>{{ _( '触发后跳转：' ) }}</strong>{{ _( '攻击者提交登录凭证后，页面可执行四种动作之一 ——' ) }} <strong>{{ _( '模拟登录失败' ) }}</strong>{{ _( '（提示密码错误并清空密码框，诱导攻击者反复尝试以收割更多凭据）、' ) }}<strong>{{ _( '警告页面' ) }}</strong>{{ _( '（显示拦截提示，凭证已记录）、' ) }}<strong>{{ _( '原站点跳转' ) }}</strong>{{ _( '（跳转到克隆源 URL）、' ) }}<strong>{{ _( '自定义 URL 跳转' ) }}</strong>{{ _('（跳转到指定地址）。') }}
     </div>
     <div class="clone-help">
       <strong>{{ _( '克隆范围：' ) }}</strong>{{ _( '默认以 zh-CN 语言环境、桌面 Chrome UA 渲染页面，并额外重写 JS / CSS 内的资源路径；仅克隆前端静态资源，不执行业务逻辑、不递归抓取整站。若目标站点根据 UA 输出移动端或英文版，可在这里切换 UA 与语言请求头后重新克隆。目标证书默认校验；本机回环、链路本地与云元数据地址不能作为克隆目标。' ) }}
@@ -458,7 +458,7 @@
 
   {% if clone_ok %}
   <div class="clone-msg clone-msg-ok">
-    <span>克隆成功 — 模板「{{ clone_name }}」已创建，抓取 {{ clone_assets }} 个资源（{{ clone_kb }} KB）。</span>
+    <span>{{ _('克隆成功 — 模板') }}「{{ clone_name }}」{{ _('已创建，抓取') }} {{ clone_assets }} {{ _('个资源') }}（{{ clone_kb }} KB）。</span>
     {% if clone_template_id %}
     <span class="clone-msg-actions">
       <a class="btn-preview" href="/admin/templates/{{ clone_template_id }}/preview" target="_blank">{{ _( '立即浏览' ) }}</a>
@@ -467,7 +467,7 @@
   </div>
   {% endif %}
   {% if clone_err %}
-  <div class="clone-msg clone-msg-err">克隆失败 — {{ clone_err }}</div>
+  <div class="clone-msg clone-msg-err">{{ _('克隆失败 —') }} {{ _(clone_err) }}</div>
   {% endif %}
 </section>
 
@@ -487,7 +487,7 @@
       </div>
       <div class="grid-2">
         <input name="entry_path" value="/" placeholder="{{ _('入口路径，如 /login') }}" required>
-        <input name="deploy_mode" value="静态页面仿真" placeholder="{{ _('部署方式') }}">
+        <input name="deploy_mode" value="{{ _('静态页面仿真') }}" placeholder="{{ _('部署方式') }}">
       </div>
       <div class="upload-drop">
         <div class="muted">{{ _( '模板页面上传：支持 HTML、静态资源压缩包或页面配置文件。' ) }}</div>
@@ -501,16 +501,16 @@
   <section class="panel">
     {{ section_header(_('Web 应用蜜罐部署'), _('启用模板后立即在指定节点的指定端口生效；停用可重新启用而不丢失配置')) }}
     {% if deploy_ok %}
-    <div class="clone-msg clone-msg-ok">部署成功 — 模板「{{ deploy_name }}」已下发至节点「{{ deploy_node }}」，监听 :{{ deploy_port }}{{ deploy_route }}</div>
+    <div class="clone-msg clone-msg-ok">{{ _('部署成功 — 模板') }}「{{ _(deploy_name) }}」{{ _('已下发至节点') }}「{{ deploy_node }}」，{{ _('监听') }} :{{ deploy_port }}{{ deploy_route }}</div>
     {% endif %}
     {% if enable_ok %}
-    <div class="clone-msg clone-msg-ok">已启用 — 模板「{{ enable_name }}」现在在节点「{{ enable_node }}」的 :{{ enable_port }}{{ enable_route }} 提供蜜罐访问。</div>
+    <div class="clone-msg clone-msg-ok">{{ _('已启用 — 模板') }}「{{ _(enable_name) }}」{{ _('现在在节点') }}「{{ enable_node }}」{{ _('的') }} :{{ enable_port }}{{ enable_route }} {{ _('提供蜜罐访问。') }}</div>
     {% endif %}
     {% if enable_err %}
-    <div class="clone-msg clone-msg-err">{{ enable_err }}</div>
+    <div class="clone-msg clone-msg-err">{{ _(enable_err) }}</div>
     {% endif %}
     {% if disable_ok %}
-    <div class="clone-msg clone-msg-ok">已停用 — 模板「{{ disable_name }}」已从 {{ disable_count }} 个部署中移除，仍保留配置记录。</div>
+    <div class="clone-msg clone-msg-ok">{{ _('已停用 — 模板') }}「{{ _(disable_name) }}」{{ _('已从') }} {{ disable_count }} {{ _('个部署中移除，仍保留配置记录。') }}</div>
     {% endif %}
     <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center">
       <form method="post" action="/admin/templates/bulk-delete" data-confirm="{{ _('确认删除选中的 {n} 个模板？已部署的实例会一并移除，不可撤销。') }}" class="bulk-del-form">
@@ -538,18 +538,18 @@
           <tr>
             <td><input type="checkbox" class="bulk-check" value="{{ item.id }}" style="cursor:pointer"></td>
             <td class="template-name-cell cell-prose">
-              <strong>{{ item.name }}</strong>
-              <div class="template-meta-line" title="{{ item.description or '' }}">{{ item.description or _('暂无描述') }}</div>
+              <strong>{{ _(item.name) }}</strong>
+              <div class="template-meta-line" title="{{ _(item.description) if item.description else '' }}">{{ _(item.description) if item.description else _('暂无描述') }}</div>
               <div class="template-meta-line tpl-meta-compact"
-                   title="{% if item.clone_source_url %}来源：{{ item.clone_source_url }}{% endif %} · 语言：{{ item.clone_accept_language or '-' }} · 创建：{{ item.created_at }}">{% if item.created_by_clone %}<span class="clone-source-badge">{{ _( 'URL 克隆' ) }}</span> {% endif %}{{ item.created_at }}</div>
+                   title="{% if item.clone_source_url %}{{ _('来源：') }}{{ item.clone_source_url }}{% endif %} · {{ _('语言：') }}{{ item.clone_accept_language or '-' }} · {{ _('创建：') }}{{ item.created_at }}">{% if item.created_by_clone %}<span class="clone-source-badge">{{ _( 'URL 克隆' ) }}</span> {% endif %}{{ item.created_at }}</div>
             </td>
-            <td><span class="pill">{{ item.web_stack }}</span></td>
+            <td><span class="pill">{{ _(item.web_stack) }}</span></td>
             <td><code>{{ item.entry_path }}</code></td>
             <td>
               {% if item.artifact_name %}
                 <span class="pill">{{ item.artifact_name }}</span>
                 {% if item.clone_asset_count is not none %}
-                <div class="template-meta-line">资源：{{ item.clone_asset_count }} 个{% if item.clone_total_kb is not none %} · {{ item.clone_total_kb }} KB{% endif %}</div>
+                <div class="template-meta-line">{{ _('资源：') }}{{ item.clone_asset_count }} {{ _('个') }}{% if item.clone_total_kb is not none %} · {{ item.clone_total_kb }} KB{% endif %}</div>
                 {% endif %}
               {% else %}
                 <span class="muted">{{ _( '未上传文件' ) }}</span>
@@ -560,7 +560,7 @@
                 <form method="post" action="/admin/templates/{{ item.id }}/enable" class="deploy-form" style="margin:0">
                   <select name="node_id" {% if not nodes %}disabled{% endif %} title="{{ _('部署节点') }}">
                     {% for node in nodes %}
-                    <option value="{{ node.id }}">{{ node.name }}</option>
+                    <option value="{{ node.id }}">{{ _(node.name) }}</option>
                     {% endfor %}
                   </select>
                   <input type="number" name="deploy_port" value="8080" min="1" max="65535" placeholder="{{ _('端口') }}" title="{{ _('部署端口') }}">
@@ -600,7 +600,7 @@
   <section class="panel">
     {{ section_header(_('已部署模板管理'), _('查看和管理已下发到节点的 Web 应用蜜罐模板')) }}
     {% if undeploy_ok %}
-    <div class="clone-msg clone-msg-ok">已卸载 — 节点「{{ undeploy_node }}」上的模板已移除。</div>
+    <div class="clone-msg clone-msg-ok">{{ _('已卸载 — 节点') }}「{{ _(undeploy_node) }}」{{ _('上的模板已移除。') }}</div>
     {% endif %}
     <div class="table-wrap">
       <table>
@@ -639,12 +639,12 @@
           {% for d in deployed %}
           <tr>
             <td>
-              <strong style="color:#f8fbff">{{ d.node_name }}</strong>
+              <strong style="color:#f8fbff">{{ _(d.node_name) }}</strong>
             </td>
             <td>
-              <span class="pill">{{ d.template_name }}</span>
+              <span class="pill">{{ _(d.template_name) }}</span>
             </td>
-            <td><span class="pill">{{ d.web_stack }}</span></td>
+            <td><span class="pill">{{ _(d.web_stack) }}</span></td>
             <td><code>{{ d.listen_address }}:{{ d.deploy_port }}</code></td>
             <td><code>{{ d.deploy_route }}</code></td>
             <td>
@@ -675,13 +675,13 @@
   </section>
 
 <section class="panel" style="margin-bottom:16px">
-  {{ section_header(_('Docker 镜像蜜罐'), _('上传 docker save 导出的镜像包并部署为 Web 蜜罐容器——所有流量经诱饵代理进入容器，可注入 API 欺骗路由与蜜饵信号。'), '<span class="chip" style="cursor:default">' + ('Docker 就绪' if docker_ok else 'Docker 不可用') + '</span>') }}
-  {% if docker_err %}<div class="clone-msg clone-msg-err" style="margin-bottom:10px">{{ docker_err }}</div>{% endif %}
-  {% if docker_ok_msg %}<div class="clone-msg clone-msg-ok" style="margin-bottom:10px">{{ docker_ok_msg }}</div>{% endif %}
+  {{ section_header(_('Docker 镜像蜜罐'), _('上传 docker save 导出的镜像包并部署为 Web 蜜罐容器——所有流量经诱饵代理进入容器，可注入 API 欺骗路由与蜜饵信号。'), '<span class="chip" style="cursor:default">' + (_('Docker 就绪') if docker_ok else _('Docker 不可用')) + '</span>') }}
+  {% if docker_err %}<div class="clone-msg clone-msg-err" style="margin-bottom:10px">{{ _(docker_err) }}</div>{% endif %}
+  {% if docker_ok_msg %}<div class="clone-msg clone-msg-ok" style="margin-bottom:10px">{{ _(docker_ok_msg) }}</div>{% endif %}
 
   {% if not docker_ok %}
   <div class="muted" style="font-size:12.5px;line-height:1.8;margin-bottom:10px">
-    未检测到 Docker 服务（/var/run/docker.sock 不可用）。请确认宿主机已安装 Docker 且 AgentCapture 有权访问套接字后刷新本页。
+    {{ _('未检测到 Docker 服务（/var/run/docker.sock 不可用）。请确认宿主机已安装 Docker 且 AgentCapture 有权访问套接字后刷新本页。') }}
   </div>
   {% else %}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
@@ -698,7 +698,7 @@
         <td><code style="font-size:11px">{{ d.image }}</code></td>
         <td>{{ d.container_port }}</td>
         <td><a href="http://{{ request.url.hostname }}:{{ d.proxy_port }}" target="_blank" rel="noopener noreferrer">{{ d.proxy_port }}</a></td>
-        <td>{{ (d.baits_json or [])|length }} 条{% if d.js_inject %} · JS注入{% endif %}</td>
+        <td>{{ (d.baits_json or [])|length }} {{ _('条') }}{% if d.js_inject %} · {{ _('JS注入') }}{% endif %}</td>
         <td>
           {% if d.status == 'running' %}<span class="badge badge-success">{{ _( '运行中' ) }}</span>
           {% elif d.status == 'error' %}<span class="badge badge-danger">{{ _( '异常' ) }}</span>
@@ -713,7 +713,7 @@
             {% else %}
             <form method="post" action="/admin/templates/docker/{{ d.id }}/start" style="margin:0"><button class="primary btn-sm" type="submit">{{ _( '启动' ) }}</button></form>
             {% endif %}
-            <form method="post" action="/admin/templates/docker/{{ d.id }}/remove" style="margin:0" data-confirm="{{ _( '确认删除该蜜罐容器？不可撤销。' ) }}"><button class="danger btn-sm" type="submit">删除</button></form>
+            <form method="post" action="/admin/templates/docker/{{ d.id }}/remove" style="margin:0" data-confirm="{{ _( '确认删除该蜜罐容器？不可撤销。' ) }}"><button class="danger btn-sm" type="submit">{{ _('删除') }}</button></form>
           </div>
         </td>
       </tr>
@@ -751,7 +751,7 @@
   <label class="field-label"><span>{{ _( '预设模板' ) }}</span>
     <select id="dd-preset" onchange="ddFillPreset()">
       <option value="">{{ _( '自定义镜像' ) }}</option>
-      {% for p in docker_presets %}<option value="{{ p.name }}">{{ p.name }}（{{ p.image }}）</option>{% endfor %}
+      {% for p in docker_presets %}<option value="{{ p.name }}">{{ _(p.name) }}（{{ p.image }}）</option>{% endfor %}
     </select>
   </label>
   <label class="field-label"><span>{{ _( '容器名称' ) }}</span><input name="name" placeholder="{{ _('如 honeypot-wordpress') }}" required></label>
@@ -764,7 +764,7 @@
     <textarea name="baits_json" id="dd-baits" rows="5" spellcheck="false" style="font-family:'Fira Code',ui-monospace,monospace;font-size:12px" placeholder='[{"path":"/api/user/info","body":"{...}"}]'></textarea>
   </label>
   <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-    <input type="checkbox" name="js_inject" checked> 注入蜜饵信号（beacon 回传 + 隐藏诱饵链接）
+    <input type="checkbox" name="js_inject" checked> {{ _('注入蜜饵信号（beacon 回传 + 隐藏诱饵链接）') }}
   </label>
   <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
     <button type="button" class="secondary" data-modal-close>{{ _( '取消' ) }}</button>
@@ -779,7 +779,7 @@
     <textarea name="baits_json" id="db-baits" rows="8" spellcheck="false" style="font-family:'Fira Code',ui-monospace,monospace;font-size:12px"></textarea>
   </label>
   <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-    <input type="checkbox" name="js_inject" id="db-js"> 注入蜜饵信号
+    <input type="checkbox" name="js_inject" id="db-js"> {{ _('注入蜜饵信号') }}
   </label>
   <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
     <button type="button" class="secondary" data-modal-close>{{ _( '取消' ) }}</button>
@@ -821,10 +821,10 @@ function openDockerLogs(id) {
         bd.id = 'docker-logs-modal-bd';
         bd.className = 'modal-backdrop';
         bd.setAttribute('data-modal-backdrop', '');
-        bd.innerHTML = '<div class="modal" style="width:min(860px,92vw)"><div class="modal-header"><h3 class="modal-title">容器日志</h3><button class="modal-close" onclick="acModal.close(\'docker-logs-modal-bd\')">×</button></div><div class="modal-body"><pre style="max-height:60vh;overflow:auto;font-size:11.5px;color:#bbf7d0;white-space:pre-wrap" id="docker-logs-pre2"></pre></div></div>';
+        bd.innerHTML = '<div class="modal" style="width:min(860px,92vw)"><div class="modal-header"><h3 class="modal-title">' + {{ _('容器日志') | tojson }} + '</h3><button class="modal-close" onclick="acModal.close(\'docker-logs-modal-bd\')">×</button></div><div class="modal-body"><pre style="max-height:60vh;overflow:auto;font-size:11.5px;color:#bbf7d0;white-space:pre-wrap" id="docker-logs-pre2"></pre></div></div>';
         document.body.appendChild(bd);
       }
-      bd.querySelector('#docker-logs-pre2').textContent = t || '(空)';
+      bd.querySelector('#docker-logs-pre2').textContent = t || {{ _('(空)') | tojson }};
       acModal.open('docker-logs-modal-bd');
     });
 }
@@ -870,17 +870,17 @@ document.addEventListener('DOMContentLoaded', function () {
   function showProgress() {
     prog.style.display = '';
     bar.style.width    = '0%';
-    stageEl.textContent = '准备中…';
+    stageEl.textContent = {{ _('准备中…') | tojson }};
     pctEl.textContent   = '0%';
     result.innerHTML    = '';
     btn.disabled = true;
-    btn.textContent = '克隆中…';
+    btn.textContent = {{ _('克隆中…') | tojson }};
   }
 
   function hideProgress() {
     prog.style.display = 'none';
     btn.disabled = false;
-    btn.textContent = '克隆并创建模板';
+    btn.textContent = {{ _('克隆并创建模板') | tojson }};
     if (polling) { clearInterval(polling); polling = null; }
   }
 
@@ -896,14 +896,14 @@ document.addEventListener('DOMContentLoaded', function () {
           if (d.done) {
             hideProgress();
             if (d.error) {
-              result.innerHTML = '<div class="clone-msg clone-msg-err">克隆失败 — ' + tplEsc(d.error) + '</div>';
+              result.innerHTML = '<div class="clone-msg clone-msg-err">' + {{ _('克隆失败 —') | tojson }} + ' ' + tplEsc(d.error) + '</div>';
             } else if (d.result) {
               var r = d.result;
               result.innerHTML =
                 '<div class="clone-msg clone-msg-ok">' +
-                '<span>克隆成功 — 模板「' + tplEsc(r.template_name) + '」已创建，抓取 ' + tplEsc(r.asset_count) + ' 个资源（' + tplEsc(r.size_kb) + ' KB）。</span>' +
+                '<span>' + {{ _('克隆成功 — 模板') | tojson }} + '「' + tplEsc(r.template_name) + '」' + {{ _('已创建，抓取') | tojson }} + ' ' + tplEsc(r.asset_count) + ' ' + {{ _('个资源') | tojson }} + '（' + tplEsc(r.size_kb) + ' KB）。</span>' +
                 '<span class="clone-msg-actions">' +
-                '<a class="btn-preview" href="/admin/templates/' + (Number(r.template_id) || 0) + '/preview" target="_blank">立即浏览</a>' +
+                '<a class="btn-preview" href="/admin/templates/' + (Number(r.template_id) || 0) + '/preview" target="_blank">' + {{ _('立即浏览') | tojson }} + '</a>' +
                 '</span></div>';
             }
           }
@@ -940,7 +940,7 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function(e){
         hideProgress();
-        result.innerHTML = '<div class="clone-msg clone-msg-err">请求失败 — ' + tplEsc(e.message) + '</div>';
+        result.innerHTML = '<div class="clone-msg clone-msg-err">' + {{ _('请求失败 — ') | tojson }} + tplEsc(e.message) + '</div>';
       });
   });
 
@@ -955,7 +955,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var bulkBtn = document.querySelector('.bulk-del-btn');
   if (bulkBtn) bulkBtn.addEventListener('click', function () {
     var checked = Array.prototype.slice.call(document.querySelectorAll('.bulk-check:checked'));
-    if (!checked.length) { alert('请先勾选要删除的模板'); return; }
+    if (!checked.length) { alert({{ _('请先勾选要删除的模板') | tojson }}); return; }
     var form = bulkBtn.closest('form');
     if (!confirm(form.dataset.confirm.replace('{n}', checked.length))) return;
     form.querySelector('input[name="ids"]').value = checked.map(function (c) { return c.value; }).join(',');

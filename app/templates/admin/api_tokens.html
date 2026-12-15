@@ -3,8 +3,8 @@
 {% block content %}
 {{ page_header('AK', _('第三方数源接入'), _('接入第三方威胁情报数源（微步在线）与开放 API Key 管理，为来源研判提供外部数据支撑。'), actions='<button type="button" class="chip primary" data-modal-open="api-tokens-create-modal">' ~ _('＋ 快速接入数源') ~ '</button>') }}
 
-{% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>{% endif %}
-{% if intel_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ intel_err }}</div>{% endif %}
+{% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ _(saved) }}</div>{% endif %}
+{% if intel_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ _(intel_err) }}</div>{% endif %}
 
 <section class="panel" style="margin-bottom:16px">
   {{ section_header(_('已接入数源'), _('第三方威胁情报数源及其接入状态——点「＋ 快速接入数源」选择数源模板并填写 Key；配置在弹窗内完成，不在首页展开。')) }}
@@ -14,14 +14,14 @@
       <tbody>
         {% for p in providers %}
         <tr>
-          <td><strong style="font-size:13px">{{ p.meta.name }}</strong></td>
-          <td class="muted" style="font-size:12px">{{ p.meta.category }}</td>
-          <td class="muted" style="font-size:12px">{{ p.meta.description }}</td>
+          <td><strong style="font-size:13px">{{ _(p.meta.name) }}</strong></td>
+          <td class="muted" style="font-size:12px">{{ _(p.meta.category) }}</td>
+          <td class="muted" style="font-size:12px">{{ _(p.meta.description) }}</td>
           <td>
             {% if p.status.enabled %}
-            <span class="badge badge-success">{{ _( '已启用' ) }}</span> <span class="muted" style="font-size:11.5px">{{ p.status.detail }}</span>
+            <span class="badge badge-success">{{ _( '已启用' ) }}</span> <span class="muted" style="font-size:11.5px">{{ _(p.status.detail) }}</span>
             {% elif p.status.connected %}
-            <span class="badge badge-warning">{{ _( '已保存未启用' ) }}</span> <span class="muted" style="font-size:11.5px">{{ p.status.detail }}</span>
+            <span class="badge badge-warning">{{ _( '已保存未启用' ) }}</span> <span class="muted" style="font-size:11.5px">{{ _(p.status.detail) }}</span>
             {% else %}
             <span class="badge">{{ _('未接入') }}</span>
             {% endif %}
@@ -61,40 +61,54 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  var I18N = {
+    failed: {{ _('查询失败') | tojson }},
+    malicious: {{ _('恶意 IP') | tojson }},
+    notMalicious: {{ _('未判定为恶意') | tojson }},
+    confidence: {{ _('可信度') | tojson }},
+    threatTypes: {{ _('威胁类型') | tojson }},
+    owner: {{ _('归属') | tojson }},
+    scene: {{ _('场景') | tojson }},
+    viewDetail: {{ _('在微步 X 情报中心查看详情 ↗') | tojson }},
+    enterIp: {{ _('请输入 IP') | tojson }},
+    querying: {{ _('查询中…') | tojson }},
+    done: {{ _('查询完成') | tojson }},
+    networkError: {{ _('查询失败（网络错误）') | tojson }},
+  };
   function render(r) {
     box.style.display = 'block';
     if (!r.ok) {
-      box.innerHTML = '<span style="color:var(--danger,#fb7185)">' + esc(r.error || '查询失败') + '</span>';
+      box.innerHTML = '<span style="color:var(--danger,#fb7185)">' + esc(r.error || I18N.failed) + '</span>';
       return;
     }
     var cls = { critical: 'badge-danger', high: 'badge-danger', medium: 'badge-warning', low: 'badge-info', info: 'badge-info' }[r.severity] || 'badge-info';
     box.innerHTML =
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'
       + '<code style="font-size:13px">' + esc(r.ip) + '</code>'
-      + (r.malicious ? '<span class="badge badge-danger">恶意 IP</span>' : '<span class="badge badge-success">未判定为恶意</span>')
+      + (r.malicious ? '<span class="badge badge-danger">' + esc(I18N.malicious) + '</span>' : '<span class="badge badge-success">' + esc(I18N.notMalicious) + '</span>')
       + '<span class="badge ' + cls + '">' + esc(r.severity) + '</span>'
-      + (r.confidence ? '<span class="badge badge-info">可信度 ' + esc(r.confidence) + '</span>' : '')
+      + (r.confidence ? '<span class="badge badge-info">' + esc(I18N.confidence) + ' ' + esc(r.confidence) + '</span>' : '')
       + '</div>'
-      + '<div>威胁类型：' + (r.judgments.length ? esc(r.judgments.join('、')) : '—') + '</div>'
-      + '<div>归属：' + esc(r.location || '—') + (r.carrier ? ' · ' + esc(r.carrier) : '') + (r.scene ? ' · 场景 ' + esc(r.scene) : '') + '</div>'
-      + (r.permalink ? '<div><a href="' + esc(r.permalink) + '" target="_blank" rel="noopener" style="color:var(--info,#60a5fa)">在微步 X 情报中心查看详情 ↗</a></div>' : '');
+      + '<div>' + esc(I18N.threatTypes) + ':' + (r.judgments.length ? esc(r.judgments.join(', ')) : '—') + '</div>'
+      + '<div>' + esc(I18N.owner) + ': ' + esc(r.location || '—') + (r.carrier ? ' · ' + esc(r.carrier) : '') + (r.scene ? ' · ' + esc(I18N.scene) + ' ' + esc(r.scene) : '') + '</div>'
+      + (r.permalink ? '<div><a href="' + esc(r.permalink) + '" target="_blank" rel="noopener" style="color:var(--info,#60a5fa)">' + esc(I18N.viewDetail) + '</a></div>' : '');
   }
   btn.addEventListener('click', function () {
     var ip = ipInput.value.trim();
-    if (!ip) { box.style.display = 'block'; box.innerHTML = '<span style="color:var(--warning,#fbbf24)">请输入 IP</span>'; return; }
+    if (!ip) { box.style.display = 'block'; box.innerHTML = '<span style="color:var(--warning,#fbbf24)">' + esc(I18N.enterIp) + '</span>'; return; }
     btn.disabled = true;
-    status.textContent = '查询中…';
+    status.textContent = I18N.querying;
     fetch('/' + {{ admin_access_path | tojson }} + '/api/admin/api-tokens/threatbook/lookup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ip: ip })
     }).then(function (r) { return r.json(); }).then(function (r) {
       btn.disabled = false;
-      status.textContent = '查询完成';
+      status.textContent = I18N.done;
       render(r);
     }).catch(function () {
       btn.disabled = false;
-      status.textContent = '查询失败（网络错误）';
+      status.textContent = I18N.networkError;
     });
   });
   // 「接入 / 配置」按钮：打开弹窗并预选对应数源
@@ -118,7 +132,7 @@
   {% for p in providers %}
   <label style="display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;font-size:12.5px">
     <input type="radio" name="provider_pick" id="prov-{{ p.meta.key }}" value="{{ p.meta.key }}"{% if loop.first %} checked{% endif %}>
-    <span>{{ p.meta.name }}</span>
+    <span>{{ _(p.meta.name) }}</span>
   </label>
   {% endfor %}
 </div>
@@ -129,15 +143,15 @@
   {% for f in p.meta.fields %}
     {% if f.type == 'bool' %}
     <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-      <input type="checkbox" name="{{ f.key }}"> {{ f.label }}
+      <input type="checkbox" name="{{ f.key }}"> {{ _(f.label) }}
     </label>
     {% else %}
-    <label class="field-label"><span>{{ f.label }}{% if p.status.connected and f.type == 'password' %} <span class="muted" style="font-size:11.5px">已保存：{{ p.status.detail }}（留空保持不变）</span>{% endif %}</span>
-      <input type="{{ f.type }}" name="{{ f.key }}" placeholder="{{ f.placeholder or '' }}" autocomplete="off">
+    <label class="field-label"><span>{{ _(f.label) }}{% if p.status.connected and f.type == 'password' %} <span class="muted" style="font-size:11.5px">{{ _('已保存：') }}{{ _(p.status.detail) }}{{ _('（留空保持不变）') }}</span>{% endif %}</span>
+      <input type="{{ f.type }}" name="{{ f.key }}" placeholder="{{ _(f.placeholder) if f.placeholder else '' }}" autocomplete="off">
     </label>
     {% endif %}
   {% endfor %}
-  <p class="muted" style="font-size:12px;margin:0">{{ p.meta.description }} 文档：<a href="{{ p.meta.docs_url }}" target="_blank" rel="noopener" style="color:var(--info,#60a5fa)">{{ p.meta.docs_url }}</a></p>
+  <p class="muted" style="font-size:12px;margin:0">{{ _(p.meta.description) }} {{ _('文档') }}：<a href="{{ p.meta.docs_url }}" target="_blank" rel="noopener" style="color:var(--info,#60a5fa)">{{ p.meta.docs_url }}</a></p>
   <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
     <button type="button" class="secondary" data-modal-close>{{ _('取消') }}</button>
     <button type="submit">{{ _('保存接入') }}</button>

@@ -410,25 +410,64 @@ def analyze_incident(db, incident: SocIncident) -> dict[str, Any]:
     has_persist = any(tid in ("T1053", "T1543") for tid in tech_ids)
     has_lateral = any(tid in ("T1021", "T1047", "T1078") for tid in tech_ids)
     has_covert = any(tid in ("T1071.004", "T1048", "T1027") for tid in tech_ids)
+    from app.services.i18n import current_lang
+
+    en = current_lang() == "en"
     hypotheses: list[str] = []
     if has_persist and has_lateral:
-        hypotheses.append("持久化后横向移动：攻击者可能已在内网建立驻留并尝试跳板。")
+        hypotheses.append(
+            "Persistence then lateral movement: the attacker may have established a foothold and is pivoting."
+            if en
+            else "持久化后横向移动：攻击者可能已在内网建立驻留并尝试跳板。"
+        )
     elif has_lateral:
-        hypotheses.append("横向移动：检测到远程服务访问或凭证复用。")
+        hypotheses.append(
+            "Lateral movement: remote service access or credential reuse detected."
+            if en
+            else "横向移动：检测到远程服务访问或凭证复用。"
+        )
     elif has_persist:
-        hypotheses.append("持久化：检测到计划任务、服务或自启动项变更。")
+        hypotheses.append(
+            "Persistence: scheduled task, service or autostart change detected."
+            if en
+            else "持久化：检测到计划任务、服务或自启动项变更。"
+        )
     elif has_covert:
-        hypotheses.append("隐蔽通道：检测到 DNS/加密/编码执行等可疑外联特征。")
+        hypotheses.append(
+            "Covert channel: suspicious DNS/encrypted/encoded egress activity detected."
+            if en
+            else "隐蔽通道：检测到 DNS/加密/编码执行等可疑外联特征。"
+        )
     else:
-        hypotheses.append("需要更多上下文关联以确认攻击链。")
+        hypotheses.append(
+            "More context is needed to confirm the attack chain."
+            if en
+            else "需要更多上下文关联以确认攻击链。"
+        )
     next_steps = []
     if has_persist:
-        next_steps.append("检查受影响主机的 cron/systemd/service/registry/launchd 持久化项。")
+        next_steps.append(
+            "Inspect cron/systemd/service/registry/launchd persistence on affected hosts."
+            if en
+            else "检查受影响主机的 cron/systemd/service/registry/launchd 持久化项。"
+        )
     if has_lateral:
-        next_steps.append("核查源主机与目标主机间的登录、SMB/RDP/SSH/WMI 与凭证复用。")
+        next_steps.append(
+            "Verify logins, SMB/RDP/SSH/WMI and credential reuse between source and target hosts."
+            if en
+            else "核查源主机与目标主机间的登录、SMB/RDP/SSH/WMI 与凭证复用。"
+        )
     if has_covert:
-        next_steps.append("审查 DNS/TLS 外联、代理日志与出口流量。")
-    next_steps.append("必要时隔离受影响主机，并将源 IP 加入 Edge blocklist。")
+        next_steps.append(
+            "Review DNS/TLS egress, proxy logs and outbound traffic."
+            if en
+            else "审查 DNS/TLS 外联、代理日志与出口流量。"
+        )
+    next_steps.append(
+        "Isolate affected hosts if needed and add the source IP to the Edge blocklist."
+        if en
+        else "必要时隔离受影响主机，并将源 IP 加入 Edge blocklist。"
+    )
     evidence = [
         {
             "event_id": e.id,
@@ -442,12 +481,19 @@ def analyze_incident(db, incident: SocIncident) -> dict[str, Any]:
         for e in events[-20:]
     ]
     confidence = round(min(0.95, 0.35 + 0.08 * len(tech_ids) + 0.03 * min(len(events), 10)), 2)
-    result = {
-        "summary": (
+    summary_text = (
+        f"Incident {incident.incident_id} correlates {len(events)} events from "
+        f"{len(incident.source_systems_json or [])} source systems, "
+        f"with a peak risk of {incident.severity}."
+        if en
+        else (
             f"事件 {incident.incident_id} 关联 {len(events)} 条事件、"
             f"{len(incident.source_systems_json or [])} 个来源系统，"
             f"最高风险 {incident.severity}。"
-        ),
+        )
+    )
+    result = {
+        "summary": summary_text,
         "hypotheses": hypotheses,
         "next_steps": next_steps,
         "evidence": evidence,

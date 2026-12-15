@@ -141,16 +141,19 @@ def validate_password_complexity(password: str) -> str | None:
     """Return an error message when the password fails the complexity policy:
     at least 8 chars with upper-case, lower-case, digit and symbol."""
     p = password or ""
+    from app.services.i18n import current_lang, translate
+
+    en = current_lang() == "en"
     if len(p) < 8:
-        return "密码长度不得少于 8 位"
+        return translate("密码长度不得少于 8 位") if en else "密码长度不得少于 8 位"
     if not any(c.islower() for c in p):
-        return "密码必须包含小写字母"
+        return translate("密码必须包含小写字母") if en else "密码必须包含小写字母"
     if not any(c.isupper() for c in p):
-        return "密码必须包含大写字母"
+        return translate("密码必须包含大写字母") if en else "密码必须包含大写字母"
     if not any(c.isdigit() for c in p):
-        return "密码必须包含数字"
+        return translate("密码必须包含数字") if en else "密码必须包含数字"
     if not any(not c.isalnum() for c in p):
-        return "密码必须包含符号"
+        return translate("密码必须包含符号") if en else "密码必须包含符号"
     return None
 
 
@@ -184,6 +187,9 @@ def require_user(request: Request, db: Session) -> User:
         request.session.clear()
         raise HTTPException(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/admin/login"})
     enforce_password_change(request)
+    from app.services.i18n import set_current_lang
+
+    set_current_lang(getattr(user, "preferred_language", None) or request.cookies.get("ach:lang"))
     return user
 
 

@@ -10,10 +10,23 @@ so parallel contributors never edit the same file; this module merges them
 at import time.
 """
 import importlib
+from contextvars import ContextVar
 
 from app.services import i18n_groups
 
 EN: dict[str, str] = {}
+
+# Request-scoped UI language; helpers outside the admin module use this
+# default so dynamic labels follow the current console language.
+CURRENT_LANG: ContextVar[str] = ContextVar("agentcapture_ui_lang", default="zh")
+
+
+def set_current_lang(lang: str | None) -> None:
+    CURRENT_LANG.set("en" if lang == "en" else "zh")
+
+
+def current_lang() -> str:
+    return CURRENT_LANG.get() or "zh"
 
 # Longest-prefix table for dynamically composed strings, e.g.
 # "攻击详情 / <session-id>" -> "Attack Detail / <session-id>".

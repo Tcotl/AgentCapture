@@ -131,7 +131,7 @@
       <div>
         <div class="at-status-title">{{ _('攻击流量监控') }}</div>
         <div class="at-status-sub">{{ _('来源 IP × 站点 × 会话聚合矩阵') }}</div>
-        <div class="at-status-sub" id="at-updated-at" style="opacity:.75">自动刷新 · 10s</div>
+        <div class="at-status-sub" id="at-updated-at" style="opacity:.75">{{ _('自动刷新 · 10s') }}</div>
       </div>
     </div>
     <div class="at-readouts">
@@ -145,7 +145,7 @@
   <div class="at-grid">
     {% if request.query_params.get('saved') %}
     <div class="panel page-banner" style="border-left:3px solid var(--success,#34d399)">
-      <p class="panel-subtitle" style="margin:0">{{ request.query_params.get('saved') }}</p>
+      <p class="panel-subtitle" style="margin:0">{{ _(request.query_params.get('saved')) }}</p>
     </div>
     {% endif %}
     {% if active_isolations %}
@@ -199,18 +199,18 @@
             return (form.elements[n] && form.elements[n].value || '').trim() !== '';
           });
           var scope, msg;
-          var surfaces = '流量事件 + 凭证蜜饵登陆记录 + 蜜罐会话回放';
+          var surfaces = {{ _('流量事件 + 凭证蜜饵登陆记录 + 蜜罐会话回放') | tojson }};
           if (hasFilter) {
             scope = 'filtered';
             var active = ['date_from','date_to','source_ip','site_id'].filter(function (n) {
               return (form.elements[n] && form.elements[n].value || '').trim() !== '';
             }).join(' / ');
-            msg = '将删除符合当前筛选条件（' + active + '）的历史数据：\n\n· ' + surfaces
-                + '\n\n注意：蜜饵与 Portal 路径（/archive /d /_bait /portal）的流量证据将保留。\n\n确认删除？不可撤销。';
+            msg = {{ _('将删除符合当前筛选条件（') | tojson }} + active + {{ _('）的历史数据：\n\n· ') | tojson }} + surfaces
+                + {{ _('\n\n注意：蜜饵与 Portal 路径（/archive /d /_bait /portal）的流量证据将保留。\n\n确认删除？不可撤销。') | tojson }};
           } else {
             scope = 'all';
-            msg = '将删除【全部】历史数据（所有路径、所有来源）：\n\n· ' + surfaces
-                + '\n\n蜜饵与 Portal 路径（/archive /d /_bait /portal）的溯源证据将保留。\n\n确认删除？不可撤销。';
+            msg = {{ _('将删除【全部】历史数据（所有路径、所有来源）：\n\n· ') | tojson }} + surfaces
+                + {{ _('\n\n蜜饵与 Portal 路径（/archive /d /_bait /portal）的溯源证据将保留。\n\n确认删除？不可撤销。') | tojson }};
           }
           if (!confirm(msg)) return;
           document.getElementById('clear-scope').value = scope;
@@ -244,7 +244,7 @@
                 <td><code class="at-path" title="{{ item.top_path }}">{{ item.top_path or '-' }}</code></td>
                 <td><span class="badge badge-{{ 'danger' if item.top_decision_key == 'block' else ('warning' if item.top_decision_key in ['isolate', 'challenge'] else 'info') }}">{{ _(item.top_decision) }}</span></td>
                 <td class="numeric"><span class="at-risk {% if item.risk_score_max >= 70 %}danger{% elif item.risk_score_max >= 45 %}warn{% endif %}">{{ item.risk_score_max }}</span></td>
-                <td class="cell-prose"><span class="at-signal-wrap" title="{{ item.top_signals|join('，') }}">{{ item.top_signals|join('，') if item.top_signals else '-' }}</span></td>
+                <td class="cell-prose"><span class="at-signal-wrap" title="{{ item.top_signals|join(', ' if lang == 'en' else '，') }}">{{ item.top_signals|join(', ' if lang == 'en' else '，') if item.top_signals else '-' }}</span></td>
                 <td><div class="actions-inline"><a class="chip primary" href="/admin/attacks/{{ item.session_id }}">{{ _( '详情' ) }}</a><a class="chip" href="/admin/sessions/{{ item.session_id }}">{{ _( '画像' ) }}</a></div></td>
               </tr>
             {% else %}{{ empty_state(_('暂无攻击聚合记录'), _('公开访问流量尚未触发可聚合的攻击事件。'), 9, 'AT') }}{% endfor %}
@@ -317,7 +317,7 @@
             if (fresh && cur) cur.innerHTML = fresh.innerHTML;
           });
           var stamp = document.getElementById('at-updated-at');
-          if (stamp) stamp.textContent = '自动刷新 · 上次更新 ' + new Date().toLocaleTimeString();
+          if (stamp) stamp.textContent = {{ _('自动刷新 · 上次更新 ') | tojson }} + new Date().toLocaleTimeString();
         })
         .catch(function () {});
     }

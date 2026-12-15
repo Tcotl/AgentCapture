@@ -515,5 +515,10 @@ EN = {
     "— 群设置 → 智能群助手 → 添加机器人 → 自定义机器人 → 复制 webhook URL（含 access_token）。签名可选：机器人\"安全设置\"里勾选\"加签\"后得到": "Group settings → Smart group assistant → Add bot → Custom bot → copy the webhook URL (with access_token). Optional signature: check \"Add Signature\" in the bot's security settings to get a",
     "— 群设置 → 群机器人 → 添加机器人 → 自定义机器人 → 复制 webhook URL。签名可选：机器人\"安全设置\"里勾选\"签名校验\"。": "Group settings → Group bot → Add bot → Custom bot → copy the webhook URL. Optional signature: check \"Signature Verification\" in the bot's security settings.",
     " 字节 — 点「下载脚本」保存)\\n": " bytes — click \"Download Script\" to save)\\n",
+    "横向移动检测：交互会话中的内部目标、跳板工具与凭证复用": "Lateral movement detection: internal targets, pivot tools and credential reuse in interactive sessions",
+    "协议蜜罐捕获的恶意样本（隔离存储，仅供下载分析）": "Malware samples captured by protocol honeypots (quarantined, download for analysis only)",
+    "互联网资产接入拓扑：按系统管理蜜饵与 API 配置": "Internet asset topology: manage decoys and API configs per system",
+    "对话式 C2 管理：Beacon 主机身份清单与对话控制": "Conversational C2: Beacon host roster and chat control",
+    "传感器网络：员工 Agent 蜜标探针（只读）与命中归因": "Sensor network: read-only employee-agent canary probes and hit attribution",
 
 }

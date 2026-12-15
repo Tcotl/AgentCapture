@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{{ 'en' if lang == 'en' else 'zh-CN' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -196,7 +196,7 @@
       </div>
       <div class="card-tagline">{{ _('智能捕获 · 威胁感知 · 纵深防御') }}</div>
 
-      {% if error %}<div class="error">{{ error }}</div>{% endif %}
+      {% if error %}<div class="error">{{ _(error) }}</div>{% endif %}
       <form method="post" action="">
         <div class="field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -212,7 +212,7 @@
         <div class="aux">
           <label><input type="checkbox" name="remember"> {{ _('记住账号') }}</label>
           <span class="lang-switch" title="{{ _('语言') }}">
-            <button type="button" data-lang="zh" class="{{ 'active' if lang != 'en' else '' }}" onclick="setLoginLang('zh')">中文</button>
+            <button type="button" data-lang="zh" class="{{ 'active' if lang != 'en' else '' }}" onclick="setLoginLang('zh')">{{ 'ZH' if lang == 'en' else '中文' }}</button>
             <span class="sep">·</span>
             <button type="button" data-lang="en" class="{{ 'active' if lang == 'en' else '' }}" onclick="setLoginLang('en')">English</button>
           </span>

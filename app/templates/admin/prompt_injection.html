@@ -255,7 +255,7 @@
       <form method="post" action="/admin/prompt-injection/{{ item.id }}/update" class="stack">
         <div class="grid-2">
           <label class="field-label"><span>{{ _( '模板标识 *' ) }}</span><input name="template_key" value="{{ item.template_key }}" required></label>
-          <label class="field-label"><span>{{ _( '模板名称 *' ) }}</span><input name="name" value="{{ item.name }}" required></label>
+          <label class="field-label"><span>{{ _( '模板名称 *' ) }}</span><input name="name" value="{{ _(item.name) }}" required></label>
         </div>
         <div class="grid-4">
           <label class="field-label"><span>{{ _( '注入范围' ) }}</span>
@@ -282,7 +282,7 @@
           </label>
         </div>
         <label class="field-label"><span>{{ _( '变量列表' ) }}</span><input name="variables_csv" value="{{ (item.variables_json or [])|join(',') }}" placeholder="{{ _('如 source_ip,session_id,canary_token') }}"></label>
-        <label class="field-label"><span>{{ _( '用途说明' ) }}</span><textarea name="description" placeholder="{{ _( '用途说明' ) }}">{{ item.description }}</textarea></label>
+        <label class="field-label"><span>{{ _( '用途说明' ) }}</span><textarea name="description" placeholder="{{ _( '用途说明' ) }}">{{ _(item.description) }}</textarea></label>
         <label class="field-label"><span>{{ _( '注入正文 *' ) }}</span><textarea class="prompt-editor" name="content_template" required>{{ item.content_template }}</textarea></label>
         <div class="prompt-help">{{ _( '可用变量：' ) }}<code>{source_ip}</code><code>{session_id}</code><code>{canary_token}</code><code>{callback_url}</code><code>{risk_score}</code><code>{agent_type}</code></div>
         <div class="prompt-modal-footer">

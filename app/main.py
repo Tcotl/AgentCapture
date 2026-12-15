@@ -144,6 +144,9 @@ app.add_middleware(AdminAccessPathMiddleware)
 if settings.guard_mode_enabled:
     # Enforcement-mode proxy for ledger-registered business hosts.
     app.add_middleware(GuardProxyMiddleware)
+from app.middleware.language import LanguageContextMiddleware  # noqa: E402
+
+app.add_middleware(LanguageContextMiddleware)
 class _StaticFiles(StaticFiles):
     """Console static assets, minus anything that is not an asset: the payload
     sources kept next to them are delivered through their own endpoints."""

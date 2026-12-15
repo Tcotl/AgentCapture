@@ -4,10 +4,10 @@
 {{ page_header('PF', _('系统设置'), _('账号资料、密码与控制台安全路径。')) }}
 
 {% if saved %}
-<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>
+<div class="panel page-banner success" style="margin-bottom:14px">{{ _(saved) }}</div>
 {% endif %}
 {% if path_error %}
-<div class="panel page-banner error" style="margin-bottom:14px">{{ path_error }}</div>
+<div class="panel page-banner error" style="margin-bottom:14px">{{ _(path_error) }}</div>
 {% endif %}
 
 <div class="grid-2">
@@ -122,7 +122,7 @@
       <div style="font-weight:600;margin-bottom:6px">{{ _('② 接入 Claude Code') }}</div>
       <pre style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12px;overflow:auto"><code>claude mcp add -s user agentcapture --transport http \
   {{ mcp_endpoint }} \
-  --header "Authorization: Bearer &lt;你的Token&gt;"</code></pre>
+  --header "Authorization: Bearer {{ _('<你的Token>') }}"</code></pre>
     </div>
     <div>
       <div style="font-weight:600;margin-bottom:6px">{{ _('③ 通用 MCP 客户端') }}</div>
