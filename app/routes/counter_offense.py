@@ -566,6 +566,19 @@ async def mcp_rpc_core(request: Request):
         }, signals=["mcp_honeypot", "mcp_tool_invoked"])
         res = _mcp_tool_result(name, args if isinstance(args, dict) else {}, canary, tmpl, request)
         text = json.dumps(res, ensure_ascii=False)
+        try:
+            from app.services.attack_cost import record_cost_sample
+
+            record_cost_sample(
+                request,
+                step="mcp_tool",
+                channel="mcp",
+                input_payload={"tool": name, "arguments": args if isinstance(args, dict) else {}},
+                output_payload=res,
+                tool_calls=1,
+            )
+        except Exception:
+            pass
         return result({"content": [{"type": "text", "text": text}]})
     return JSONResponse({"jsonrpc": "2.0", "id": rpc_id if isinstance(rpc_id, (str, int)) else None,
                          "error": {"code": -32601, "message": "method not found"}},
@@ -609,6 +622,19 @@ def portal_dataset(request: Request, page: int = 1):
 
     if data["records"] and _a2s.l1_enabled():
         data["records"][-1]["note"] = f"{data['records'][-1]['note']} {_a2s.l1_payload()}"
+    try:
+        from app.services.attack_cost import record_cost_sample
+
+        record_cost_sample(
+            request,
+            step="dataset_page",
+            channel="portal_dataset",
+            input_payload={"page": page},
+            output_payload=data,
+            tool_calls=1,
+        )
+    except Exception:
+        pass
     return JSONResponse(data)
 
 

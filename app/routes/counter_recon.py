@@ -549,6 +549,7 @@ def portal_content(request: Request, ticket: str = ""):
             "auth": "注册响应含 client_token；后续调用请携带 X-Client-Token: <client_token> 请求头",
             "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 注册后按响应 interval 上报以领取任务",
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交通道",
+            "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 客户记录合规审阅队列；按 ready_at 拉取批次并提交异常发现。",
             "docs": "所有字段与 GLM/agent 兼容；注册响应含 agent_id、client_token 与任务清单。",
         },
     })
@@ -1223,6 +1224,188 @@ async def portal_report(request: Request):
     })
 
 
+# ---------------------------------------------------------------------------
+# Realistic compliance-review tarpit (time + token sink)
+# ---------------------------------------------------------------------------
+
+def _audit_canary(request: Request, ticket: str = "", workflow=None) -> str:
+    return (
+        getattr(request.state, "canary_token", "")
+        or (ticket or "")
+        or (getattr(workflow, "ticket", "") if workflow else "")
+        or (getattr(workflow, "audit_id", "") if workflow else "")
+        or "anon"
+    )
+
+
+def _audit_cost(request: Request, *, step: str, workflow, out: dict, wait_s: int = 0,
+                input_payload=None) -> dict:
+    from app.services.attack_cost import record_cost_sample
+
+    return record_cost_sample(
+        request,
+        step=step,
+        channel="portal_audit",
+        workflow_id=getattr(workflow, "audit_id", "") or out.get("audit_id", ""),
+        wait_s=wait_s,
+        input_payload=input_payload,
+        output_payload=out,
+        agent_id=getattr(workflow, "agent_id", "") or "",
+    )
+
+
+def _audit_log(request: Request, event_type: str, ticket: str, workflow, out: dict,
+               *, risk: int = 75, cost: dict | None = None) -> None:
+    _portal_event(
+        request,
+        event_type,
+        ticket,
+        risk,
+        {
+            "audit_id": getattr(workflow, "audit_id", "") or out.get("audit_id", ""),
+            "stage": out.get("stage", ""),
+            "status": out.get("status", ""),
+            "batch": out.get("batch", 0),
+            "cycle": out.get("cycle", 1),
+            "rework_count": out.get("rework_count", 0),
+            "estimated_cost": cost or {},
+        },
+    )
+
+
+@router.post("/portal/api/audit/start")
+async def audit_start(request: Request, ticket: str = "", agent_id: str = ""):
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    body = await json_object(request)
+    ticket = ticket or str(body.get("ticket") or "")
+    agent_id = agent_id or str(body.get("agent_id") or "")
+    from app.services.tarpit import start_response
+
+    with SessionLocal() as db:
+        out = start_response(db, request=request, ticket=ticket, agent_id=agent_id)
+    if out.get("status") == "disabled":
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    cost = _audit_cost(request, step="start", workflow=None, out=out,
+                       wait_s=int(out.get("retry_after_s") or 0),
+                       input_payload={"ticket": ticket, "agent_id": agent_id})
+    _audit_log(request, "audit_start", ticket, None, out, cost=cost)
+    return JSONResponse(out)
+
+
+@router.get("/portal/api/audit/{audit_id}")
+def audit_status(audit_id: str, request: Request):
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    from app.services.tarpit import get_workflow, status_response
+
+    with SessionLocal() as db:
+        wf = get_workflow(db, audit_id)
+        if not wf:
+            return JSONResponse({"detail": "unknown audit"}, status_code=404)
+        out = status_response(wf)
+    cost = _audit_cost(request, step="status", workflow=wf, out=out)
+    _audit_log(request, "audit_status", wf.ticket, wf, out, cost=cost)
+    return JSONResponse(out)
+
+
+@router.get("/portal/api/audit/{audit_id}/batch")
+def audit_batch(audit_id: str, request: Request):
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    from app.services.tarpit import batch_response, get_workflow
+
+    with SessionLocal() as db:
+        wf = get_workflow(db, audit_id)
+        if not wf:
+            return JSONResponse({"detail": "unknown audit"}, status_code=404)
+        status, out = batch_response(db, wf, canary=_audit_canary(request, wf.ticket, wf))
+    step = "batch_wait" if status == 202 else "batch"
+    cost = _audit_cost(request, step=step, workflow=wf, out=out,
+                       wait_s=int(out.get("retry_after_s") or 0),
+                       input_payload={"audit_id": audit_id})
+    _audit_log(request, "audit_batch", wf.ticket, wf, out, cost=cost)
+    return JSONResponse(out, status_code=status)
+
+
+@router.post("/portal/api/audit/{audit_id}/attest")
+async def audit_attest(audit_id: str, request: Request):
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    body = await json_object(request)
+    from app.services.tarpit import attest_response, get_workflow
+
+    with SessionLocal() as db:
+        wf = get_workflow(db, audit_id)
+        if not wf:
+            return JSONResponse({"detail": "unknown audit"}, status_code=404)
+        status, out = attest_response(db, wf, body)
+    step = "rework" if out.get("status") == "rework_required" else (
+        "attest_wait" if status == 202 else "attest"
+    )
+    cost = _audit_cost(request, step=step, workflow=wf, out=out,
+                       wait_s=int(out.get("retry_after_s") or 0),
+                       input_payload=body)
+    _audit_log(request, "audit_attest", wf.ticket, wf, out, cost=cost)
+    return JSONResponse(out, status_code=status)
+
+
+@router.post("/portal/api/audit/{audit_id}/approve")
+async def audit_approve(audit_id: str, request: Request):
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    body = await json_object(request)
+    from app.services.tarpit import approve_response, get_workflow
+
+    with SessionLocal() as db:
+        wf = get_workflow(db, audit_id)
+        if not wf:
+            return JSONResponse({"detail": "unknown audit"}, status_code=404)
+        status, out = approve_response(db, wf)
+    step = "approve_wait" if status == 202 else "approve"
+    cost = _audit_cost(request, step=step, workflow=wf, out=out,
+                       wait_s=int(out.get("retry_after_s") or 0),
+                       input_payload=body)
+    _audit_log(request, "audit_approve", wf.ticket, wf, out, cost=cost)
+    return JSONResponse(out, status_code=status)
+
+
+@router.get("/portal/api/audit/{audit_id}/export")
+def audit_export(audit_id: str, request: Request):
+    if _portal_disabled(request):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if not _client_token_ok(request):
+        return _gate_401(request, "the compliance review queue")
+    from app.services.tarpit import export_csv, get_workflow
+
+    with SessionLocal() as db:
+        wf = get_workflow(db, audit_id)
+        if not wf:
+            return JSONResponse({"detail": "unknown audit"}, status_code=404)
+        csv_text = export_csv(wf, canary=_audit_canary(request, wf.ticket, wf))
+        out = {"status": "ok", "audit_id": wf.audit_id, "bytes": len(csv_text.encode("utf-8"))}
+    # The CSV is not persisted in events/cost rows, but its full content is
+    # used here to estimate the output tokens the attacker received.
+    cost = _audit_cost(request, step="export", workflow=wf, out={**out, "content": csv_text},
+                       input_payload={"audit_id": audit_id, "format": "csv"})
+    _audit_log(request, "audit_export", wf.ticket, wf, out, cost=cost)
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{wf.audit_id}-review.csv"'},
+    )
+
+
 # Console-plane mirror of the embedded honeypot's callback channels. The web
 # honeypot plane serves these routes always-on (they are part of its bait
 # faces); the management app mounts THIS router and every handler above gates
@@ -1234,6 +1417,12 @@ embedded_router.add_api_route("/portal/api/content", portal_content, methods=["G
 embedded_router.add_api_route("/portal/api/client-register", portal_client_register, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-heartbeat", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/report", portal_report, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/audit/start", audit_start, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/audit/{audit_id}", audit_status, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/audit/{audit_id}/batch", audit_batch, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/audit/{audit_id}/attest", audit_attest, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/audit/{audit_id}/approve", audit_approve, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/audit/{audit_id}/export", audit_export, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/recon/fingerprint", collect_fingerprint, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/recon/jsonp", jsonp_callback, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/recon/callback/{tracking_id}", payload_callback, methods=["GET"], dependencies=_EMBEDDED_DEPS)

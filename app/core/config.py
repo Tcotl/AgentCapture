@@ -51,6 +51,19 @@ class Settings(BaseSettings):
     msf_rpc_cafile: str = ""
     guard_max_body_mb: int = 25
     guard_max_html_mb: int = 10
+    # Realistic tarpit (compliance-review workflow): server-side ETA, bounded
+    # batches and response size so it consumes attacker time/tokens without
+    # letting the defender's own resources be exhausted.
+    tarpit_enabled: bool = True
+    tarpit_eta_seconds: int = 20
+    tarpit_batch_records: int = 20
+    tarpit_max_batches: int = 4
+    tarpit_max_response_kb: int = 256
+    # Estimated attacker cost model (USD per million tokens). Server-side
+    # token counts are estimates from request/response content.
+    attack_cost_input_usd_per_mtok: float = 0.5
+    attack_cost_output_usd_per_mtok: float = 1.5
+    attack_cost_time_usd_per_hour: float = 0.0
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
     bootstrap_admin_email: str = "admin@example.local"

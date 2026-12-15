@@ -399,6 +399,7 @@ NAV_GROUPS = [
             ("态势大屏", "/admin/big-screen"),
             ("攻击流量", "/admin/attacks"),
             ("攻击来源", "/admin/attack-sources"),
+            ("攻击成本", "/admin/attack-costs"),
             ("攻击者画像", "/admin/attacker-profiles"),
             ("行为序列指纹", "/admin/counter-offense/behavior"),
             "告警与情报",
@@ -607,6 +608,7 @@ NAV_ICONS = {
     "/admin/big-screen": "monitor",
     "/admin/attacks": "activity",
     "/admin/attack-sources": "locate",
+    "/admin/attack-costs": "hourglass",
     "/admin/attacker-profiles": "users",
     "/admin/counter-offense/behavior": "fingerprint",
     "/admin/alerts": "bell-ring",
@@ -645,6 +647,7 @@ NAV_DESCRIPTIONS = {
     "/admin/big-screen": "值守展示与趋势大屏",
     "/admin/attacks": "攻击流量聚合与回溯",
     "/admin/attack-sources": "来源 IP 画像与行为聚类",
+    "/admin/attack-costs": "拟真业务诱捕消耗与攻击成本量化",
     "/admin/credentials": "凭证蜜饵登录记录",
     "/admin/recon-data": "JSONP 反制成功记录",
     "/admin/lateral": "横向移动检测：交互会话中的内部目标、跳板工具与凭证复用",
@@ -4326,12 +4329,35 @@ def admin_attack_sources_export(
     )
 
 
+@router.get("/admin/attack-costs", response_class=HTMLResponse)
+def admin_attack_costs(request: Request, days: int = 7, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services.attack_cost import get_attack_cost_report
+
+    try:
+        window = max(1, min(int(days or 7), 90))
+    except (TypeError, ValueError):
+        window = 7
+    report = get_attack_cost_report(db, days=window)
+    return _render(
+        request,
+        "admin/attack_costs.html",
+        {
+            "title": "攻击成本",
+            "current_user": user,
+            "report": report,
+            "days": window,
+        },
+    )
+
+
 @router.get("/admin/attack-sources/{source_ip}", response_class=HTMLResponse)
 def admin_source_profile(source_ip: str, request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
     profile = source_profile(db, source_ip)
     if not profile:
         raise HTTPException(status_code=404, detail="source not found")
+    from app.services.attack_cost import get_source_cost
     from app.services.intel import is_ip_whitelisted
     from app.services.ip_geo import classify_ip
     from app.services.isolation import get_active_isolation
@@ -4343,6 +4369,7 @@ def admin_source_profile(source_ip: str, request: Request, db: Session = Depends
             "title": "来源画像",
             "current_user": user,
             "profile": profile,
+            "cost": get_source_cost(db, source_ip, days=30),
             "ip_info": classify_ip(source_ip),
             "is_isolated": bool(get_active_isolation(db, source_ip=source_ip, session_id="")),
             "is_whitelisted": is_ip_whitelisted(db, source_ip),

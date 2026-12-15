@@ -55,6 +55,7 @@ def get_db() -> Generator[Session, None, None]:
 def init_db() -> None:
     from app.models.api_token import ApiToken  # noqa: F401
     from app.models.artifact_lure import ArtifactBait  # noqa: F401
+    from app.models.attack_cost import AttackCostSample  # noqa: F401
     from app.models.c2_agent import C2Agent  # noqa: F401
     from app.models.c2_device_profile import AgentDeviceProfile  # noqa: F401
     from app.models.c2_listener import C2Listener  # noqa: F401
@@ -86,6 +87,7 @@ def init_db() -> None:
     from app.models.prompt_injection import PromptInjectionTemplate  # noqa: F401
     from app.models.service import ServiceCatalog, ServiceTemplate  # noqa: F401
     from app.models.system_setting import SystemSetting  # noqa: F401
+    from app.models.tarpit import TarpitWorkflow  # noqa: F401
     from app.models.user import User  # noqa: F401
 
     Base.metadata.create_all(bind=engine)

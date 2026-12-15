@@ -1,5 +1,5 @@
 {% extends 'admin/base.html' %}
-{% from 'admin/_macros.html' import page_header, section_header, empty_state, geo_badge with context %}
+{% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, geo_badge with context %}
 {% block content %}
 <style>
   .sp-deck { display: flex; flex-direction: column; gap: 16px; }
@@ -160,6 +160,17 @@
         <a class="chip" href="/admin/alerts" title="{{ _('前往隔离名单查看/解除') }}">{{ _('隔离名单') }}</a>
       </div>
     </div>
+  </section>
+
+  <section class="panel">
+    {{ section_header(_('攻击成本'), _('近 30 天拟真审阅与工具交互的估算消耗；Token 与费用为内容估算值')) }}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-top:12px">
+      {{ metric_card(_('持续'), cost.dwell_display, 'info') }}
+      {{ metric_card(_('Tarpit 步数'), cost.tarpit_steps, 'warning') }}
+      {{ metric_card(_('估算 Token'), cost.tokens, 'warning') }}
+      {{ metric_card(_('估算费用'), '$' ~ ('%.4f'|format(cost.estimated_usd)), 'danger') }}
+    </div>
+    <div style="margin-top:10px"><a class="chip" href="/admin/attack-costs?days=30">{{ _('查看全局攻击成本') }}</a></div>
   </section>
 
   <section class="panel">
