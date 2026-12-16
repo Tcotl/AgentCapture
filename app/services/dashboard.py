@@ -96,7 +96,7 @@ def dashboard_stats(db: Session) -> dict:
         db.scalar(
             select(func.count()).select_from(Event).where(
                 Event.decision == "block",
-                Event.signals_json.contains("ai_agent_"),
+                Event.signals_json.contains("ai_agent_", autoescape=True),
                 _no_local,
             )
         )
@@ -161,7 +161,9 @@ def _day_counts(db: Session, start: datetime, end: datetime | None) -> dict[str,
 
 
 def attack_trends(db: Session, days: int = 7) -> list[dict]:
-    threshold = datetime.now(timezone.utc) - timedelta(days=days - 1)
+    now = datetime.now(timezone.utc)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    threshold = today - timedelta(days=max(days - 1, 0))
     # grouped in SQL: loading every event of the window (JSON columns
     # included) only to count them does not scale with capture volume
     buckets = _day_counts(db, threshold, None)
@@ -177,7 +179,9 @@ def attack_trends_previous(db: Session, days: int = 7) -> list[int]:
 
     Returns only the counts (aligned by offset) for the comparison line.
     """
-    end = datetime.now(timezone.utc) - timedelta(days=days - 1)
+    now = datetime.now(timezone.utc)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = today - timedelta(days=max(days - 1, 0))
     start = end - timedelta(days=days)
     buckets = _day_counts(db, start, end)
     return [buckets.get((start + timedelta(days=offset)).strftime("%Y-%m-%d"), 0) for offset in range(days)]

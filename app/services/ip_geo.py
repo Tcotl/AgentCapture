@@ -312,7 +312,7 @@ def classify_ip(ip_text: str, *, refresh: bool = False) -> dict[str, Any]:
         _store(ip_text, result)
         return result
 
-    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified or not ip.is_global:
         result = {
             "ip": ip_text,
             "kind": "internal",
@@ -366,7 +366,7 @@ def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
         except ValueError:
             results[ip_text] = classify_ip(ip_text)
             continue
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified or not ip.is_global:
             results[ip_text] = classify_ip(ip_text)
             continue
         pending.append(ip_text)

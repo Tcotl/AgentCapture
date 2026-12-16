@@ -10,6 +10,7 @@ from app.services.events import (
     RISK_TIER_LABELS,
     aggregate_window,
     format_dt,
+    exclude_local_sources,
     list_events_since,
     list_recent_events,
     risk_tier,
@@ -84,13 +85,16 @@ def serialize_event_compact(event) -> dict:
     }
 
 
-def _filter_events(events: list, *, decision: str, event_type: str, source_ip: str) -> list:
+def _filter_events(
+    events: list, *, decision: str, event_type: str, source_ip: str, min_risk: int = 0
+) -> list:
     return [
         event
         for event in events
         if (not decision or event.decision == decision)
         and (not event_type or event.event_type == event_type)
         and (not source_ip or event.source_ip == source_ip)
+        and (not min_risk or int(event.risk_score or 0) >= min_risk)
     ]
 
 
@@ -187,18 +191,36 @@ def recent_events(
                 "items": [event for event in items],
             }
         else:
-            # Legacy shape: latest N rows, post-filtered in Python.
-            fetch_cap = page_cap * 4
-            events = list_recent_events(db, limit=fetch_cap)
-            items = _filter_events(
-                events, decision=decision, event_type=event_type, source_ip=source_ip
-            )[:page_cap]
+            # Legacy shape: latest N rows, with all filters pushed to SQL so
+            # min_risk and rows beyond the first scan window are not lost.
+            from sqlalchemy import desc as _desc, select as _select
+            from app.models.event import Event as _Event
+
+            conds = [exclude_local_sources()]
+            if decision:
+                conds.append(_Event.decision == decision)
+            if event_type:
+                conds.append(_Event.event_type == event_type)
+            if source_ip:
+                conds.append(_Event.source_ip == source_ip)
+            if min_risk > 0:
+                conds.append(_Event.risk_score >= min_risk)
+            events = list(
+                db.scalars(
+                    _select(_Event)
+                    .where(*conds)
+                    .order_by(_desc(_Event.created_at))
+                    .limit(page_cap)
+                ).all()
+            )
+            items = events
             active_filters = {
                 key: value
                 for key, value in {
                     "decision": decision,
                     "event_type": event_type,
                     "source_ip": source_ip,
+                    "min_risk": min_risk,
                 }.items()
                 if value
             }

@@ -193,6 +193,7 @@ def agent_instruction_bait(request: Request):
 def _active_mcp_template(db, cfg: dict | None = None) -> dict:
     """Resolve the active template dict from the mcp surface config."""
     if cfg is None:
+        from app.core.db import SessionLocal
         from app.services.surface_config import get_surface_config
 
         with SessionLocal() as db2:

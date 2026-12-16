@@ -6,9 +6,27 @@ Asia/Shanghai on the CN test host), so every rendered timestamp goes
 through `fmt_dt` — registered as the Jinja `dt` filter — instead of
 calling `.strftime` on the raw UTC value.
 """
+import os
 from datetime import UTC, datetime, timezone
+from zoneinfo import ZoneInfo
 
 DEFAULT_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def _local_tz():
+    name = (os.environ.get("TZ") or "").strip().lstrip(":")
+    if name:
+        try:
+            return ZoneInfo(name)
+        except Exception:
+            pass
+    try:
+        local = datetime.now().astimezone().tzinfo
+        if local is not None:
+            return local
+    except Exception:
+        pass
+    return timezone.utc
 
 
 def as_utc(value: datetime | None) -> datetime | None:
@@ -29,7 +47,7 @@ def local_to_utc(value: datetime) -> datetime:
     """
     if value.tzinfo is not None:
         return value.astimezone(UTC)
-    return value.replace(tzinfo=datetime.now().astimezone().tzinfo).astimezone(UTC)
+    return value.replace(tzinfo=_local_tz()).astimezone(UTC)
 
 
 def fmt_dt(value, fmt: str = DEFAULT_FORMAT, none_text: str = "—") -> str:

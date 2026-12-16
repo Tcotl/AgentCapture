@@ -786,7 +786,6 @@ _HANDLERS = {
     "id": _cmd_id,
     "whoami": _cmd_whoami,
     "hostname": _cmd_hostname,
-    "echo": _cmd_echo,
     "uname": _cmd_uname,
     "ps": _cmd_ps,
     "netstat": _cmd_netstat,

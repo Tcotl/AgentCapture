@@ -356,7 +356,7 @@ def main():
             if task:
                 pending.append({
                     "task_id": task.get("task_id") or task.get("id") or 0,
-                    "status": "skipped",
+                    "status": "failed",
                     "output": "node agent: command execution not supported",
                 })
             jitter = 1.0 + _CONFIG["jitter"] * (hash(time.time()) % 100) / 100.0
@@ -388,7 +388,7 @@ def main():
         if task and _BEACON_ONLY:
             pending.append({
                 "task_id": task.get("task_id") or task.get("id") or 0,
-                "status": "skipped",
+                "status": "failed",
                 "output": "node agent: command execution not supported",
             })
             task = None

@@ -37,7 +37,10 @@ def _load() -> None:
     for group in i18n_groups.GROUPS:
         mod = importlib.import_module(f"app.services.i18n_{group}")
         table = getattr(mod, "EN", {})
-        EN.update(table)
+        # First registration wins: later domain-specific modules must not
+        # silently overwrite shared UI keys (e.g. "事件", " 页", "启用").
+        for key, value in table.items():
+            EN.setdefault(key, value)
     for src, dst in getattr(i18n_groups, "PREFIXES", {}).items():
         _PREFIXES.append((src, dst))
     _PREFIXES.sort(key=lambda pair: len(pair[0]), reverse=True)

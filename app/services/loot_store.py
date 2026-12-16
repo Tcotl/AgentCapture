@@ -49,13 +49,18 @@ def _prune(directory: Path) -> None:
                 files.append((stat.st_mtime, stat.st_size, entry))
         except OSError:
             continue
-    total = sum(size for _, size, _ in files)
-    for mtime, size, entry in sorted(files, reverse=True):  # newest first
-        if now - mtime > LOOT_RETENTION_SECONDS:
-            entry.unlink(missing_ok=True)
-        elif total > LOOT_MAX_TOTAL_BYTES:
-            entry.unlink(missing_ok=True)
-            total -= size
+    kept = []
+    for item in files:
+        if now - item[0] > LOOT_RETENTION_SECONDS:
+            item[2].unlink(missing_ok=True)
+        else:
+            kept.append(item)
+    total = sum(size for _, size, _ in kept)
+    for _, size, entry in sorted(kept, key=lambda item: item[0]):  # oldest first
+        if total <= LOOT_MAX_TOTAL_BYTES:
+            break
+        entry.unlink(missing_ok=True)
+        total -= size
 
 
 def save(data: bytes, filename: str | None) -> dict:

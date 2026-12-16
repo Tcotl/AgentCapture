@@ -108,10 +108,14 @@ def compile_patterns(features: list[dict] | None = None) -> dict[str, re.Pattern
 # ---------------------------------------------------------------------------
 # Verification + attribution
 # ---------------------------------------------------------------------------
-def _search_token_in_events(db: Session, token: str, days: int = 14) -> Event | None:
+def _search_token_in_events(db: Session, token: str, days: int = 14, feature: str = "") -> Event | None:
     """Find the earliest recent event whose payload carried this marker —
     the honeypot-side origin of the leaked bait data."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    # A marker must look like a generated token (letters + digits), not a
+    # generic word copied from a payload field name such as "source".
+    if not (any(ch.isalpha() for ch in token) and any(ch.isdigit() for ch in token)):
+        return None
     # The token is sensor-supplied: escape it so "%" or "_" cannot turn the
     # search into "any event". Events written by the sensor channel itself
     # (registration, reports) are excluded so a sensor cannot plant the text
@@ -124,12 +128,17 @@ def _search_token_in_events(db: Session, token: str, days: int = 14) -> Event | 
             .where(~Event.event_type.like("sensor%"))
             .where(Event.payload_json.like(f"%{escaped}%", escape="\\"))
             .order_by(Event.created_at.asc())
-            .limit(20)
+            .limit(50)
         )
         .scalars()
         .all()
     )
-    return rows[0] if rows else None
+    for row in rows:
+        payload = row.payload_json
+        text = payload if isinstance(payload, str) else json.dumps(payload or {}, ensure_ascii=False)
+        if token in text:  # SQLite LIKE is case-insensitive; require exact case
+            return row
+    return None
 
 
 def _attribute_dataset_code(db: Session, code: str) -> Event | None:
@@ -186,7 +195,7 @@ def verify_and_attribute(db: Session, hit: SensorHit) -> SensorHit:
     # a marker is a real credential / code / key, never a bare wildcard
     if len(token) < 6 or not any(ch.isalnum() for ch in token):
         return hit
-    origin = _search_token_in_events(db, token)
+    origin = _search_token_in_events(db, token, feature=hit.feature)
     if origin is None and hit.feature == "poison_row_note":
         origin = _attribute_dataset_code(db, _strip_note_prefix(db, token))
     if origin is None and hit.feature == "poison_row_email":

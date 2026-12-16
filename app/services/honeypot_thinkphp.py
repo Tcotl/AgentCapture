@@ -19,7 +19,6 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Request
-from starlette.requests import Request
 from starlette.responses import HTMLResponse, Response
 
 from app.core.config import get_settings
@@ -153,7 +152,7 @@ def strip_echo_wrapper(command: str) -> str:
 
 # --- server -----------------------------------------------------------------
 
-_sessions: dict[str, "ShellSession"] = {}
+_sessions: dict[str, object] = {}
 _MAX_SESSIONS = 512
 
 

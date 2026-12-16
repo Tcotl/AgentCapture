@@ -199,6 +199,7 @@ SIGNAL_EN = {
     "login_success": "Login success",
     "login_failure": "Login failure",
     "admin": "Admin account",
+    "agent_product": "Agent product",
 }
 
 SIGNAL_ZH = {
@@ -359,6 +360,7 @@ SIGNAL_ZH = {
     "login_success": "登录成功",
     "login_failure": "登录失败",
     "admin": "管理员账号",
+    "agent_product": "Agent 产品",
 }
 
 def _parse_datetime_filter(value: str | None, *, end_of_day: bool = False) -> datetime | None:
@@ -820,6 +822,7 @@ def exclude_local_sources():
         ~Event.source_ip.like("::1%"),
         ~Event.source_ip.like("::ffff:127.%"),
         ~Event.source_ip.like("169.254.%"),
+        ~Event.event_type.like("sensor%"),
     )
 
 
@@ -1003,7 +1006,7 @@ def _fast_aggregated_attacks(
             "top_path": bucket["paths"].most_common(1)[0][0] if bucket["paths"] else "",
             "top_decision": translate_decision(
                 bucket["decisions"].most_common(1)[0][0], lang=lang
-            ) if bucket["decisions"] else _("Allowed" if lang == "en" else "放行"),
+            ) if bucket["decisions"] else ("Allowed" if lang == "en" else "放行"),
             "top_signals": [
                 translate_signal(item[0], lang=lang)
                 for item in bucket["signals"].most_common(3)
@@ -1091,7 +1094,7 @@ def _fast_aggregated_attack_sources(
             "top_path": bucket["paths"].most_common(1)[0][0] if bucket["paths"] else "",
             "top_decision": translate_decision(
                 bucket["decisions"].most_common(1)[0][0], lang=lang
-            ) if bucket["decisions"] else _("Allowed" if lang == "en" else "放行"),
+            ) if bucket["decisions"] else ("Allowed" if lang == "en" else "放行"),
             "top_session": bucket["sessions"].most_common(1)[0][0] if bucket["sessions"] else "",
             "top_signals": [
                 translate_signal(item[0], lang=lang)
@@ -1221,13 +1224,13 @@ def aggregated_attacks(
                 "window_display": window_text,
                 "session_display": _short_session(value["session_id"]),
                 "top_path": value["paths"].most_common(1)[0][0] if value["paths"] else "",
-                "top_decision": translate_decision(value["decisions"].most_common(1)[0][0], lang=lang) if value["decisions"] else _("Allowed" if lang == "en" else "放行"),
+                "top_decision": translate_decision(value["decisions"].most_common(1)[0][0], lang=lang) if value["decisions"] else ("Allowed" if lang == "en" else "放行"),
                 "top_signals": [translate_signal(item[0], lang=lang) for item in value["signals"].most_common(3)],
                 "user_agent": value["user_agent"],
                 "risk_score_max": value["risk_score_max"],
             }
         )
-    items.sort(key=lambda item: item["last_seen"], reverse=True)
+    items.sort(key=lambda item: item["count"], reverse=True)
     return items if limit is None else items[:limit]
 
 
@@ -1298,12 +1301,12 @@ def aggregated_attack_sources(
                 "last_seen": value["last_seen"].isoformat(),
                 "top_site": value["sites"].most_common(1)[0][0] if value["sites"] else "",
                 "top_path": value["paths"].most_common(1)[0][0] if value["paths"] else "",
-                "top_decision": translate_decision(value["decisions"].most_common(1)[0][0], lang=lang) if value["decisions"] else _("Allowed" if lang == "en" else "放行"),
+                "top_decision": translate_decision(value["decisions"].most_common(1)[0][0], lang=lang) if value["decisions"] else ("Allowed" if lang == "en" else "放行"),
                 "top_session": value["sessions"].most_common(1)[0][0] if value["sessions"] else "",
                 "top_signals": [translate_signal(item[0], lang=lang) for item in value["signals"].most_common(3)],
             }
         )
-    items.sort(key=lambda item: item["count"], reverse=True)
+    items.sort(key=lambda item: item["last_seen"], reverse=True)
     return items if limit is None else items[:limit]
 
 
@@ -1621,20 +1624,22 @@ def credential_asset_context(
     node_name: str | None = None,
 ) -> dict:
     stmt = select(CredentialObservation).order_by(desc(CredentialObservation.created_at))
+    conds = []
+    if source_ip:
+        conds.append(CredentialObservation.source_ip == source_ip)
+    if node_name:
+        conds.append(CredentialObservation.node_name == node_name)
+    start = _naive_utc(_parse_datetime_filter(date_from))
+    end = _naive_utc(_parse_datetime_filter(date_to, end_of_day=True))
+    if start:
+        conds.append(CredentialObservation.created_at >= start)
+    if end:
+        conds.append(CredentialObservation.created_at < end)
+    if conds:
+        stmt = stmt.where(*conds)
     if limit is not None:
         stmt = stmt.limit(max(limit, 1000))
     creds = list(db.scalars(stmt).all())
-    creds = [
-        item
-        for item in creds
-        if _credential_matches_filters(
-            item,
-            date_from=date_from,
-            date_to=date_to,
-            source_ip=source_ip,
-            node_name=node_name,
-        )
-    ]
     username_counter = Counter(
         value for item in creds if (value := clean_credential_text(item.username, 128))
     )
