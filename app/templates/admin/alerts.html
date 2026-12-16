@@ -40,7 +40,7 @@
           <td><code>{{ entry.value }}</code></td>
           <td>{{ entry.reason }}</td>
           <td><code>{{ entry.created_by }}</code></td>
-          <td>{{ entry.expires_at.strftime('%m-%d %H:%M') if entry.expires_at else '—' }}</td>
+          <td>{{ entry.expires_at | dt('%m-%d %H:%M', '—') }}</td>
           <td>
             <form method="post" action="/admin/isolation/{{ entry.id }}/revoke" style="margin:0;">
               <button class="secondary btn-sm" type="submit">{{ _('解除') }}</button>

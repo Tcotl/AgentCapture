@@ -213,7 +213,7 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
           previewTitle.textContent = c.footer_title;
           hbEl.value = c.heartbeat_interval; capEl.value = c.register_max_per_ip_hour;
           var upd = document.getElementById('pc-updated');
-          if (upd && c.updated_at) upd.textContent = c.updated_at.slice(5, 16).replace('T', ' ');
+          if (upd && c.updated_at) upd.textContent = c.updated_at;
           showToast({{ _('已保存 · 即时生效（≤5s）') | tojson }}, 'ok');
           setTimeout(function () {
             acModal.close('portal-config-modal');

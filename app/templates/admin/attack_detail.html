@@ -173,8 +173,8 @@
     <div class="ad-kv-grid">
       <div class="ad-kv"><div class="key">{{ _( '站点' ) }}</div><div class="val"><code>{{ detail.site_id }}</code></div></div>
       <div class="ad-kv"><div class="key">{{ _( '画像标签' ) }}</div><div class="val">{% for label in detail.portrait_labels %}<span class="pill">{{ label }}</span>{% else %}<span class="muted">—</span>{% endfor %}</div></div>
-      <div class="ad-kv"><div class="key">{{ _( '首次出现' ) }}</div><div class="val ad-mono">{{ detail.first_seen.strftime('%Y-%m-%d %H:%M:%S') }}</div></div>
-      <div class="ad-kv"><div class="key">{{ _( '最近出现' ) }}</div><div class="val ad-mono">{{ detail.last_seen.strftime('%Y-%m-%d %H:%M:%S') }}</div></div>
+      <div class="ad-kv"><div class="key">{{ _( '首次出现' ) }}</div><div class="val ad-mono">{{ detail.first_seen | dt }}</div></div>
+      <div class="ad-kv"><div class="key">{{ _( '最近出现' ) }}</div><div class="val ad-mono">{{ detail.last_seen | dt }}</div></div>
       <div class="ad-kv" style="grid-column: 1 / -1;"><div class="key">User-Agent</div><div class="val"><code style="white-space: normal; word-break: break-all">{{ detail.user_agent }}</code></div></div>
     </div>
   </section>
@@ -208,7 +208,7 @@
 {% if detail.credentials %}
   <section class="panel">
     {{ section_header(_('凭据尝试'), _('会话内触发的账号密码提交')) }}
-    <div class="table-wrap"><table><thead><tr><th>{{ _( '时间' ) }}</th><th>{{ _( '服务' ) }}</th><th>{{ _( '用户名' ) }}</th><th>{{ _( '密码' ) }}</th><th>{{ _( '关键词' ) }}</th></tr></thead><tbody>{% for item in detail.credentials %}<tr><td class="ad-mono">{{ item.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td><td><span class="badge badge-info">{{ item.service_name }}</span></td><td><code>{{ item.username }}</code></td><td><code>{{ item.password }}</code></td><td>{% for word in (item.matched_keywords_json or []) %}<span class="badge badge-warning">{{ word }}</span>{% else %}<span class="text-muted">-</span>{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>{{ _( '时间' ) }}</th><th>{{ _( '服务' ) }}</th><th>{{ _( '用户名' ) }}</th><th>{{ _( '密码' ) }}</th><th>{{ _( '关键词' ) }}</th></tr></thead><tbody>{% for item in detail.credentials %}<tr><td class="ad-mono">{{ item.created_at | dt }}</td><td><span class="badge badge-info">{{ item.service_name }}</span></td><td><code>{{ item.username }}</code></td><td><code>{{ item.password }}</code></td><td>{% for word in (item.matched_keywords_json or []) %}<span class="badge badge-warning">{{ word }}</span>{% else %}<span class="text-muted">-</span>{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
   </section>
 {% endif %}
 <section class="panel">

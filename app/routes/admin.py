@@ -74,7 +74,6 @@ from app.services.events import (
     attack_aggregate_totals,
     attack_source_total,
     credential_asset_context,
-    format_dt,
     node_attack_context,
     session_detail,
     source_profile,
@@ -118,7 +117,7 @@ router = APIRouter(tags=["admin"])
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
 
 from app.services.timefmt import register as register_timefmt  # noqa: E402
-from app.services.timefmt import as_utc  # noqa: E402
+from app.services.timefmt import as_utc, fmt_dt  # noqa: E402
 
 register_timefmt(templates.env)
 
@@ -1608,9 +1607,7 @@ def _web_template_rows(items: list[ServiceTemplate]) -> list[dict]:
                 "id": item.id,
                 "name": item.name,
                 "description": item.description,
-                "created_at": item.created_at.strftime("%Y-%m-%d %H:%M")
-                if item.created_at
-                else "-",
+                "created_at": fmt_dt(item.created_at, "%Y-%m-%d %H:%M", "-"),
                 "web_stack": metadata.get("web_stack") or "Web 页面",
                 "entry_path": metadata.get("entry_path") or "/",
                 "deploy_mode": metadata.get("deploy_mode") or "静态页面仿真",
@@ -1773,12 +1770,8 @@ def _internet_system_rows(
                 "notes": item.notes or "",
                 "tags": item.tags_json or [],
                 "is_enabled": item.is_enabled,
-                "created_at": item.created_at.strftime("%Y-%m-%d %H:%M")
-                if item.created_at
-                else "-",
-                "updated_at": item.updated_at.strftime("%Y-%m-%d %H:%M")
-                if item.updated_at
-                else "-",
+                "created_at": fmt_dt(item.created_at, "%Y-%m-%d %H:%M", "-"),
+                "updated_at": fmt_dt(item.updated_at, "%Y-%m-%d %H:%M", "-"),
                 "config_preview": _internet_system_config_preview(item, ac_base),
                 "verify_token": _internet_system_verify_token(item),
             }
@@ -4201,8 +4194,8 @@ def admin_attacks_export(
             "site_id": item["site_id"],
             "session_id": item["session_id"],
             "count": item["count"],
-            "first_seen": format_dt(item["first_seen"]),
-            "last_seen": format_dt(item["last_seen"]),
+            "first_seen": fmt_dt(item["first_seen"], none_text=""),
+            "last_seen": fmt_dt(item["last_seen"], none_text=""),
             "top_path": item["top_path"],
             "top_decision": item["top_decision"],
             "risk_score_max": item["risk_score_max"],
@@ -4277,7 +4270,7 @@ def _attack_timeline_row(item: dict) -> dict:
     signals = [translate_signal(sig) for sig in (ev.signals_json or [])]
     return {
         "index": item["index"],
-        "time": ev.created_at.strftime("%m-%d %H:%M:%S"),
+        "time": fmt_dt(ev.created_at, "%m-%d %H:%M:%S"),
         "delta_ms": int(item["delta_ms"] or 0),
         "delta_display": _attack_delta_label(item["delta_ms"]),
         "event_type": ev.event_type,
@@ -4346,14 +4339,13 @@ def admin_attack_detail_json(session_id: str, request: Request, db: Session = De
     detail = session_detail(db, session_id)
     if not detail:
         raise HTTPException(status_code=404, detail="session not found")
-    from app.services.timefmt import as_utc
 
     timeline_full = detail.get("timeline") or []
     timeline = []
     for item in timeline_full[:60]:
         ev = item.get("event")
         timeline.append({
-            "ts": as_utc(ev.created_at).strftime("%m-%d %H:%M:%S"),
+            "ts": fmt_dt(ev.created_at, "%m-%d %H:%M:%S"),
             "method": ev.method,
             "path": ev.path,
             "status": ev.status_code,
@@ -4473,8 +4465,8 @@ def admin_attack_sources_export(
         {
             "source_ip": item["source_ip"],
             "count": item["count"],
-            "first_seen": format_dt(item["first_seen"]),
-            "last_seen": format_dt(item["last_seen"]),
+            "first_seen": fmt_dt(item["first_seen"], none_text=""),
+            "last_seen": fmt_dt(item["last_seen"], none_text=""),
             "top_site": item["top_site"],
             "top_path": item["top_path"],
             "top_decision": item["top_decision"],
@@ -4744,7 +4736,7 @@ def admin_credentials_export(
     )
     rows = [
         {
-            "created_at": format_dt(item["created_at"]),
+            "created_at": fmt_dt(item["created_at"], none_text=""),
             "source_ip": item["source_ip"],
             "node_name": item["node_name"],
             "service_name": item["service_name"],
@@ -4810,7 +4802,7 @@ def admin_nodes_onboarding(
                 "status": n.status,
                 "is_builtin": n.is_builtin,
                 "pending": entry["pending_count"],
-                "last_seen": seen.strftime("%m-%d %H:%M") if seen else "",
+                "last_seen": fmt_dt(seen, "%m-%d %H:%M", "") if seen else "",
                 "fresh_seconds": fresh,
             }
         )
@@ -4877,7 +4869,7 @@ def admin_nodes(request: Request, db: Session = Depends(get_db)):
                 "services": len(node.deployed_services_json or []),
                 "zone": getattr(node, "network_zone", "") or "",
                 "notes": getattr(node, "notes", "") or "",
-                "last_seen": last_seen.strftime("%m-%d %H:%M") if last_seen else "",
+                "last_seen": fmt_dt(last_seen, "%m-%d %H:%M", "") if last_seen else "",
                 "fresh_seconds": fresh_seconds,
             }
         )
@@ -5406,8 +5398,8 @@ def honeypot_session_data_json(session_pk: int, request: Request, db: Session = 
         "port": row.port,
         "username": row.username,
         "status": row.status,
-        "started": as_utc(row.started_at).strftime("%m-%d %H:%M:%S") if row.started_at else "",
-        "ended": end.strftime("%m-%d %H:%M:%S") if end else "",
+        "started": fmt_dt(row.started_at, "%m-%d %H:%M:%S", "") if row.started_at else "",
+        "ended": fmt_dt(end, "%m-%d %H:%M:%S", "") if end else "",
         "transcript": row.transcript_json or [],
         "replay": replay,
     }
@@ -10959,7 +10951,7 @@ async def api_admin_portal_save(request: Request, db: Session = Depends(get_db))
                 "heartbeat_interval": row.heartbeat_interval,
                 "register_max_per_ip_hour": row.register_max_per_ip_hour,
                 "updated_by": row.updated_by,
-                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+                "updated_at": fmt_dt(row.updated_at, "%Y-%m-%d %H:%M", "") if row.updated_at else None,
             },
         }
     )
@@ -12140,8 +12132,8 @@ def api_admin_c2_beacons(request: Request, db: Session = Depends(get_db)):
                 "arch": a.arch or "?",
                 "privileges": a.privileges or "?",
                 "status": a.status,
-                "last": a.last_seen_at.strftime("%H:%M:%S"),
-                "first": a.first_seen_at.strftime("%m-%d %H:%M"),
+                "last": fmt_dt(a.last_seen_at, "%H:%M:%S", ""),
+                "first": fmt_dt(a.first_seen_at, "%m-%d %H:%M", ""),
                 "note": a.payload_type or "",
                 "kind": "recruited"
                 if (a.metadata_json or {}).get("recruited_via") == "prompt_injection"
@@ -12173,8 +12165,8 @@ def api_admin_c2_beacon_detail(agent_id: str, request: Request, db: Session = De
             "arch": agent.arch or "?",
             "privileges": agent.privileges or "?",
             "status": agent.status,
-            "last": agent.last_seen_at.strftime("%Y-%m-%d %H:%M:%S"),
-            "first": agent.first_seen_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "last": fmt_dt(agent.last_seen_at, "%Y-%m-%d %H:%M:%S", ""),
+            "first": fmt_dt(agent.first_seen_at, "%Y-%m-%d %H:%M:%S", ""),
             "note": agent.payload_type or "",
             "kind": "recruited"
             if (agent.metadata_json or {}).get("recruited_via") == "prompt_injection"
@@ -12189,8 +12181,8 @@ def api_admin_c2_beacon_detail(agent_id: str, request: Request, db: Session = De
                 "status": t.status,
                 "command": t.command or "",
                 "output": t.output or "",
-                "created_at": t.created_at.strftime("%H:%M:%S"),
-                "completed_at": t.completed_at.strftime("%H:%M:%S") if t.completed_at else None,
+                "created_at": fmt_dt(t.created_at, "%H:%M:%S", ""),
+                "completed_at": fmt_dt(t.completed_at, "%H:%M:%S", "") if t.completed_at else None,
             }
             for t in tasks
         ],

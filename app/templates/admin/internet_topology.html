@@ -2443,9 +2443,17 @@
     INSPECTOR.classList.add('closed');
     applySpotlight();
   }
+  function parseServerTime(value) {
+    if (typeof value === 'string') {
+      let s = value.trim();
+      if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(s)) s = s.replace(' ', 'T') + 'Z';
+      return new Date(s);
+    }
+    return new Date(value);
+  }
   function fmtTime(value) {
     if (!value) return T.blank;
-    const d = new Date(value);
+    const d = parseServerTime(value);
     if (Number.isNaN(d.getTime())) return esc(String(value));
     const pad = (v) => String(v).padStart(2, '0');
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;

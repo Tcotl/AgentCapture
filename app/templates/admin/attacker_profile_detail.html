@@ -16,7 +16,7 @@
       <tbody>
         {% for c in creds %}
         <tr>
-          <td><code>{{ c.created_at.strftime('%m-%d %H:%M:%S') if c.created_at else '-' }}</code></td>
+          <td><code>{{ c.created_at | dt('%m-%d %H:%M:%S', '-') }}</code></td>
           <td><code>{{ c.username }}</code></td>
           <td><code>{{ c.password }}</code></td>
           <td>{{ c.service_name }}</td>
@@ -38,7 +38,7 @@
       <tbody>
         {% for item in events %}
         <tr>
-          <td><code>{{ item.created_at.strftime('%m-%d %H:%M:%S') }}</code></td>
+          <td><code>{{ item.created_at | dt }}</code></td>
           <td>{{ badge(item.event_type, 'info') }}</td>
           <td><code>{{ item.path[:48] }}</code></td>
           <td><span class="badge {% if item.risk_score >= 70 %}badge-danger{% elif item.risk_score >= 45 %}badge-warning{% else %}badge-info{% endif %}">{{ item.risk_score }}</span></td>

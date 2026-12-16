@@ -13,7 +13,7 @@
       <div class="kv"><div class="key">{{ _( '状态' ) }}</div><div><span class="status-{{ node.status }}">{{ node.status|status_zh }}</span></div></div>
       <div class="kv"><div class="key">{{ _( '监听地址' ) }}</div><div><code>{{ node.listen_address }}</code></div></div>
       <div class="kv"><div class="key">{{ _( '回连地址' ) }}</div><div><code>{{ node.callback_address }}</code></div></div>
-      <div class="kv"><div class="key">{{ _( '最后在线' ) }}</div><div>{% if node.last_seen_at %}<code>{{ node.last_seen_at.strftime('%Y-%m-%d %H:%M:%S') }}</code>{% else %}<span class="muted">{{ _( '暂无' ) }}</span>{% endif %}</div></div>
+      <div class="kv"><div class="key">{{ _( '最后在线' ) }}</div><div>{% if node.last_seen_at %}<code>{{ node.last_seen_at | dt }}</code>{% else %}<span class="muted">{{ _( '暂无' ) }}</span>{% endif %}</div></div>
       <div class="kv"><div class="key">{{ _( '挂载模板' ) }}</div><div>{% if node.template_id %}<code>#{{ node.template_id }}</code>{% else %}<span class="muted">{{ _( '未分配' ) }}</span>{% endif %}</div></div>
       <div class="kv"><div class="key">{{ _( '待执行任务' ) }}</div><div style="font-variant-numeric:tabular-nums">{{ pending_count }}</div></div>
     </div>
@@ -60,7 +60,7 @@ curl -X POST http://127.0.0.1:8000/api/node/tasks/pull -H 'Content-Type: applica
       <tbody>
         {% for item in heartbeats %}
           <tr>
-            <td><code>{{ item.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</code></td>
+            <td><code>{{ item.created_at | dt }}</code></td>
             <td><span class="status-{{ item.status }}">{{ item.status|status_zh }}</span></td>
             <td><code>{{ item.source_ip }}</code></td>
             <td><code>{{ item.version }}</code></td>
@@ -74,5 +74,5 @@ curl -X POST http://127.0.0.1:8000/api/node/tasks/pull -H 'Content-Type: applica
     </table>
   </div>
 </section>
-<section class="panel">{{ section_header(_('任务队列'), _('节点主动拉取的待执行任务')) }}<div class="table-wrap"><table><thead><tr><th>ID</th><th>{{ _('类型') }}</th><th>{{ _('状态') }}</th><th class="numeric">{{ _('优先级') }}</th><th>{{ _('创建者') }}</th><th>{{ _('分发') }}</th><th>{{ _('确认') }}</th><th>{{ _('载荷') }}</th><th>{{ _('结果') }}</th></tr></thead><tbody>{% set task_tones = {'queued': 'tone-info', 'dispatched': 'tone-warning', 'acked': 'tone-success', 'done': 'tone-success', 'failed': 'tone-danger'} %}{% for item in tasks %}<tr><td><code>{{ item.id }}</code></td><td><code>{{ item.task_type }}</code></td><td><span class="{{ task_tones.get(item.status, 'tone-info') }}">{{ item.status|status_zh }}</span></td><td class="numeric">{{ item.priority }}</td><td>{{ item.created_by }}</td><td>{% if item.dispatched_at %}<code>{{ item.dispatched_at.strftime('%Y-%m-%d %H:%M:%S') }}</code>{% else %}<span class="muted">—</span>{% endif %}</td><td>{% if item.acked_at %}<code>{{ item.acked_at.strftime('%Y-%m-%d %H:%M:%S') }}</code>{% else %}<span class="muted">—</span>{% endif %}</td><td><pre>{{ item.task_payload_json }}</pre></td><td><pre>{{ item.result_json }}</pre></td></tr>{% else %}{{ empty_state(_('暂无任务'), _('排入任务后会在这里显示。'), 9, 'TK') }}{% endfor %}</tbody></table></div></section>
+<section class="panel">{{ section_header(_('任务队列'), _('节点主动拉取的待执行任务')) }}<div class="table-wrap"><table><thead><tr><th>ID</th><th>{{ _('类型') }}</th><th>{{ _('状态') }}</th><th class="numeric">{{ _('优先级') }}</th><th>{{ _('创建者') }}</th><th>{{ _('分发') }}</th><th>{{ _('确认') }}</th><th>{{ _('载荷') }}</th><th>{{ _('结果') }}</th></tr></thead><tbody>{% set task_tones = {'queued': 'tone-info', 'dispatched': 'tone-warning', 'acked': 'tone-success', 'done': 'tone-success', 'failed': 'tone-danger'} %}{% for item in tasks %}<tr><td><code>{{ item.id }}</code></td><td><code>{{ item.task_type }}</code></td><td><span class="{{ task_tones.get(item.status, 'tone-info') }}">{{ item.status|status_zh }}</span></td><td class="numeric">{{ item.priority }}</td><td>{{ item.created_by }}</td><td>{% if item.dispatched_at %}<code>{{ item.dispatched_at | dt }}</code>{% else %}<span class="muted">—</span>{% endif %}</td><td>{% if item.acked_at %}<code>{{ item.acked_at | dt }}</code>{% else %}<span class="muted">—</span>{% endif %}</td><td><pre>{{ item.task_payload_json }}</pre></td><td><pre>{{ item.result_json }}</pre></td></tr>{% else %}{{ empty_state(_('暂无任务'), _('排入任务后会在这里显示。'), 9, 'TK') }}{% endfor %}</tbody></table></div></section>
 {% endblock %}

@@ -667,7 +667,8 @@ function emptyHintDiv(text, hint, tab, action){
   if (tab) html += '<div style="margin-top:10px"><button type="button" class="secondary btn-sm" onclick="switchTab(\'' + tab + '\')">' + esc(action) + '</button></div>';
   return html + '</div>';
 }
-function fmtTime(v){ if (!v) return '-'; var d = new Date(v); return isNaN(d.getTime()) ? v : d.toLocaleString('zh-CN',{hour12:false}); }
+function parseServerTime(v){ if (typeof v === 'string'){ var s = v.trim(); if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(s)) s = s.replace(' ', 'T') + 'Z'; return new Date(s); } return new Date(v); }
+function fmtTime(v){ if (!v) return '-'; var d = parseServerTime(v); return isNaN(d.getTime()) ? v : d.toLocaleString('zh-CN',{hour12:false}); }
 
 function log(text, kind) {
   var out = $('#dock-output');

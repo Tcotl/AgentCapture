@@ -27,7 +27,7 @@
           <td>{% for prod in p.products %}<span class="badge badge-info" style="margin:1px">{{ prod }}</span>{% endfor %}{% if not p.products %}<span class="text-muted">-</span>{% endif %}</td>
           <td class="c2-mono">{{ p.credentials }}</td>
           <td>{% for tag in p.tags %}<span class="badge badge-warning" style="margin:1px">{{ tag }}</span>{% endfor %}</td>
-          <td><code>{{ p.last_seen.strftime('%m-%d %H:%M') if p.last_seen else '-' }}</code></td>
+          <td><code>{{ p.last_seen | dt('%m-%d %H:%M', '-') }}</code></td>
           <td><a class="chip" href="/admin/attacker-profiles/{{ p.ip }}">{{ _( '档案' ) }}</a></td>
         </tr>
         {% else %}

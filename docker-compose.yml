@@ -22,6 +22,7 @@ services:
       - "${HOST_THINKPHP_PORT:-48777}:48777"
     environment:
       APP_ENV: production
+      TZ: ${TZ:-Asia/Shanghai}
       HOST: 0.0.0.0
       PORT: 4877
       # Only honour X-Forwarded-* from the front proxy, never from direct clients.

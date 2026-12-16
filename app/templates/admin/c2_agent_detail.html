@@ -347,9 +347,18 @@
   var TYPE_LABEL = { nl_instruct: {{ _('指令') | tojson }}, cmd: 'cmd', read_file: {{ _('读文件') | tojson }}, write_file: {{ _('写文件') | tojson }}, download: {{ _('下载') | tojson }}, uninstall: {{ _('卸载') | tojson }}, beacon_deploy: {{ _('部署升级') | tojson }} };
   var C2D_I18N = { noOutput: {{ _('(无输出)') | tojson }}, failed: {{ _('(执行失败)') | tojson }}, waiting: {{ _('等待 Agent 回传') | tojson }}, waitingReconnect: {{ _('等待回联') | tojson }}, sendFailed: {{ _('发送失败') | tojson }}, hostPlane: {{ _('该身份已是主机控制平面') | tojson }}, dispatchFailed: {{ _('下发失败') | tojson }}, autoOn: {{ _('自动刷新: 开 (4s)') | tojson }}, autoOff: {{ _('自动刷新: 关') | tojson }} };
 
+  function parseServerTime(v) {
+    if (typeof v === 'string') {
+      var s = v.trim();
+      if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(s)) s = s.replace(' ', 'T') + 'Z';
+      return new Date(s);
+    }
+    return new Date(v);
+  }
+
   function fmtTime(iso) {
     if (!iso) return '';
-    var d = new Date(iso);
+    var d = parseServerTime(iso);
     function p(n) { return n < 10 ? '0' + n : '' + n; }
     return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
   }
@@ -427,7 +436,7 @@
           dot.className = 'presence-dot ' + (data.agent.status === 'active' ? 'online' : 'offline');
           var seenEl = document.getElementById('last-seen');
           if (seenEl && data.agent.last_seen_at) {
-            var d = new Date(data.agent.last_seen_at);
+            var d = parseServerTime(data.agent.last_seen_at);
             function p(n) { return n < 10 ? '0' + n : '' + n; }
             seenEl.textContent = (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
           }
