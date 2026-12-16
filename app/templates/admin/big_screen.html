@@ -387,7 +387,11 @@
     background: radial-gradient(circle at 50% 46%, transparent 52%, var(--bs-vignette) 100%);
   }
   /* 平面地图模式 */
-  .bs-flatmap { position: absolute; inset: 0; z-index: 1; }
+  .bs-flatmap {
+    position: absolute; inset: 0; z-index: 1;
+    background: radial-gradient(ellipse 90% 80% at 50% 45%, #0e3a66 0%, #071a33 62%, #04101f 100%);
+  }
+  .bs-map-wrap.is-2d::before { opacity: 0.18; }
   .bs-lanmap { position: absolute; inset: 0; z-index: 1; }
   .bs-lanmap svg { width: 100%; height: 100%; }
   .bs-map-wrap.is-lan .bs-map-badges,
@@ -414,7 +418,9 @@
   .fm-ocean-top { stop-color: var(--bs-map-ocean-top); }
   .fm-ocean-bottom { stop-color: var(--bs-map-ocean-bottom); }
   .fm-ocean { opacity: 0.96; }
-  .fm-country { fill: var(--bs-map-land); fill-opacity: 0.94; stroke: var(--bs-map-coast); stroke-width: 0.55; }
+  .fm-earth { opacity: 0.96; }
+  [data-theme="light"] .fm-earth { opacity: 0.92; filter: saturate(0.95) brightness(1.03); }
+  .fm-country { fill: none; stroke: var(--bs-map-coast); stroke-width: 0.55; }
   /* Flat-map arcs mirror the 3D globe: thin, dashed at 0.12/0.08 arc ratio, 3.6s flow. */
   .fm-arc { fill: none; stroke-width: 0.9; opacity: 0.68; stroke-dasharray: 10 7; stroke-linecap: round; animation: fmArcFlow 3.6s linear infinite; }
   @keyframes fmArcFlow { to { stroke-dashoffset: -17; } }
@@ -1237,6 +1243,7 @@
           + '<stop offset="0%" class="fm-ocean-top"/><stop offset="100%" class="fm-ocean-bottom"/>'
           + '</linearGradient></defs>',
           '<rect class="fm-ocean" x="0" y="0" width="1000" height="500" rx="10" fill="url(#fmOcean)"/>',
+          '<image class="fm-earth" href="/static/vendor/earth-blue-marble.jpg" x="0" y="0" width="1000" height="500" preserveAspectRatio="xMidYMid meet"/>',
         ];
         for (const feature of geo.features) {
           const g = feature.geometry;
@@ -1313,7 +1320,10 @@
     const lan = document.getElementById('bs-lanmap');
     if (lan) lan.style.display = bsMapMode === 'lan' ? '' : 'none';
     const mapWrap = document.querySelector('.bs-map-wrap');
-    if (mapWrap) mapWrap.classList.toggle('is-lan', bsMapMode === 'lan');
+    if (mapWrap) {
+      mapWrap.classList.toggle('is-lan', bsMapMode === 'lan');
+      mapWrap.classList.toggle('is-2d', bsMapMode === '2d');
+    }
     document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('is-active', b.dataset.mapMode === bsMapMode));
     if (bsGlobe) bsGlobe.controls().autoRotate = bsMapMode === '3d';
     if (bsMapMode === '2d') buildFlatMap();
