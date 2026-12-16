@@ -465,6 +465,12 @@ def acknowledge_task(
     db.add(task)
     db.commit()
     db.refresh(task)
+    # Profile-collection results must persist no matter which channel closed
+    # the task (beacon result API, portal heartbeat results[], MCP submit).
+    if task.status == "completed" and (task.arguments_json or {}).get("profile_section"):
+        from app.services.device_profile import upsert_profile_from_task
+
+        upsert_profile_from_task(db, task)
     return task
 
 
