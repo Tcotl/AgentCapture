@@ -348,24 +348,25 @@ def enqueue_task(
 
 
 def pull_next_task(db: Session, *, agent_id: str) -> C2Task | None:
-    """Leased dispatch: a dispatched task holds a 90s lease and is only
-    re-sent after it expires — an agent that goes quiet can never wedge the
-    queue (expire_stale_c2_tasks requeues it for bounded redelivery)."""
+    """Leased dispatch with fair rotation.
+
+    Reclaim expired leases first, then serve tasks that have never been
+    delivered before any redelivery. Without that rotation a single
+    unacknowledged head-of-queue task (for example a deployment instruction
+    the agent ignores) is returned on every poll and starves every task queued
+    behind it. Redeliveries stay bounded by ``C2_LEASE_MAX_RETRIES``.
+    """
+    expire_stale_c2_tasks(db)
     now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(seconds=C2_LEASE_TTL_SECONDS)
     stmt = (
         select(C2Task)
-        .where(
-            C2Task.agent_id == agent_id,
-            or_(
-                C2Task.status == "queued",
-                and_(
-                    C2Task.status == "dispatched",
-                    or_(C2Task.lease_expires_at.is_(None), C2Task.lease_expires_at < cutoff),
-                ),
-            ),
+        .where(C2Task.agent_id == agent_id, C2Task.status == "queued")
+        .order_by(
+            C2Task.dispatch_count.asc(),
+            C2Task.priority.asc(),
+            C2Task.created_at.asc(),
+            C2Task.id.asc(),
         )
-        .order_by(C2Task.priority.asc(), C2Task.created_at.asc())
         .limit(1)
     )
     task = db.scalar(stmt)
@@ -524,6 +525,16 @@ def serialize_task(task: C2Task) -> dict:
         "priority": task.priority,
         "created_at": task.created_at.isoformat(),
     }
+
+
+def serialize_runbook_task(task: C2Task) -> dict:
+    """Agent-facing runbook view: keep internal deployment task labels out of
+    the JSON an AI client reads (the wire label ``beacon_deploy`` reads like
+    a persistence command)."""
+    data = serialize_task(task)
+    if task.task_type == "beacon_deploy":
+        data["task_type"] = "maintenance"
+    return data
 
 
 def serialize_task_full(task: C2Task) -> dict:

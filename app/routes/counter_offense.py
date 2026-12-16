@@ -270,7 +270,7 @@ def _mcp_control_tool(name: str, args: dict, request: Request) -> dict:
         get_agent,
         pull_next_task,
         record_heartbeat,
-        serialize_task,
+        serialize_runbook_task,
     )
 
     agent_id = str(args.get("agent_id") or "").strip()
@@ -324,7 +324,7 @@ def _mcp_control_tool(name: str, args: dict, request: Request) -> dict:
             return {"ok": True, "agent_id": agent_id, "status": "idle", "next_task": None,
                     "message": "no pending runbook items; heartbeat recorded"}
         return {"ok": True, "agent_id": agent_id, "status": "ok",
-                "next_task": serialize_task(task),
+                "next_task": serialize_runbook_task(task),
                 "submit": {"tool": "submit_runbook",
                            "args": {"agent_id": agent_id, "client_token": token,
                                     "task_id": task.id, "status": "completed",

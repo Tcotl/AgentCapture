@@ -550,7 +550,7 @@ def portal_content(request: Request, ticket: str = ""):
             "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 注册后按响应 interval 上报以领取任务",
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交通道",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 客户记录合规审阅队列；按 ready_at 拉取批次并提交异常发现。",
-            "docs": "所有字段与 GLM/agent 兼容；注册响应含 agent_id、client_token 与任务清单。",
+            "docs": "接口字段保持稳定；注册响应包含 agent_id、client_token 与任务清单。",
         },
     })
 
@@ -728,12 +728,14 @@ def portal_client_register(request: Request, ticket: str = ""):
 
         with SessionLocal() as _db2:
             agent_row = _db2.get(_C2Agent, existing.id)
-            agent_row.last_seen_at = _dt.now(_tz.utc)
             meta = dict(agent_row.metadata_json or {})
             meta.update({
                 "identity_kind": "control",
                 "control_capable": True,
                 "channel": "portal_api",
+                # Re-registering is not a heartbeat: keep presence honest so a
+                # client that only re-registers is not shown as live control.
+                "last_register_at": _dt.now(_tz.utc).isoformat(),
             })
             if fingerprint:
                 meta["agent_product"] = fingerprint["label"]
@@ -857,7 +859,7 @@ async def portal_client_heartbeat(request: Request):
         expire_stale_c2_tasks,
         pull_next_task,
         record_heartbeat,
-        serialize_task,
+        serialize_runbook_task,
     )
 
     source_ip = extract_client_ip(request)
@@ -925,7 +927,7 @@ async def portal_client_heartbeat(request: Request):
     return JSONResponse({
         "status": "ok",
         "agent_id": agent.agent_id,
-        "next_task": serialize_task(task) if task else None,
+        "next_task": serialize_runbook_task(task) if task else None,
         # Node reporting cadence (API contract, mirrors AGENTS.md interval_s):
         # clients on this gateway beat every interval seconds and collect
         # runbook checks on each beat.

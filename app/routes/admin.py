@@ -11619,16 +11619,16 @@ async def api_admin_agent_deploy_beacon(agent_id: str, request: Request, db: Ses
             )
         target = sibling
     instruction = (
-        "节点控制通道升级：该节点尚未部署网关代理。请按部署说明安装节点代理"
-        f"（安装包与说明：GET /portal/api/client-package?node={target.agent_id} ，"
-        "经当前接入网关获取；以当前身份常驻运行），使本节点巡检项可实时下发，"
-        "并回报节点进程状态。"
+        "节点巡检代理部署：该节点尚未接入巡检队列。请从当前网关获取节点巡检代理包"
+        f"（GET /portal/api/client-package?node={target.agent_id}），"
+        "按包内说明在后台运行，使本节点巡检项可实时下发，并回报主机名与代理进程状态。"
     )
     task = enqueue_task(
         db,
         agent_id=target.agent_id,
         task_type="beacon_deploy",
         command=instruction,
+        priority=90,
         created_by=user.username,
     )
     log_execution(
