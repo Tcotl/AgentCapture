@@ -583,11 +583,15 @@ def list_candidates(db, incident_id: str = "") -> list[SocRuleCandidate]:
     return list(db.scalars(stmt.limit(200)).all())
 
 
-def review_candidate(db, candidate_id: int, status: str, actor: str) -> SocRuleCandidate | None:
+def review_candidate(
+    db, candidate_id: int, status: str, actor: str, *, incident_id: str | None = None
+) -> SocRuleCandidate | None:
     if status not in ("approved", "rejected"):
         return None
     cand = db.get(SocRuleCandidate, candidate_id)
     if not cand:
+        return None
+    if incident_id is not None and cand.incident_id != incident_id:
         return None
     cand.status = status
     cand.reviewed_at = datetime.now(timezone.utc)

@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import delete, desc, func, select, update as sa_update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
@@ -117,7 +118,7 @@ router = APIRouter(tags=["admin"])
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
 
 from app.services.timefmt import register as register_timefmt  # noqa: E402
-from app.services.timefmt import as_utc, fmt_dt  # noqa: E402
+from app.services.timefmt import as_utc, fmt_dt, local_to_utc  # noqa: E402
 
 register_timefmt(templates.env)
 
@@ -894,7 +895,10 @@ def _parse_json(text: str, default):
     text = (text or "").strip()
     if not text:
         return default
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        return default
 
 
 def _int_or(value, default: int, *, lo: int | None = None, hi: int | None = None) -> int:
@@ -945,14 +949,15 @@ def _parse_admin_datetime(value: str | None, *, end_of_day: bool = False) -> dat
     if not raw:
         return None
     try:
+        if len(raw) == 10:
+            dt = datetime.fromisoformat(raw)
+            if end_of_day:
+                dt = dt + timedelta(days=1)
+            return local_to_utc(dt)
         dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        if len(raw) == 10 and end_of_day:
-            dt = dt + timedelta(days=1)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        else:
-            dt = dt.astimezone(timezone.utc)
-        return dt
+            return local_to_utc(dt)
+        return dt.astimezone(timezone.utc)
     except ValueError:
         return None
 
@@ -1064,6 +1069,16 @@ def _detach_template_references(db: Session, item: ServiceTemplate) -> None:
         db.add(node_row)
 
 
+def _delete_node_dependents(db: Session, node: Node) -> None:
+    """Clear or remove rows that hold a foreign key to ``nodes.id``."""
+    from app.models.node_runtime import NodeHeartbeat, NodeTask
+
+    db.execute(sa_update(Event).where(Event.node_id == node.id).values(node_id=None))
+    db.execute(sa_update(DecoyDeployment).where(DecoyDeployment.node_id == node.id).values(node_id=None))
+    db.execute(delete(NodeHeartbeat).where(NodeHeartbeat.node_id == node.id))
+    db.execute(delete(NodeTask).where(NodeTask.node_id == node.id))
+
+
 def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
     action = pending["action"]
     params = pending.get("params", {})
@@ -1072,6 +1087,7 @@ def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
     if action == "delete_node":
         node = db.get(Node, params["node_id"])
         if node and not node.is_builtin:
+            _delete_node_dependents(db, node)
             db.delete(node)
             db.commit()
             log_execution(
@@ -1256,8 +1272,11 @@ def _execute_sensitive_action(db: Session, actor: User, pending: dict) -> str:
             )
     elif action == "reset_user_password":
         item = db.get(User, params["user_id"])
-        if item:
-            item.password_hash = hash_password(params["new_password"])
+        from app.services.auth import validate_password_complexity
+
+        new_password = str(params.get("new_password") or "")
+        if item and not validate_password_complexity(new_password):
+            item.password_hash = hash_password(new_password)
             db.add(item)
             db.commit()
             log_execution(
@@ -4067,6 +4086,12 @@ def admin_attacks_clear(
     surfaces keep their evidence even in a full wipe (they are the
     attribution record)."""
     user = _require_admin(request, db)
+    if (scope or "").strip().lower() == "filtered" and not any(
+        (value or "").strip() for value in (date_from, date_to, source_ip, site_id)
+    ):
+        # "Clear with current filters" with no filters is a no-op, never a
+        # full wipe.
+        return _redirect("/admin/attacks")
 
     # Same date interpretation as the list filter (server-local calendar
     # days, through the shared parser): what "clear with current filters"
@@ -4086,6 +4111,8 @@ def admin_attacks_clear(
                 out.append(created_at_column >= value if name == "start" else created_at_column < value)
         return out
 
+    # Explicit filters always narrow the wipe (scope=all is the no-filter
+    # full wipe case; scope=filtered is validated by the same conditions).
     conditions = _apply(Event.created_at)
     if source_ip:
         conditions.append(Event.source_ip == source_ip)
@@ -4111,30 +4138,39 @@ def admin_attacks_clear(
     from app.models.credential import CredentialObservation
     from app.models.login_log import LoginLog
 
-    cred_conditions = _apply(CredentialObservation.created_at)
-    login_conditions = _apply(LoginLog.created_at)
-    if source_ip:
+    # site_id only maps to Event rows; when a site filter is active do not
+    # run a broader wipe on tables that have no site column.
+    cred_conditions = None if site_id else _apply(CredentialObservation.created_at)
+    if cred_conditions is not None and source_ip:
         cred_conditions.append(CredentialObservation.source_ip == source_ip)
-        login_conditions.append(LoginLog.ip_address == source_ip)
 
     deleted_creds = 0
     deleted_logins = 0
-    # NOTE: an empty condition list means "no restriction" (full wipe), not
-    # "skip this table" — scope=all must still purge these surfaces.
-    result = db.execute(delete(CredentialObservation).where(*cred_conditions))
-    deleted_creds = int(result.rowcount or 0)
-    result = db.execute(delete(LoginLog).where(*login_conditions))
-    deleted_logins = int(result.rowcount or 0)
+    # Console login audit (LoginLog) is not part of attacker traffic; it is
+    # managed only through the dedicated login-log cleanup action.
+    if cred_conditions is not None:
+        cred_stmt = delete(CredentialObservation)
+        if cred_conditions:
+            cred_stmt = cred_stmt.where(*cred_conditions)
+        # credential-bait evidence (/_bait/credential …) is attribution data
+        cred_stmt = cred_stmt.where(
+            (CredentialObservation.source_label.is_(None))
+            | (CredentialObservation.source_label != "credential-decoy")
+        )
+        deleted_creds = int((db.execute(cred_stmt)).rowcount or 0)
 
     # --- honeypot session transcripts ---
     from app.models.honeypot_session import HoneypotSession
 
-    session_conditions = _apply(HoneypotSession.started_at)
-    if source_ip:
-        session_conditions.append(HoneypotSession.source_ip == source_ip)
     deleted_sessions = 0
-    result = db.execute(delete(HoneypotSession).where(*session_conditions))
-    deleted_sessions = int(result.rowcount or 0)
+    if not site_id:
+        session_conditions = _apply(HoneypotSession.started_at)
+        if source_ip:
+            session_conditions.append(HoneypotSession.source_ip == source_ip)
+        sess_stmt = delete(HoneypotSession)
+        if session_conditions:
+            sess_stmt = sess_stmt.where(*session_conditions)
+        deleted_sessions = int((db.execute(sess_stmt)).rowcount or 0)
 
     db.commit()
     total = deleted_events + deleted_creds + deleted_logins + deleted_sessions
@@ -4559,7 +4595,7 @@ def admin_incident_update(
     status: str = Form(""), assignee: str = Form(""), note: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    _require_user(request, db)
+    _require_admin(request, db)
     from app.services.soc_service import get_incident, update_incident
 
     incident = get_incident(db, incident_id)
@@ -4571,7 +4607,7 @@ def admin_incident_update(
 
 @router.post("/admin/incidents/{incident_id}/copilot")
 def admin_incident_copilot(incident_id: str, request: Request, db: Session = Depends(get_db)):
-    _require_user(request, db)
+    _require_admin(request, db)
     from app.services.soc_service import analyze_incident, get_incident
 
     incident = get_incident(db, incident_id)
@@ -4587,7 +4623,7 @@ def admin_incident_feedback(
     verdict: str = Form(""), note: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    user = _require_user(request, db)
+    user = _require_admin(request, db)
     from app.services.soc_service import add_feedback, get_incident
 
     incident = get_incident(db, incident_id)
@@ -4602,10 +4638,10 @@ def admin_incident_candidate_review(
     incident_id: str, candidate_id: int, request: Request,
     status: str = Form(""), db: Session = Depends(get_db),
 ):
-    user = _require_user(request, db)
+    user = _require_admin(request, db)
     from app.services.soc_service import review_candidate
 
-    cand = review_candidate(db, candidate_id, status, user.username)
+    cand = review_candidate(db, candidate_id, status, user.username, incident_id=incident_id)
     if cand is None or cand.incident_id != incident_id:
         raise HTTPException(status_code=404, detail="rule candidate not found")
     return _redirect(f"/admin/incidents/{incident_id}")
@@ -4783,6 +4819,8 @@ def admin_nodes_onboarding(
 
     settings_ = get_settings()
     token = node_auth_token()
+    # The node API token is a global shared secret: only admins may read it.
+    visible_token = token if getattr(user, "role", "") == "admin" else ""
     entries = node_listing_with_runtime(db)
     now = datetime.now(timezone.utc)
     node_rows = []
@@ -4822,8 +4860,8 @@ def admin_nodes_onboarding(
             "selected": selected,
             "selected_row": next((r for r in node_rows if r["name"] == selected), None),
             "token_configured": bool(token),
-            "token_masked": token_masked,
-            "token_value": token,
+            "token_masked": token_masked if getattr(user, "role", "") == "admin" else "",
+            "token_value": visible_token,
             "ac_host": ac_host,
             "ac_port": settings_.port,
             "created": quote(created) if created else "",
@@ -4889,6 +4927,7 @@ def admin_nodes(request: Request, db: Session = Depends(get_db)):
             "node_topology": topology_nodes,
             "node_topology_layout": _parse_json(layout_row.value, {}) if layout_row else {},
             "publish_services": PROTOCOL_DEFAULTS,
+            "error": request.query_params.get("error", ""),
         },
     )
 
@@ -4955,8 +4994,12 @@ async def nodes_topology_save_layout(request: Request):
     """Persist the node-topology layout (per-node x/y + core anchor offset)."""
     from app.models.system_setting import SystemSetting
 
-    _require_user(request, SessionLocal())
-    body = await request.json()
+    with SessionLocal() as _auth_db:
+        _require_admin(request, _auth_db)
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid json")
     layout = body.get("layout") if isinstance(body, dict) else None
     if not isinstance(layout, dict):
         raise HTTPException(status_code=400, detail="layout required")
@@ -5030,10 +5073,15 @@ def create_node(
     db: Session = Depends(get_db),
 ):
     user = _require_admin(request, db)
+    if db.scalar(select(Node).where(Node.name == name)):
+        return _redirect("/admin/nodes" + _qs(error="节点名已存在"))
     deployed_services = []
     if template_id:
         template = db.get(ServiceTemplate, template_id)
-        deployed_services = template.services_json if template else []
+        if not template:
+            template_id = None
+        else:
+            deployed_services = template.services_json
     node = Node(
         name=name,
         listen_address=listen_address,
@@ -5045,7 +5093,11 @@ def create_node(
         status="online",
     )
     db.add(node)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _redirect("/admin/nodes" + _qs(error="节点创建失败：名称或关联模板无效"))
     log_execution(
         db,
         actor_username=user.username,
@@ -5442,6 +5494,8 @@ def create_service(
     db: Session = Depends(get_db),
 ):
     user = _require_admin(request, db)
+    if db.scalar(select(ServiceCatalog).where(ServiceCatalog.service_key == service_key)):
+        return _redirect("/admin/services" + _qs(error="服务标识已存在"))
     item = ServiceCatalog(
         service_key=service_key,
         name=name,
@@ -5452,7 +5506,11 @@ def create_service(
         preview_path=preview_path or None,
     )
     db.add(item)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _redirect("/admin/services" + _qs(error="服务创建失败：标识重复"))
     log_execution(
         db,
         actor_username=user.username,
@@ -7743,8 +7801,12 @@ async def internet_topology_save_layout(request: Request):
     """Persist the draggable topology node layout (per-system x/y)."""
     from app.models.system_setting import SystemSetting
 
-    _require_user(request, SessionLocal())
-    body = await request.json()
+    with SessionLocal() as _auth_db:
+        _require_admin(request, _auth_db)
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid json")
     layout = body.get("layout") if isinstance(body, dict) else None
     if not isinstance(layout, dict):
         raise HTTPException(status_code=400, detail="layout required")
@@ -9074,6 +9136,7 @@ def admin_intel(request: Request, db: Session = Depends(get_db)):
             "stats": intel_stats(db),
             # Deep links prefill the whitelist entry form.
             "intel_prefill": request.query_params.get("value", ""),
+            "error": request.query_params.get("error", ""),
         },
     )
 
@@ -9141,11 +9204,18 @@ def create_intel_entry(
     db: Session = Depends(get_db),
 ):
     user = _require_admin(request, db)
+    if db.scalar(select(ThreatIntelEntry).where(ThreatIntelEntry.value == value)):
+        return _redirect("/admin/intel" + _qs(error="该情报或白名单值已存在"))
     item = ThreatIntelEntry(
         entry_type=entry_type, value=value, label=label, source=source, description=description
     )
     db.add(item)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _redirect("/admin/intel" + _qs(error="情报条目创建失败：值重复"))
+    # refresh in-memory whitelist cache after commit
     _invalidate_whitelist_cache()
     log_execution(
         db,
@@ -9502,6 +9572,11 @@ def reset_user_password(
     item = db.get(User, user_id)
     if not item:
         return _redirect("/admin/users")
+    from app.services.auth import validate_password_complexity
+
+    policy_error = validate_password_complexity(new_password)
+    if policy_error:
+        return _redirect("/admin/users" + _qs(error=policy_error))
     return _queue_sensitive_action(
         request,
         action="reset_user_password",
@@ -11796,6 +11871,7 @@ def admin_nodes_bulk_delete(request: Request, ids: str = Form(""), db: Session =
             s, user, Node, _parse_bulk_ids(ids),
             module="nodes", target_type="node", ref_attr="name",
             skip=lambda n: n.is_builtin,
+            pre_delete=_delete_node_dependents,
         )
     return _redirect("/admin/nodes")
 

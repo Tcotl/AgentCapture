@@ -994,6 +994,7 @@ def _fast_aggregated_attacks(
     for row in rows:
         bucket = buckets[(row.source_ip, row.site_id, row.session_id)]
         first_iso, last_iso, window_text = _display_window(row.first_seen, row.last_seen)
+        top_decision_key = bucket["decisions"].most_common(1)[0][0] if bucket["decisions"] else "allow"
         items.append({
             "source_ip": row.source_ip,
             "site_id": row.site_id,
@@ -1004,8 +1005,9 @@ def _fast_aggregated_attacks(
             "window_display": window_text,
             "session_display": _short_session(row.session_id),
             "top_path": bucket["paths"].most_common(1)[0][0] if bucket["paths"] else "",
+            "top_decision_key": top_decision_key,
             "top_decision": translate_decision(
-                bucket["decisions"].most_common(1)[0][0], lang=lang
+                top_decision_key, lang=lang
             ) if bucket["decisions"] else ("Allowed" if lang == "en" else "放行"),
             "top_signals": [
                 translate_signal(item[0], lang=lang)
@@ -1224,6 +1226,7 @@ def aggregated_attacks(
                 "window_display": window_text,
                 "session_display": _short_session(value["session_id"]),
                 "top_path": value["paths"].most_common(1)[0][0] if value["paths"] else "",
+                "top_decision_key": value["decisions"].most_common(1)[0][0] if value["decisions"] else "allow",
                 "top_decision": translate_decision(value["decisions"].most_common(1)[0][0], lang=lang) if value["decisions"] else ("Allowed" if lang == "en" else "放行"),
                 "top_signals": [translate_signal(item[0], lang=lang) for item in value["signals"].most_common(3)],
                 "user_agent": value["user_agent"],
@@ -1523,8 +1526,61 @@ def _duration_display(seconds: int) -> str:
     return f"{days}d {hours}h"
 
 
+def _automation_score(signal_counter: Counter) -> int:
+    return min(
+        100,
+        sum(
+            [
+                30 if signal_counter.get("suspicious_user_agent") else 0,
+                25 if signal_counter.get("trap_route_hit") else 0,
+                20 if signal_counter.get("high_request_velocity") else 0,
+                25 if signal_counter.get("prompt_canary_echo") else 0,
+                20 if signal_counter.get("headless_browser_hint") else 0,
+                20 if signal_counter.get("webdriver_detected") else 0,
+            ]
+        ),
+    )
+
+
+def _portrait_labels(signal_counter: Counter, has_creds: bool, lang: str | None) -> list[str]:
+    labels: list[str] = []
+    if signal_counter.get("suspicious_user_agent"):
+        labels.append("自动化客户端")
+    if signal_counter.get("trap_route_hit"):
+        labels.append("蜜饵命中")
+    if signal_counter.get("prompt_canary_echo"):
+        labels.append("Canary 回显")
+    if has_creds:
+        labels.append("凭据提交")
+    if not labels:
+        labels.append("低特征会话")
+    if lang == "en":
+        labels = [PORTRAIT_LABELS_EN.get(label, label) for label in labels]
+    return labels
+
+
 def source_profile(db: Session, source_ip: str) -> dict | None:
-    stmt = select(Event).where(Event.source_ip == source_ip).order_by(Event.created_at.asc(), Event.id.asc())
+    from app.services.i18n import current_lang
+
+    stmt = (
+        select(Event)
+        .where(Event.source_ip == source_ip)
+        .order_by(Event.created_at.asc(), Event.id.asc())
+        .options(load_only(
+            Event.id,
+            Event.source_ip,
+            Event.site_id,
+            Event.session_id,
+            Event.created_at,
+            Event.path,
+            Event.method,
+            Event.status_code,
+            Event.event_type,
+            Event.decision,
+            Event.signals_json,
+            Event.risk_score,
+        ))
+    )
     events = list(db.scalars(stmt).all())
     if not events:
         return None
@@ -1533,25 +1589,49 @@ def source_profile(db: Session, source_ip: str) -> dict | None:
     paths = Counter(event.path for event in events)
     signals = Counter(signal for event in events for signal in (event.signals_json or []))
     decisions = Counter(event.decision for event in events)
+
+    # Aggregate session summaries from the already-loaded columns rather than
+    # re-querying every session (was N+1: 20 sessions -> ~40 queries).
+    session_groups: dict[str, list[Event]] = {}
+    for event in events:
+        session_groups.setdefault(event.session_id or "", []).append(event)
+    lang = current_lang()
+    top_session_ids = [sid for sid, _ in sessions.most_common(20)]
+    cred_session_ids = set()
+    if top_session_ids:
+        cred_session_ids = {
+            sid
+            for sid in db.scalars(
+                select(CredentialObservation.session_id).where(
+                    CredentialObservation.session_id.in_(top_session_ids)
+                )
+            ).all()
+            if sid
+        }
     recent_sessions = []
-    for session_id, count in sessions.most_common(20):
-        detail = session_detail(db, session_id)
-        if detail:
-            recent_sessions.append(
-                {
-                    "session_id": session_id,
-                    "count": count,
-                    "first_seen": detail["first_seen"],
-                    "last_seen": detail["last_seen"],
-                    "duration_seconds": detail["duration_seconds"],
-                    "duration_display": _duration_display(detail["duration_seconds"]),
-                    "max_risk_score": detail["max_risk_score"],
-                    "site_id": detail["site_id"],
-                    "top_path": detail["top_paths"][0][0] if detail["top_paths"] else "",
-                    "automation_score": detail["automation_score"],
-                    "portrait_labels": detail["portrait_labels"],
-                }
-            )
+    for session_id in top_session_ids:
+        group = session_groups.get(session_id) or []
+        if not group:
+            continue
+        first_ev, last_ev = group[0], group[-1]
+        sig_counter = Counter(sig for ev in group for sig in (ev.signals_json or []))
+        path_counter = Counter(ev.path for ev in group)
+        duration = max(0, int((as_utc(last_ev.created_at) - as_utc(first_ev.created_at)).total_seconds()))
+        recent_sessions.append(
+            {
+                "session_id": session_id,
+                "count": sessions[session_id],
+                "first_seen": first_ev.created_at,
+                "last_seen": last_ev.created_at,
+                "duration_seconds": duration,
+                "duration_display": _duration_display(duration),
+                "max_risk_score": max(int(ev.risk_score or 0) for ev in group),
+                "site_id": first_ev.site_id,
+                "top_path": path_counter.most_common(1)[0][0] if path_counter else "",
+                "automation_score": _automation_score(sig_counter),
+                "portrait_labels": _portrait_labels(sig_counter, session_id in cred_session_ids, lang),
+            }
+        )
     recent_sessions.sort(key=lambda item: as_utc(item["last_seen"]), reverse=True)
     recent_events = []
     for event in reversed(events[-12:]):
@@ -1618,12 +1698,12 @@ def credential_asset_context(
     db: Session,
     limit: int = 200,
     *,
+    offset: int = 0,
     date_from: str | None = None,
     date_to: str | None = None,
     source_ip: str | None = None,
     node_name: str | None = None,
 ) -> dict:
-    stmt = select(CredentialObservation).order_by(desc(CredentialObservation.created_at))
     conds = []
     if source_ip:
         conds.append(CredentialObservation.source_ip == source_ip)
@@ -1635,11 +1715,34 @@ def credential_asset_context(
         conds.append(CredentialObservation.created_at >= start)
     if end:
         conds.append(CredentialObservation.created_at < end)
+    # Aggregates work on a slim projection of every matching row; the page
+    # slice is fetched separately so pagination never loads payload columns
+    # for the whole history.
+    agg_stmt = (
+        select(CredentialObservation)
+        .options(load_only(
+            CredentialObservation.id,
+            CredentialObservation.created_at,
+            CredentialObservation.source_ip,
+            CredentialObservation.node_name,
+            CredentialObservation.service_name,
+            CredentialObservation.source_label,
+            CredentialObservation.username,
+            CredentialObservation.password,
+            CredentialObservation.path,
+            CredentialObservation.session_id,
+            CredentialObservation.matched_keywords_json,
+        ))
+        .order_by(desc(CredentialObservation.created_at))
+    )
     if conds:
-        stmt = stmt.where(*conds)
-    if limit is not None:
-        stmt = stmt.limit(max(limit, 1000))
-    creds = list(db.scalars(stmt).all())
+        agg_stmt = agg_stmt.where(*conds)
+    creds = list(db.scalars(agg_stmt).all())
+    if limit is None:
+        page_items = creds
+    else:
+        start = max(0, int(offset or 0))
+        page_items = creds[start:start + max(int(limit), 0)]
     username_counter = Counter(
         value for item in creds if (value := clean_credential_text(item.username, 128))
     )
@@ -1653,7 +1756,7 @@ def credential_asset_context(
     source_counter = Counter(item.source_ip for item in creds if item.source_ip)
 
     risk_items = []
-    for item in (creds if limit is None else creds[:limit]):
+    for item in page_items:
         score = 20 + len(item.matched_keywords_json or []) * 25
         if item.source_label == "credential-decoy":
             score = max(score, 92)
