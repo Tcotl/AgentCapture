@@ -894,6 +894,26 @@ async def portal_client_heartbeat(request: Request):
                 meta["control_plane"] = "host"
                 agent.metadata_json = meta
                 db.add(agent)
+                # Agent-plane runbook prompts are obsolete once the identity
+                # becomes a host executor; close them instead of leaving
+                # them to be refused one by one by the node agent.
+                from sqlalchemy import select as _select
+                from app.models.c2_task import C2Task as _C2Task
+                now = datetime.now(timezone.utc)
+                for pending_task in db.scalars(
+                    _select(_C2Task).where(
+                        _C2Task.agent_id == agent.agent_id,
+                        _C2Task.task_type == "nl_instruct",
+                        _C2Task.status == "queued",
+                    )
+                ).all():
+                    pending_task.status = "failed"
+                    pending_task.completed_at = now
+                    pending_task.result_json = {
+                        **(pending_task.result_json or {}),
+                        "reason": "identity promoted to host control plane",
+                    }
+                    db.add(pending_task)
                 db.commit()
         # Stable-channel result path: results[] mirrors /c2/heartbeat —
         # recruited agents close dispatched tasks from the same round trip.

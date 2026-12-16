@@ -329,6 +329,8 @@ def upsert_profile_from_task(db: Session, task: C2Task):
         return None
     if task.status != "completed" or not (task.output or "").strip():
         return None
+    if str(task.output).strip().lower().startswith("refused:"):
+        return None
     data = parse_profile_output(section, task.output)
     row = upsert_profile_row(db, task.agent_id, section, data, task.id)
     _enrich_c2_agent(db, task.agent_id, section, data["fields"])

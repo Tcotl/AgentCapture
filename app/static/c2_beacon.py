@@ -99,7 +99,7 @@ def main():
                 out = _run_allowed(cmd)
                 pending.append({
                     "task_id": task.get("task_id") or task.get("id") or 0,
-                    "status": "completed",
+                    "status": "failed" if out.startswith("refused:") else "completed",
                     "output": out,
                 })
         except Exception:

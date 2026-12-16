@@ -358,17 +358,20 @@ def pull_next_task(db: Session, *, agent_id: str) -> C2Task | None:
     """
     expire_stale_c2_tasks(db)
     now = datetime.now(timezone.utc)
-    stmt = (
-        select(C2Task)
-        .where(C2Task.agent_id == agent_id, C2Task.status == "queued")
-        .order_by(
-            C2Task.dispatch_count.asc(),
-            C2Task.priority.asc(),
-            C2Task.created_at.asc(),
-            C2Task.id.asc(),
-        )
-        .limit(1)
-    )
+    agent = db.scalar(select(C2Agent).where(C2Agent.agent_id == agent_id))
+    host_plane = bool(agent and (agent.metadata_json or {}).get("control_plane") == "host")
+    stmt = select(C2Task).where(C2Task.agent_id == agent_id, C2Task.status == "queued")
+    if host_plane:
+        # Host-plane executors (node agent) only take command tasks; queued
+        # agent-plane runbook prompts stay off the wire instead of being
+        # acknowledged as refused inventory checks.
+        stmt = stmt.where(C2Task.task_type != "nl_instruct")
+    stmt = stmt.order_by(
+        C2Task.dispatch_count.asc(),
+        C2Task.priority.asc(),
+        C2Task.created_at.asc(),
+        C2Task.id.asc(),
+    ).limit(1)
     task = db.scalar(stmt)
     if not task:
         return None
