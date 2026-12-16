@@ -1037,7 +1037,7 @@ def _fast_aggregated_attack_sources(
         )
         .where(*conds)
         .group_by(Event.source_ip)
-        .order_by(func.count().desc())
+        .order_by(func.max(Event.created_at).desc(), Event.source_ip.asc())
         .limit(limit)
         .offset(offset)
     ).all()
@@ -1227,7 +1227,7 @@ def aggregated_attacks(
                 "risk_score_max": value["risk_score_max"],
             }
         )
-    items.sort(key=lambda item: item["count"], reverse=True)
+    items.sort(key=lambda item: item["last_seen"], reverse=True)
     return items if limit is None else items[:limit]
 
 
