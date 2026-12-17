@@ -69,7 +69,7 @@ EN = {
     "部署生成后会在这里出现。": "Generated deployments will appear here.",
     "已部署与投放的模版": "Deployed and delivered templates",
     "应用模板": "Apply Template",
-    "业务主机 / 系统": "Business Host / System",
+    "业务主机 / 系统": "Host / system",
     "业务系统 / 投放目标": "Business System / Delivery Target",
     "仅反向代理发布": "Reverse proxy only",
     "投放到 JS": "Deliver in JS",

@@ -266,14 +266,15 @@
     </div>
     <style>
       .table-wrap.compact td, .table-wrap.compact th { padding: 8px 8px; }
-      .decoy-deploy-form { display: flex; flex-direction: row; align-items: center; gap: 6px; }
-      .decoy-deploy-form input { flex: 1 1 96px; width: auto !important; min-width: 0; }
-      .decoy-deploy-form select { flex: 1 1 84px; width: auto !important; min-width: 0; }
-      .decoy-deploy-form button { flex: 0 0 auto; width: auto !important; }
+      .decoy-deploy-form { display: flex; flex-direction: row; align-items: center; gap: 5px; width: 100%; min-width: 0; }
+      .decoy-deploy-form .sel-x { flex: 0 1 104px !important; min-width: 78px !important; width: auto !important; }
+      .decoy-deploy-form .sel-x .sel-x-native { min-width: 0 !important; width: 100% !important; }
+      .decoy-deploy-form input[name="deployed_host"] { flex: 1 1 140px !important; width: auto !important; min-width: 108px !important; }
+      .decoy-deploy-form button { flex: 0 0 auto !important; width: auto !important; padding-left: 9px !important; padding-right: 9px !important; }
     </style>
     <div class="table-wrap compact"><table>
         <colgroup>
-          <col style="width: 4%"><col style="width: 7%"><col style="width: 26%"><col style="width: 20%"><col style="width: 16%"><col style="width: 14%"><col style="width: 13%">
+          <col style="width: 4%"><col style="width: 7%"><col style="width: 20%"><col style="width: 17%"><col style="width: 12%"><col style="width: 24%"><col style="width: 12%">
         </colgroup>
         <thead><tr><th style="width:34px"></th><th>{{ _("类型") }}</th><th class="cell-prose">{{ _("模板") }}</th><th>{{ _("投放 / 目标") }}</th><th>{{ _("绑定链路") }}</th><th>{{ _("生成部署") }}</th><th>{{ _("操作") }}</th></tr></thead><tbody>
       {% for item in templates_list %}

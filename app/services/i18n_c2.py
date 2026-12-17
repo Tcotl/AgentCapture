@@ -184,7 +184,7 @@ EN = {
     "下发巡检项（平台运维语义），例如：uptime; id —— Agent 将按网关 runbook 执行并回传输出": "Dispatch a platform-ops inspection check, e.g. uptime; id — the agent executes it as gateway runbook and returns the output",
     "接入方式": "Enrollment",
     "RCE 利用自动接入": "Auto-enrolled via RCE exploitation",
-    "Portal 注册接入": "Enrolled via portal registration",
+    "Portal 注册接入": "Portal registration",
     '审计后台用户登录成功、失败、来源地址与客户端信息，用于识别异常管理入口访问。': 'Audits admin login success/failure, source address and client info to spot abnormal console access.',
     '执行记录': 'Execution Records',
     '管理审计': 'Management Audit',
