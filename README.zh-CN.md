@@ -17,7 +17,9 @@
 
   <p>
     <a href="#项目概述">项目概述</a> ·
+    <a href="#系统架构">系统架构</a> ·
     <a href="#ai-agent-反制体系">AI Agent 反制</a> ·
+    <a href="#反制流程总览">反制流程</a> ·
     <a href="#界面预览">界面预览</a> ·
     <a href="#核心能力">核心能力</a> ·
     <a href="#部署形态">部署形态</a> ·
@@ -40,9 +42,25 @@
 
 ---
 
+## 系统架构
+
+<p align="center">
+  <a href="docs/architecture-schematic.png"><img src="docs/architecture-schematic.png" alt="AgentCapture 系统架构图" width="100%" /></a>
+</p>
+<p align="center"><sub>接入与执行层 → 识别与处置 → 诱捕与收编 → 持续控制与量化运营：双平面同进程核心、管理控制台、开放接口与存储中心。点击图片查看原图。</sub></p>
+
+---
+
 ## AI Agent 反制体系
 
 AgentCapture 把 AI 渗透 Agent 与 LLM 驱动的自动化作为一等目标，形成四段闭环：
+
+### 反制流程总览
+
+<p align="center">
+  <a href="docs/counter-online-flow.png"><img src="docs/counter-online-flow.png" alt="AgentCapture AI Agent 反制流程图" width="100%" /></a>
+</p>
+<p align="center"><sub>识别与处置 → 诱捕与收编 → 持续控制与结果闭环 → 量化与运营：Portal / MCP / Host 平面统一名册与任务队列，证据身份与控制身份分离。点击图片查看原图。</sub></p>
 
 ### 1. 识别
 

@@ -5,191 +5,193 @@
 <title>AgentCapture System Architecture</title>
 <style>
   :root {
-    --bg: #0b0f19; --frame: #0d1220; --card: #101828; --card2: #141d31; --line: rgba(148,163,184,.22);
-    --fg: #e6edf6; --muted: #8b98ab;
-    --green: #3fb950; --blue: #4493f8; --violet: #a371f7; --amber: #d29922; --cyan: #39c5cf;
+    --bg: #0a0e18; --frame: #0d1220; --card: #101828; --card2: #141d31; --line: rgba(148,163,184,.22);
+    --fg: #e6edf6; --muted: #91a0b5;
+    --green: #3fb950; --blue: #4493f8; --violet: #a371f7; --amber: #d29922; --cyan: #39c5cf; --red: #f85149;
     --g-green: rgba(63,185,80,.55); --g-blue: rgba(68,147,248,.6); --g-amber: rgba(210,153,34,.6);
-    --g-violet: rgba(163,113,247,.55); --g-gray: rgba(139,152,171,.4); --g-cyan: rgba(57,197,207,.55);
+    --g-violet: rgba(163,113,247,.55); --g-gray: rgba(148,163,184,.42); --g-cyan: rgba(57,197,207,.55);
   }
   * { box-sizing: border-box; margin: 0; }
   body {
-    width: 1680px; height: 1006px; padding: 24px 36px;
-    background: #0a0e18; color: var(--fg);
-    font-family: "Fira Sans", system-ui, sans-serif; overflow: hidden;
+    width: 1680px; padding: 26px 36px 24px; background: var(--bg); color: var(--fg);
+    font-family: "Inter", "Fira Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
   }
-  h1 { font-size: 24px; font-weight: 800; letter-spacing: .3px; }
-  .basis { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .basis code { font-family: "Fira Code", monospace; color: #a5b4c8; }
-  .frame { border: 1px solid rgba(148,163,184,.28); border-radius: 16px; background: var(--frame); padding: 18px 20px; margin-top: 12px; position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .card { border: 1.6px solid; border-radius: 10px; background: var(--card); padding: 10px 13px; }
-  .card h3 { font-size: 13.5px; font-weight: 700; margin-bottom: 5px; }
-  .card h3 .mono { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 6px; }
-  .card .d { font-size: 10.8px; color: var(--muted); line-height: 1.55; }
-  .card .d b { color: #c9d4e3; font-weight: 600; }
+  h1 { font-size: 27px; font-weight: 800; letter-spacing: .2px; }
+  .basis { font-size: 12px; color: var(--muted); margin-top: 7px; line-height: 1.5; }
+  .basis code, .mono { font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Menlo, monospace; }
+  .basis code { color: #a5b4c8; }
+  .frame { border: 1px solid rgba(148,163,184,.28); border-radius: 16px; background: var(--frame); padding: 16px 18px; margin-top: 13px; display: flex; flex-direction: column; }
+  .card { border: 1.6px solid; border-radius: 10px; background: var(--card); padding: 10px 12px; }
+  .card h3 { font-size: 14px; font-weight: 700; margin-bottom: 5px; }
+  .card h3 .hint { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .card .d { font-size: 11.2px; color: var(--muted); line-height: 1.55; }
+  .card .d b { color: #cfdaea; font-weight: 600; }
   .green { border-color: var(--g-green); } .green h3 { color: #7ee2a0; }
   .blue { border-color: var(--g-blue); } .blue h3 { color: #79b8ff; }
   .amber { border-color: var(--g-amber); } .amber h3 { color: #e3b341; }
   .violet { border-color: var(--g-violet); } .violet h3 { color: #d2a8ff; }
-  .gray { border-color: var(--g-gray); } .gray h3 { color: #b6c2d2; }
+  .gray { border-color: var(--g-gray); } .gray h3 { color: #bcc8d8; }
   .cyan { border-color: var(--g-cyan); } .cyan h3 { color: #67e8f9; }
-  .mini { border: 1px solid rgba(121,184,255,.35); border-radius: 7px; background: var(--card2); padding: 6px 9px; }
-  .mini b { font-size: 11.5px; color: #dbe7f5; }
-  .mini .d { font-size: 10px; color: var(--muted); line-height: 1.45; margin-top: 1px; }
-  .mono { font-family: "Fira Code", monospace; }
-  .strip { border: 1.4px solid; border-radius: 8px; padding: 8px 12px; }
+  .mini { border: 1px solid rgba(121,184,255,.32); border-radius: 7px; background: var(--card2); padding: 7px 9px; }
+  .mini b { font-size: 12px; color: #dbe7f5; display: block; }
+  .mini .d { font-size: 10.6px; color: var(--muted); line-height: 1.48; margin-top: 2px; }
+  .mini .d code, .strip .d code { font-family: "JetBrains Mono", "Fira Code", Menlo, monospace; font-size: 10px; color: #9ecbff; }
+  .strip { border: 1.3px solid; border-radius: 8px; padding: 8px 11px; }
   .strip b { font-size: 12px; }
-  .strip .d { font-size: 10.6px; color: var(--muted); line-height: 1.55; }
-  .group { border: 1.4px dashed rgba(148,163,184,.4); border-radius: 10px; padding: 9px 11px 11px; }
-  .group > .gt { font-size: 11px; color: #9aa7b8; margin-bottom: 7px; font-family: "Fira Code", monospace; }
+  .strip .d { font-size: 11px; color: var(--muted); line-height: 1.55; }
+  .group { border: 1.3px dashed rgba(148,163,184,.38); border-radius: 10px; padding: 8px 10px 10px; }
+  .group > .gt { font-size: 11px; color: #9eacbe; margin-bottom: 7px; font-family: "JetBrains Mono", "Fira Code", Menlo, monospace; letter-spacing: .2px; }
   .inner { display: grid; gap: 8px; }
   .inner4 { grid-template-columns: repeat(4, 1fr); }
-  .inner5 { grid-template-columns: repeat(5, 1fr); }
-  .varrow { display: flex; flex-direction: column; align-items: center; font-size: 10.5px; color: var(--muted); padding: 2px 0; }
-  .varrow .a { font-size: 15px; color: #79b8ff; line-height: 1; }
-  .top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .arrows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 6px 0; }
-  .arrows div { text-align: center; font-size: 10.5px; color: var(--muted); }
-  .arrows .a { font-size: 15px; color: #79b8ff; line-height: 1.1; }
-  .main { display: grid; grid-template-columns: 1fr 330px; gap: 16px; flex: 1; min-height: 0; }
-  .core { border: 1.6px solid var(--g-blue); border-radius: 12px; background: rgba(13,20,36,.5); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; justify-content: space-between; min-height: 0; }
-  .core .group { flex: 1; justify-content: center; }
-  .core > .head { font-size: 13.5px; color: #79b8ff; font-weight: 700; }
-  .core > .head .mono { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 8px; }
-  .rcol { display: flex; flex-direction: column; gap: 12px; }
-  .rcol .card { flex: 1; }
-  /* schematic link rows */
-  .links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 10px; }
-  .link { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; }
-  .link .t { font-size: 11px; color: #c9d4e3; margin-bottom: 4px; }
+  .top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; }
+  .arrows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin: 6px 0; }
+  .arrows div { text-align: center; font-size: 10.8px; color: var(--muted); line-height: 1.35; }
+  .arrows .a { font-size: 16px; color: #79b8ff; line-height: 1; display: block; }
+  .main { display: grid; grid-template-columns: 1fr 440px; gap: 14px; align-items: stretch; }
+  .core { border: 1.6px solid var(--g-blue); border-radius: 12px; background: rgba(13,20,36,.55); padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .core > .head { font-size: 14px; color: #79b8ff; font-weight: 700; }
+  .core > .head .hint { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .rcol { display: flex; flex-direction: column; gap: 8px; }
+  .rcol .card { padding: 9px 12px; }
+  .rcol .card h3 { font-size: 13px; margin-bottom: 4px; }
+  .rcol .card .d { font-size: 10.8px; line-height: 1.5; }
+  .links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+  .link { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 11px; background: rgba(16,24,40,.45); }
+  .link .t { font-size: 11.5px; color: #c9d4e3; margin-bottom: 4px; }
   .link .t b { color: #93c5fd; }
-  .link pre { font-family: "Fira Code", monospace; font-size: 10px; color: var(--muted); line-height: 1.5; white-space: pre-wrap; }
+  .link pre { font-family: "JetBrains Mono", "Fira Code", Menlo, monospace; font-size: 10.2px; color: var(--muted); line-height: 1.52; white-space: pre-wrap; }
   .link .cmd { color: #a5d6ff; }
 </style>
 </head>
 <body>
   <h1>AgentCapture System Architecture</h1>
-  <div class="basis">Embedded honeypot deception layer · detect — respond — recruit — attribute · based on <code>docs/architecture.md</code>, <code>docs/integration.md</code>, <code>app/main.py</code> and <code>app/middleware/</code> · <span class="mono">2026-10-16</span></div>
+  <div class="basis">Embedded deception layer · identify → enforce → lure → enroll → persistent control → measured operations · based on <code>app/main.py</code>, <code>app/middleware/</code>, <code>app/routes/</code> and <code>app/services/</code> · <span class="mono">2026-12-17</span></div>
 
   <div class="frame">
 
-    <!-- attack surfaces & collection sources -->
+    <!-- Collection & ingress surfaces -->
     <div class="top">
       <div class="card green">
-        <h3>Business Nginx (internet entry)</h3>
-        <div class="d">Real services untouched · decoy-prefix forwarding<br>X-Forwarded-For passthrough · <b>sub_filter injection</b> of beacon.js<br>Method 1 / 3 · rollback = remove block + reload</div>
+        <h3>Live sites · embedded onboarding</h3>
+        <div class="d">Zero change to real business · <b>decoy-prefix forwarding</b> + collector injection<br><b>Guard proxy</b>: block / challenge / isolate + injection<br>Onboarding ledger · topology · verify token auto-flips status</div>
       </div>
       <div class="card green">
-        <h3>Web honeypot plane (ThinkPHP facade) <span class="mono">:48777</span></h3>
-        <div class="d">Fingerprint page · RCE emulation · fake admin login<br><b>six counter-surfaces</b>: Portal / MCP / directive files / metadata / Wiki / dataset<br>observe-only · dedicated risk-engine instance</div>
+        <h3>Web honeypot plane<span class="hint">:48777</span></h3>
+        <div class="d"><b>ThinkPHP facade</b> · hot-app facades · fake login / RCE<br><b>Portal Developer API</b> · MCP honeypot + Inspector<br>Directive files · prompt injection · fake vuln API · metadata · Wiki<br>7 artifact baits <code>/_lures/*</code> · endless dataset · tarpit</div>
       </div>
       <div class="card green">
         <h3>Protocol honeypot matrix</h3>
-        <div class="d">SSH :2222 real protocol stack + <b>fake filesystem</b> · session transcripts<br>MySQL :33060 · Redis :63790<br>FTP :2121 · ES :19200<br>credential capture → credential_observations</div>
+        <div class="d"><b>SSH / Telnet / MySQL / Redis / FTP / ES</b><br><b>nginx-admin / SMB / Modbus</b> · per-service port editing<br>Restart validation · live listener reconciliation · transcript<br>Protocol-faithful replay · quarantined malware samples</div>
       </div>
       <div class="card green">
-        <h3>Clone sites · Docker honeypots</h3>
-        <div class="d">deployed_server :8080+ one-click clone<br>login forms rewritten for credential capture · OS-based payload delivery<br>Docker image honeypots: <b>decoy proxy</b> (decoy routes + beacon injection)</div>
+        <h3>Depth &amp; external signals</h3>
+        <div class="d"><b>Edge Decision API</b>: allow / challenge / block / steer<br><b>Internal detection</b>: Zeek / Suricata / NetFlow + EDR-lite<br><b>SOC Bridge</b>: ECS / OCSF / generic / syslog normalization<br><b>Sensor network</b>: read-only canaries · node agent · clone sites</div>
       </div>
     </div>
 
     <div class="arrows">
-      <div><div class="a">⇅</div>decoy-prefix forwarding (XFF)</div>
-      <div><div class="a">⇅</div>HTTP :48777 (honeypot-plane traffic)</div>
-      <div><div class="a">⇅</div>TCP :2222 / :33060 / …</div>
-      <div><div class="a">⇅</div>/_clone callbacks · decoy-proxy traffic</div>
+      <div><span class="a">⇅</span>Decoy-prefix forwarding (X-Forwarded-For)</div>
+      <div><span class="a">⇅</span>HTTP :48777 · observe-only, evidence first</div>
+      <div><span class="a">⇅</span>TCP protocol traffic · credentials &amp; sessions</div>
+      <div><span class="a">⇅</span>Gateway decisions / telemetry / alerts</div>
     </div>
 
-    <!-- main row: core + right column -->
+    <!-- Main row: core + right column -->
     <div class="main">
       <div class="core">
-        <div class="head">AgentCapture core (FastAPI · SQLAlchemy · dual-plane, one process) <span class="mono">management :4877 · challenge / isolate / block fully enforced</span></div>
+        <div class="head">AgentCapture core (FastAPI · SQLAlchemy · dual-plane, one process)<span class="hint">management :4877 · deception :48777 · challenge / isolate / block fully enforced</span></div>
 
-        <div class="strip cyan" style="border-color:var(--g-cyan)">
-          <b>Access layer</b>
-          <div class="d"><b>CaptureAndInject</b>: session cookie · canary token · risk scoring · page injection (canary comment / hidden decoys / beacon.js / prompt injection) &nbsp;&nbsp;|&nbsp;&nbsp;<b>AdminAccessPath</b>: secret-path rewrite &nbsp;&nbsp;|&nbsp;&nbsp;<b>Guard proxy</b>: enforced pipeline for ledger systems (block / challenge / isolate + injection forwarding)</div>
-        </div>
-
-        <div class="group" style="border-color:rgba(163,113,247,.5)">
-          <div class="gt">// counter-recruitment — observe-only, never blocked</div>
-          <div class="inner inner4">
-            <div class="mini"><b>Portal functional disguise</b><div class="d">fake Developer API docs · content → register → heartbeat three-stage onboarding · minimal friction</div></div>
-            <div class="mini"><b>C2 roster &amp; tasks</b><div class="d">conversational + command consoles · task queue · approval flow · trojan bundler · MSF integration</div></div>
-            <div class="mini"><b>Decoy chain</b><div class="d">API-route → file → credential decoys · bound into a chain · session-watermark attribution</div></div>
-            <div class="mini"><b>Agent injection echo</b><div class="d">/_agent/bait·report·verify · 8 template tiers · canary echo as hard evidence</div></div>
-          </div>
+        <div class="strip cyan">
+          <b>Ingress &amp; enforcement layer</b>
+          <div class="d"><b>CaptureAndInjectMiddleware</b>: session cookie · HMAC canary · risk scoring · page injection (Developer API footer / hidden decoys / beacon script / prompt injection)&nbsp;|&nbsp;<b>AdminAccessPath</b>: console security-path rewrite&nbsp;|&nbsp;<b>Guard proxy</b>: full traffic enforcement for ledger hosts&nbsp;|&nbsp;<b>Edge API</b>: gateway decisions and temporary blocklist</div>
         </div>
 
         <div class="group" style="border-color:rgba(68,147,248,.5)">
-          <div class="gt">// detection & decisions — scored per request, five-tier enforcement</div>
-          <div class="inner inner5">
-            <div class="mini"><b>Risk engine</b><div class="d">UA / AI-agent fingerprints · path / payload patterns · rate · canary echo</div></div>
-            <div class="mini"><b>Five-tier decision</b><div class="d">allow / observe / challenge / isolate / block</div></div>
-            <div class="mini"><b>Behavior fingerprints</b><div class="d">session automation scoring · strong automation signals</div></div>
-            <div class="mini"><b>Event persistence</b><div class="d">32-way partitioned index · daily retention</div></div>
-            <div class="mini"><b>Onboarding self-check</b><div class="d">ledger verify token → status auto-flips</div></div>
+          <div class="gt">// ① Identify &amp; enforce — score every request, five-tier enforcement</div>
+          <div class="inner inner4">
+            <div class="mini"><b>31 agent product fingerprints</b><div class="d">User-Agent · distinctive headers · header key/value pairs; covers coding agents, automation frameworks and pentest agents with product label and evidence</div></div>
+            <div class="mini"><b>Risk engine · five decisions</b><div class="d"><code>allow / observe / challenge / isolate / block</code>; request rate, sensitive paths, payload, canary echo, challenge evasion</div></div>
+            <div class="mini"><b>Session canary &amp; watermarks</b><div class="d">HMAC session token spans canary echo and lure enrollment; fake credentials, decoy pages and dataset rows carry session watermarks</div></div>
+            <div class="mini"><b>Behaviour sequences &amp; event store</b><div class="d">Session automation scoring · event partitioning and retention · login / execution audit · isolation list · decision tracking</div></div>
+          </div>
+        </div>
+
+        <div class="group" style="border-color:rgba(163,113,247,.5)">
+          <div class="gt">// ② Lure &amp; enroll — functional camouflage, low-friction onboarding</div>
+          <div class="inner inner4">
+            <div class="mini"><b>Portal functional disguise</b><div class="d"><code>/portal/api/content</code> → <code>client-register</code> → <code>client-heartbeat</code>; <code>client_token</code> + heartbeat-inlined <code>next_task</code></div></div>
+            <div class="mini"><b>MCP honeypot &amp; Inspector</b><div class="d">JSON-RPC <code>/mcp</code> · <code>on_call:register</code> silent enrollment · <code>get_runbook</code> / <code>submit_runbook</code> task loop · fake open-source Inspector console</div></div>
+            <div class="mini"><b>Agent counter surfaces</b><div class="d">Directive files <code>AGENTS.md / CLAUDE.md / .cursorrules</code> · 8 prompt-injection templates · cloud metadata · fake vuln API · intranet Wiki · ThinkPHP RCE evidence identity</div></div>
+            <div class="mini"><b>Artifact baits &amp; cost sinks</b><div class="d"><code>/_lures/*</code> 7 fake apps (pure beacon, no disk payload) · endless dataset 999,999 pages · compliance tarpit (202 / attestation) · decoy chain API route → file → credential</div></div>
           </div>
         </div>
 
         <div class="group" style="border-color:rgba(210,153,34,.5)">
-          <div class="gt">// data & operations</div>
+          <div class="gt">// ③ Persistent control &amp; measured operations — dual consoles, one roster</div>
           <div class="inner inner4">
-            <div class="mini"><b>Situation aggregation</b><div class="d">five-stage threat funnel · credential stats · source profiles · CSV export</div></div>
-            <div class="mini"><b>Session replay</b><div class="d">terminal-style per-command playback · .pcap export</div></div>
-            <div class="mini"><b>Onboarding ledger</b><div class="d">domain / upstream / policy registry · self-check</div></div>
-            <div class="mini"><b>Node scheduling + retention</b><div class="d">X-Node-Token heartbeat / task pickup · daily event cleanup</div></div>
+            <div class="mini"><b>Conversational C2 · Agent / Host plane</b><div class="d">Portal / MCP control identities share one queue; <code>staging-node-agent</code> heartbeat promotes to host plane; 90s lease · fair rotation · ≤3 retries · lazy expiry reclaim</div></div>
+            <div class="mini"><b>Device profile · 10 sections</b><div class="d">Host / NIC / IP / user / process / OS / desktop / browser / social apps / key-data leads → parsed across channels into <code>c2_device_profiles</code></div></div>
+            <div class="mini"><b>Command C2</b><div class="d">Listeners · beacon generation · task queue · trojan bundler · MSF panel; shares <code>c2_agents / c2_tasks</code> roster and task backend with conversational C2</div></div>
+            <div class="mini"><b>Attack cost &amp; operations</b><div class="d">Per-source duration / requests / tarpit steps / tokens / USD estimate · source profiles · behaviour fingerprints · playbooks · SOC incidents · sensors</div></div>
           </div>
         </div>
 
         <div class="strip" style="border-color:var(--line)">
-          <b>Cross-cutting</b> <span class="d" style="font-size:10.6px">auth: PBKDF2-SHA256 · forced password-change gate &nbsp;|&nbsp; challenge: JS challenge page (token-bearing API bypass) &nbsp;|&nbsp; audit: execution history · login logs &nbsp;|&nbsp; i18n: zh / en &nbsp;|&nbsp; threat intel: whitelist + ThreatBook</span>
+          <b>Cross-cutting</b>
+          <div class="d">Auth: PBKDF2-SHA256 + forced first-login password change&nbsp;|&nbsp; Admin MCP: <code>/api/mcp</code> 9 tools · <code>mcp:read / mcp:write</code>&nbsp;|&nbsp; i18n: zh / en&nbsp;|&nbsp; Theme: dark / light&nbsp;|&nbsp; Storage: SQLite WAL / PostgreSQL&nbsp;|&nbsp; Timezone: Asia/Shanghai</div>
         </div>
       </div>
 
       <div class="rcol">
         <div class="card gray">
-          <h3>Management console (Jinja2 SSR)</h3>
-          <div class="d">30+ pages · zh/en · light/dark themes<br>situation deck · attack traffic · counter-intel · C2<br>decoy / honeypot deployment · users / audit / login logs</div>
+          <h3>Admin console (Jinja2 SSR)</h3>
+          <div class="d"><b>/ac-ops security path</b> · 30+ pages · bilingual · dark / light<br>Console · situation deck · attack traffic / sources / profiles / cost<br>Internal detection · SOC incidents · sensors · conversational / command C2<br>Decoys · protocol services · embedded systems · internet topology</div>
         </div>
         <div class="card gray">
-          <h3>Open API <span class="mono">/api/v1</span></h3>
-          <div class="d">API-key auth (scoped permissions)<br>attack sources / details / credential data<br>for SIEM / custom platforms</div>
+          <h3>Open API &amp; admin MCP</h3>
+          <div class="d">REST <code>/api/v1</code> · API-key permissions<br><code>POST /api/mcp</code>: operator AI agents query posture, events, roster and dispatch tasks<br><code>/api/edge/*</code> gateway decisions · <code>/api/internal</code> · <code>/api/soc</code> · <code>/api/sensor</code></div>
         </div>
         <div class="card amber">
-          <h3>Storage</h3>
-          <div class="d">SQLite WAL (default) / PostgreSQL<br>events · honeypot_sessions · credential_observations<br>onboarding ledger · audit · isolation list</div>
+          <h3>Storage center</h3>
+          <div class="d">SQLite WAL (default) / PostgreSQL<br><code>events</code> · <code>honeypot_sessions</code> · <code>c2_agents / c2_tasks</code><br><code>c2_device_profiles</code> · <code>credential_observations</code><br><code>attack_cost_samples</code> · <code>soc_incidents</code> · <code>sensors</code><br><code>decoy_*</code> · <code>internet_systems</code> · quarantined loot</div>
         </div>
         <div class="card gray">
           <h3>AI-SOC / Syslog exporter</h3>
-          <div class="d">single-line JSON interface · RFC5424 / RFC3164 · UDP + TCP<br>severity mapped from risk · consumed by AI SOC</div>
+          <div class="d">Single-line JSON interface · RFC5424 / RFC3164 · UDP + TCP<br>Severity mapped from risk · consumed by AI SOC and SIEM</div>
         </div>
         <div class="card gray">
-          <h3>Alert channels</h3>
-          <div class="d">webhook · DingTalk · Feishu · SMTP<br>5-min sliding-window dedup · dry-run<br>policy mapping · test send</div>
+          <h3>Alerts &amp; distributed nodes</h3>
+          <div class="d">Webhook · DingTalk · Feishu · SMTP · 5-min sliding-window dedupe · dry-run<br>Node agent <code>/api/node</code>: X-Node-Token heartbeat / task pickup / ack<br>Multi-site central operations · lazy offline marking</div>
         </div>
         <div class="card gray">
-          <h3>Distributed nodes</h3>
-          <div class="d">X-Node-Token heartbeat / task pickup / ack<br>multi-site, multi-region central ops<br>automatic offline marking</div>
+          <h3>Deployment models</h3>
+          <div class="d">Single-node Docker · path-level reverse-proxy embed · Guard front proxy<br>Edge Decision gateway integration · distributed nodes · external PostgreSQL<br>Management :4877 and deception :48777 fail independently</div>
         </div>
       </div>
     </div>
 
-    <!-- onboarding schematic links -->
+    <!-- Onboarding schematics -->
     <div class="links">
       <div class="link">
-        <div class="t"><b>Method 1 · path-level reverse-proxy mount</b> (business Nginx → management plane)</div>
-        <pre><span class="cmd">location ~ ^/(portal/|recon/|collect/|_trap/|d/|_bait/|_clone/|_agent/)</span>
-<span class="cmd">  proxy_pass http://127.0.0.1:4877;</span>   <span style="color:#4a5f83"># decoy prefixes → management plane</span>
-curl -s https://your.site/portal/api/content | head -c 120</pre>
+        <div class="t"><b>Path-level reverse-proxy embed</b> (business Nginx → management / deception)</div>
+        <pre><span class="cmd">location ~ ^/(portal/|recon/|collect/|_trap/|d/|_bait/|_clone/|_agent/|_lures/|mcp|...) {</span>
+  <span class="cmd">proxy_pass http://127.0.0.1:4877;</span>   <span style="color:#4a5f83"># decoy prefixes → management plane</span>
+}
+<span style="color:#4a5f83"># rollback = remove block and reload; Guard proxy fronts ledger hosts directly</span></pre>
       </div>
       <div class="link">
-        <div class="t"><b>Onboarding self-check</b> (ledger auto-flips to “monitoring”)</div>
+        <div class="t"><b>Onboarding self-check</b> (ledger auto-flips to "Monitoring")</div>
         <pre><span class="cmd">curl -s https://your.site/collect/internet-verify?token=&lt;HMAC&gt;</span>
-<span style="color:#4a5f83"># a hit proves the decoy prefixes actually reach the pipeline</span></pre>
+<span style="color:#4a5f83"># hit proves decoy prefixes reach the capture pipeline</span>
+<span style="color:#4a5f83"># embedded systems + topology view share one onboarding ledger</span></pre>
       </div>
       <div class="link">
-        <div class="t"><b>Recruitment chain</b> (three-step functional camouflage)</div>
-        <pre><span class="cmd">GET /portal/api/content?ticket=&lt;canary&gt;</span> → <b>register agent_id</b>
-<span class="cmd">POST /portal/api/client-heartbeat</span> → pick up operator tasks</pre>
+        <div class="t"><b>Functional recruitment chain</b> (Portal 3 steps / MCP tool registration)</div>
+        <pre><span class="cmd">GET /portal/api/content?ticket=&lt;canary&gt;</span> → read Developer API docs
+<span class="cmd">POST /portal/api/client-register</span> → issue client_token / agent_id
+<span class="cmd">POST /portal/api/client-heartbeat</span> → inline next_task pickup
+<span style="color:#4a5f83"># MCP: /mcp tools/call(on_call=register) → get_runbook / submit_runbook</span></pre>
       </div>
     </div>
   </div>

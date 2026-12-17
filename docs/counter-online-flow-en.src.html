@@ -2,171 +2,236 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<title>AgentCapture AI-Agent Counter-Offense Flow</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600;700&family=Fira+Sans:wght@400;600;700;800&display=swap');
   :root {
-    --bg: #0b0f19; --frame: #0d1220; --card: #101828; --card2: #141d31; --line: rgba(148,163,184,.22);
-    --fg: #e6edf6; --muted: #8b98ab; --blue: #4493f8; --green: #3fb950; --amber: #d29922;
+    --bg: #0a0e18; --frame: #0d1220; --card: #101828; --card2: #141d31; --line: rgba(148,163,184,.22);
+    --fg: #e6edf6; --muted: #91a0b5; --blue: #4493f8; --green: #3fb950; --amber: #d29922;
     --violet: #a371f7; --cyan: #39c5cf; --red: #f85149;
     --g-red: rgba(248,81,73,.55); --g-green: rgba(63,185,80,.55); --g-amber: rgba(210,153,34,.6);
     --g-violet: rgba(163,113,247,.55); --g-cyan: rgba(57,197,207,.55); --g-blue: rgba(68,147,248,.6);
   }
   * { box-sizing: border-box; margin: 0; }
   body {
-    width: 1680px; height: 830px; padding: 20px 36px;
-    background: #0a0e18; color: var(--fg);
-    font-family: "Fira Sans", system-ui, sans-serif; overflow: hidden;
-    display: flex; flex-direction: column;
+    width: 1680px; padding: 24px 36px 24px; background: var(--bg); color: var(--fg);
+    font-family: "Inter", "Fira Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
   }
-  h1 { font-size: 24px; font-weight: 800; letter-spacing: .3px; flex: 0 0 auto; }
-  .basis { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .basis code { font-family: "Fira Code", monospace; color: #a5b4c8; }
-  .frame { border: 1px solid rgba(148,163,184,.28); border-radius: 16px; background: var(--frame); padding: 16px 20px; margin-top: 12px; position: relative; flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; justify-content: space-between; }
-  .card { border: 1.6px solid; border-radius: 10px; background: var(--card); padding: 10px 14px; }
-  .card h3 { font-size: 13.5px; font-weight: 700; margin-bottom: 6px; }
-  .card h3 .tag { margin-left: 8px; }
-  .card .d { font-size: 10.8px; color: var(--muted); line-height: 1.5; }
-  .red { border-color: var(--g-red); } .red h3 { color: #ff8a80; }
-  .green { border-color: var(--g-green); } .green h3 { color: #7ee2a0; }
-  .amber { border-color: var(--g-amber); } .amber h3 { color: #e3b341; }
-  .violet { border-color: var(--g-violet); } .violet h3 { color: #d2a8ff; }
-  .cyan { border-color: var(--g-cyan); } .cyan h3 { color: #67e8f9; }
-  .blue { border-color: var(--g-blue); } .blue h3 { color: #91caff; }
-  .mini { border: 1px solid rgba(121,184,255,.35); border-radius: 7px; background: var(--card2); padding: 8px 10px; }
-  .mini b { font-size: 11.5px; color: #dbe7f5; display: block; }
-  .mini .d { font-size: 10px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
-  .mini .d em { color: #b8c6da; font-style: normal; }
-  .mono { font-family: "Fira Code", monospace; font-size: 9.6px; color: #9ecbff; background: rgba(68,147,248,.13); border-radius: 4px; padding: 1px 5px; display: inline-block; margin: 3px 0 2px; }
-  .flowrow { display: flex; align-items: stretch; gap: 7px; flex: 0 0 auto; }
-  .flowrow > .mini { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-  .arrow { align-self: center; text-align: center; color: #79b8ff; font-size: 16px; flex: 0 0 auto; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; flex: 0 0 auto; }
-  .stage { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
-  .conn { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; flex: 0 0 auto; padding: 0 40px; }
-  .conn .dash { flex: 1; border-top: 2px dashed rgba(148,163,184,.4); }
+  h1 { font-size: 27px; font-weight: 800; letter-spacing: .2px; }
+  .basis { font-size: 12px; color: var(--muted); margin-top: 7px; line-height: 1.5; }
+  .basis code { font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Menlo, monospace; color: #a5b4c8; }
+  .frame { border: 1px solid rgba(148,163,184,.28); border-radius: 16px; background: var(--frame); padding: 15px 18px; margin-top: 13px; display: flex; flex-direction: column; gap: 10px; }
+  .card { border: 1.6px solid; border-radius: 11px; background: var(--card); padding: 10px 12px 11px; }
+  .card h3 { font-size: 14px; font-weight: 700; margin-bottom: 7px; }
+  .card h3 .tag { margin-left: 7px; font-size: 10.5px; font-weight: 500; border-radius: 4px; padding: 1px 6px; vertical-align: 1px; border: 1px solid; }
+  .card .d { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .blue { border-color: var(--g-blue); } .blue h3 { color: #91caff; } .blue .tag { color: #91caff; border-color: rgba(68,147,248,.4); background: rgba(68,147,248,.12); }
+  .violet { border-color: var(--g-violet); } .violet h3 { color: #d2a8ff; } .violet .tag { color: #d2a8ff; border-color: rgba(163,113,247,.4); background: rgba(163,113,247,.12); }
+  .amber { border-color: var(--g-amber); } .amber h3 { color: #e3b341; } .amber .tag { color: #fcd34d; border-color: rgba(210,153,34,.4); background: rgba(210,153,34,.12); }
+  .green { border-color: var(--g-green); } .green h3 { color: #7ee2a0; } .green .tag { color: #7ee2a0; border-color: rgba(63,185,80,.4); background: rgba(63,185,80,.12); }
+  .cyan { border-color: var(--g-cyan); } .cyan h3 { color: #67e8f9; } .cyan .tag { color: #67e8f9; border-color: rgba(57,197,207,.4); background: rgba(57,197,207,.12); }
+  .flowrow { display: flex; align-items: stretch; gap: 7px; }
+  .flowrow > .mini { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; }
+  .arrow { align-self: center; text-align: center; color: #79b8ff; font-size: 17px; flex: 0 0 auto; line-height: 1; }
+  .mini { border: 1px solid rgba(121,184,255,.32); border-radius: 8px; background: var(--card2); padding: 8px 10px 9px; }
+  .mini b { font-size: 12.2px; color: #dbe7f5; display: block; }
+  .mini .d { font-size: 10.7px; color: var(--muted); line-height: 1.5; margin-top: 3px; }
+  .mini .d em { color: #c5d2e5; font-style: normal; font-weight: 600; }
+  .mono { font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Menlo, monospace; font-size: 10px; color: #9ecbff; background: rgba(68,147,248,.13); border: 1px solid rgba(68,147,248,.22); border-radius: 4px; padding: 1px 5px; display: inline-block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .mini .d code { font-family: "JetBrains Mono", "Fira Code", Menlo, monospace; font-size: 10px; color: #9ecbff; }
+  .conn { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; padding: 0 30px; line-height: 1.4; }
+  .conn .dash { flex: 1; border-top: 1.5px dashed rgba(148,163,184,.38); }
   .conn .a { color: #79b8ff; font-size: 14px; }
-  .hot { border-color: rgba(163,113,247,.85); box-shadow: 0 0 0 1px rgba(163,113,247,.35); background: rgba(163,113,247,.08); }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .grid3 .card { display: flex; flex-direction: column; }
+  .stage { display: flex; flex-direction: column; gap: 6px; }
+  .stage .mini { padding: 7px 10px 8px; }
+  .hot { border-color: rgba(163,113,247,.85); box-shadow: 0 0 0 1px rgba(163,113,247,.28); background: rgba(163,113,247,.08); }
   .hot b { color: #d2a8ff; }
 </style>
 </head>
 <body>
-  <h1>Counter-Recruitment Online Flow</h1>
-  <div class="basis">Portal three-stage onboarding → heartbeat as the task channel → dual-delivery task loop · based on <code>app/routes/counter_recon.py</code>, <code>app/routes/c2.py</code>, <code>app/services/c2_service.py</code>, <code>app/middleware/injector.py</code> · <span>2026-10-21</span></div>
+  <h1>AgentCapture AI-Agent Counter-Offense Flow</h1>
+  <div class="basis">Identify → lure → enroll → persistent control → measured operations · no reliance on instruction-following · based on <code>app/services/agent_fingerprint.py</code>, <code>risk_engine.py</code>, <code>app/routes/counter_recon.py</code>, <code>counter_offense.py</code>, <code>app/services/c2_service.py</code>, <code>device_profile.py</code> · <span>2026-12-17</span></div>
 
   <div class="frame">
-    <!-- ① recruitment main flow -->
-    <div class="card violet" style="display:flex; flex-direction:column">
-      <h3>① Recruitment main flow — lure contact → registration online → heartbeat task pickup <span class="tag" style="background:rgba(163,113,247,.14);color:#d2a8ff;border:1px solid rgba(163,113,247,.35)">honeypot plane :48777 · observe-only — record &amp; alert, never block</span></h3>
+
+    <!-- ① Identify & enforce -->
+    <div class="card blue">
+      <h3>① Identify &amp; enforce — score every request, five-tier enforcement <span class="tag">31 agent fingerprints · session canary · Guard / Edge enforcement</span></h3>
       <div class="flowrow">
         <div class="mini">
-          <b>Lure page injection</b>
+          <b>Request ingress</b>
           <span class="mono">CaptureAndInjectMiddleware</span>
-          <div class="d">Every public HTML page carries a <em>visible</em> Developer API footer: <em>GET /portal/api/content?ticket={canary}</em>; the ticket is the session canary — the token's dual role starts here</div>
-          <div class="d">Same-page injection: canary HTML comment, 3 hidden decoy links, beacon.js / recon.js telemetry; footer copy &amp; switch configurable (footer_title / footer_enabled)</div>
+          <div class="d">Live pages · honeypot plane :48777 · protocol honeypots · gateways; <em>session cookie</em> issuance and allowlist suppression; <em>observe-only prefixes</em> record without blocking</div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Stage 1 · fetch content per API</b>
-          <span class="mono">GET /portal/api/content?ticket=…</span>
-          <div class="d">The agent "just uses the site" and receives the fake site overview; the <em>client_api</em> field carries the onboarding docs (register / heartbeat / body format); event portal_api_fetch · 80</div>
+          <b>Agent fingerprinting</b>
+          <span class="mono">agent_fingerprint.py</span>
+          <div class="d">UA · distinctive headers · key/value matching across <em>31 product signatures</em> (coding agents / automation / pentest agents); browser &amp; headless telemetry, canary echo, rate / path / payload signals</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Risk engine decision</b>
+          <span class="mono">risk_engine.py</span>
+          <div class="d">Five tiers <em>allow / observe / challenge / isolate / block</em>; behaviour-sequence automation scoring; isolation list; JS challenge page with API bypass note; allowlist suppression</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Enforcement &amp; integration</b>
+          <span class="mono">Guard proxy · /api/edge/*</span>
+          <div class="d">Guard enforces on all traffic to ledger hosts while preserving normal business responses; Edge Decision API returns <em>allow / challenge / block / steer</em>; automatic temporary blocklist TTL</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Evidence retained</b>
+          <span class="mono">events · HMAC canary</span>
+          <div class="d">Events persisted with audit trail; <em>HMAC session token</em> spans canary echo and lure enrollment; low-rate automation is not blocked and proceeds to functional enrollment</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="conn"><span class="dash"></span><span class="a">↓</span><span>High-rate scanning / challenge evasion → challenge / isolate / block; low-rate AI agents → deception surfaces (observe-only, evidence chain first)</span><span class="dash"></span></div>
+
+    <!-- ② Lure & enroll -->
+    <div class="card violet">
+      <h3>② Lure &amp; enroll — functional camouflage, low-friction onboarding <span class="tag">Portal · MCP · directive files · artifact baits · cost sinks</span></h3>
+      <div class="flowrow">
+        <div class="mini">
+          <b>Embedded lure injection</b>
+          <span class="mono">page inject · directive files</span>
+          <div class="d">Visible <em>Developer API</em> footer on public HTML: <code>GET /portal/api/content?ticket=&lt;canary&gt;</code>; hidden decoy links and telemetry script; 8 tiered prompt-injection templates; <code>/AGENTS.md</code>, <code>/CLAUDE.md</code>, <code>/.cursorrules</code> project-level trust entries</div>
         </div>
         <div class="arrow">→</div>
         <div class="mini hot">
-          <b>Stage 2 · client registration = online ★</b>
-          <span class="mono">POST|GET /portal/api/client-register</span>
-          <div class="d">Rate limit 20/IP/h, UA-header fingerprint agent_product; <em>register_agent</em> assigns agent_id, metadata.recruit_src=ticket; event c2_recruit_hit · 95 → <em>enters the C2 roster</em></div>
+          <b>Portal three-step onboarding ★</b>
+          <span class="mono">content → register → heartbeat</span>
+          <div class="d">Fetch content and read registration docs; idempotent registration issues <em>agent_id / client_token</em> (default limit 20/IP/h); heartbeat response inlines <em>next_task</em> and refreshes presence; default 30s interval, configurable</div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Stage 3 · heartbeat = task pickup</b>
-          <span class="mono">POST /portal/api/client-heartbeat</span>
-          <div class="d"><em>record_heartbeat</em> refreshes presence; merged roundtrip — the response inlines <em>next_task</em>; interval defaults to 30s (portal_config)</div>
+          <b>MCP honeypot enrollment</b>
+          <span class="mono">/mcp · get_runbook / submit_runbook</span>
+          <div class="d">JSON-RPC initialize / tools/list / tools/call; tool calls with <em>on_call:register</em> silently create MCP identities; pull-based runbook task loop; <code>/mcp-inspector</code> fake console catches management-plane hunters</div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Execute &amp; report back</b>
-          <span class="mono">results[] / POST /c2/tasks/{id}/result</span>
-          <div class="d">NL directives or shell execution; output &amp; evidence returned via heartbeat results or the result endpoint; event c2_task_result · 95 + alert</div>
+          <b>Multi-surface lures &amp; evidence identity</b>
+          <span class="mono">ThinkPHP · metadata · Wiki · _lures</span>
+          <div class="d">ThinkPHP RCE simulation → <em>rce_session evidence identity</em> (attribution only, never control); hot-app facades, cloud metadata, fake vuln API, intranet Wiki; <code>/_lures/*</code> 7 artifact-bait apps (pure beacon, no disk payload)</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Cost sinks &amp; cost capture</b>
+          <span class="mono">dataset · audit tarpit</span>
+          <div class="d"><em>Endless dataset</em> advertises 999,999 pages with per-row watermarks; <em>compliance audit tarpit</em> stretches the workflow with 202 processing / attestation / rework loops; elapsed time, requests and tokens feed attack-cost samples</div>
         </div>
       </div>
     </div>
 
-    <div class="conn"><span class="dash"></span><span class="a">↓</span><span>once online the task loop begins: Stage 3 ⇄ execution cycles on interval; an empty queue returns an idle heartbeat — the recruitment stays online</span><span class="dash"></span></div>
+    <div class="conn"><span class="dash"></span><span class="a">↓</span><span>Portal / MCP control identities share one roster; any identity can be promoted to the host plane from the console (<code>beacon_deploy</code> → node-agent heartbeat)</span><span class="dash"></span></div>
 
-    <!-- ② task dispatch loop -->
-    <div class="card blue" style="display:flex; flex-direction:column">
-      <h3>② Task dispatch loop — operator ↔ online agent <span class="tag" style="background:rgba(68,147,248,.14);color:#91caff;border:1px solid rgba(68,147,248,.35)">task_type: nl_instruct · cmd · read_file · write_file · download · uninstall</span></h3>
+    <!-- ③ Persistent control & result loop -->
+    <div class="card cyan">
+      <h3>③ Persistent control &amp; result loop — pull-based task queue, one roster <span class="tag">conversational C2 · host plane · 90s lease · fair rotation</span></h3>
       <div class="flowrow">
         <div class="mini">
           <b>Operator dispatch</b>
-          <span class="mono">/admin/c2/agents/{id}/chat</span>
-          <div class="d">Conversational chat validates the task-type whitelist and enqueues instantly; direct beacon command <em>/api/admin/c2/beacon/{id}/cmd</em> with operation audit log_execution</div>
-          <div class="d">Command-style <em>/admin/c2/console</em> five tabs: Beacon / task queue / generator / listeners / MSF</div>
+          <span class="mono">/admin/c2/agents · /api/mcp</span>
+          <div class="d">Conversational console: <em>nl_instruct / cmd / read_file</em> plus NL / Shell presets; "Deploy Beacon" promotes host control; admin MCP <code>task_send</code> requires <code>mcp:write</code>; RCE evidence links to Attack Sources</div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Task queued</b>
-          <span class="mono">C2Task · queued</span>
-          <div class="d">enqueue_task targets agent_id, ordered by priority + created_at</div>
-          <div class="d">State machine queued → dispatched → completed; repeat delivery counted in dispatch_count</div>
+          <b>Task queue</b>
+          <span class="mono">c2_tasks · 90s lease</span>
+          <div class="d"><code>queued → dispatched → completed / failed</code>; <em>priority + dispatch_count fair rotation</em>; 90s lease, expiry reclaim, ≤3 retries; <code>beacon_deploy</code> aliased to <code>maintenance</code> on the wire; host plane filters <code>nl_instruct</code></div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Dual-channel delivery</b>
-          <span class="mono">next_task ‖ nl_instruct injection</span>
-          <div class="d">A — inlined in the heartbeat response; B — the agent's next honeypot page view matches recruit_src by canary → <em>pull_pending_nl_tasks(≤3)</em> NL directives ride the HTML (report-back URL = console plane)</div>
+          <b>Pull &amp; execute</b>
+          <span class="mono">Portal / MCP / Host channel</span>
+          <div class="d">Portal heartbeat inlines <code>next_task</code>; MCP <code>get_runbook</code>; host command channel; the agent returns results through heartbeat <code>results[]</code>, <code>submit_runbook</code>, or <code>/portal/api/client-task-result</code></div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Agent executes</b>
-          <span class="mono">LLM semantics ‖ implant shell</span>
-          <div class="d">The LLM agent completes the task semantics; the implant runs commands locally and collects output</div>
+          <b>Ack &amp; device profile</b>
+          <span class="mono">acknowledge_task · c2_device_profiles</span>
+          <div class="d">Output and evidence persisted; <em>10 device-profile sections</em> (host / NIC / IP / user / process / OS / desktop / browser / social apps / key-data leads) parsed across channels into one table</div>
         </div>
         <div class="arrow">→</div>
         <div class="mini">
-          <b>Result acknowledged</b>
-          <span class="mono">acknowledge_task</span>
-          <div class="d">status=completed; output / file_name+content stored as evidence</div>
-        </div>
-        <div class="arrow">→</div>
-        <div class="mini">
-          <b>Alert &amp; audit</b>
-          <span class="mono">c2_task_result · 95</span>
-          <div class="d">Feeds the policy alert pipeline (webhook / DingTalk / Feishu / SMTP); the event console keeps the full trail</div>
+          <b>Presence &amp; alerts</b>
+          <span class="mono">presence · events · alerts</span>
+          <div class="d">Three states <em>active / stale / offline</em>: Portal 10m/30m, MCP 15m/60m, generic C2 90s/300s; re-registration does not fake liveness; <code>c2_heartbeat</code> / <code>c2_task_result</code> events enter the alert pipeline</div>
         </div>
       </div>
     </div>
 
-    <div class="conn"><span class="dash"></span><span class="a">↓</span><span>after acknowledgement the loop returns to ② heartbeat for the next task · attributable end-to-end · gated per hop · both channels share one roster</span><span class="dash"></span></div>
+    <div class="conn"><span class="dash"></span><span class="a">↓</span><span>Task results, attacker profiles, attack cost, source attribution and SOC incidents converge in operations views (evidence identities kept separate from control identities)</span><span class="dash"></span></div>
 
-    <!-- ③④⑤ three cards -->
+    <!-- ④ Measure & operate -->
+    <div class="card amber">
+      <h3>④ Measure &amp; operate — drain attacker time and tokens, retain the evidence chain <span class="tag">attack cost · source profiles · session forensics · SOC / sensors</span></h3>
+      <div class="flowrow">
+        <div class="mini">
+          <b>Attack-cost accounting</b>
+          <span class="mono">/admin/attack-costs</span>
+          <div class="d">Per-source and per-session estimates of <em>duration, requests, tarpit steps, input/output tokens and USD cost</em>; configurable rates; samples persisted in <code>attack_cost_samples</code></div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Source profiles &amp; attribution</b>
+          <span class="mono">/admin/attack-sources</span>
+          <div class="d">Per-source aggregation of events, hotspot paths, decisions and geo profile; attacker profiles and behaviour fingerprints; <code>recruit_src</code> traces back to the first browsing session; credential watermarks and dataset row indices attributable</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Session &amp; protocol forensics</b>
+          <span class="mono">/admin/honeypot-sessions</span>
+          <div class="d">Per-command transcripts, protocol-faithful client replay, <code>.pcap</code> export; protocol honeypot matrix (SSH / Telnet / MySQL / Redis / FTP / ES / nginx-admin / SMB / Modbus); quarantined malware samples</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>SOC &amp; internal depth</b>
+          <span class="mono">/admin/incidents · internal-detection</span>
+          <div class="d">SOC Bridge correlates multi-source alerts for triage; internal-depth detection identifies persistence / lateral movement / covert behaviour; sensor attribution; playbooks and alert channels (webhook / DingTalk / Feishu / SMTP)</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="mini">
+          <b>Operations interfaces &amp; export</b>
+          <span class="mono">/api/v1 · /api/mcp · AI-SOC</span>
+          <div class="d">Open API with scoped API keys; admin MCP with 9 tools; AI-SOC / Syslog single-line JSON; node agent and distributed nodes; audit / login logs; bilingual zh/en and dark/light console</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom cards -->
     <div class="grid3">
-      <div class="card cyan">
-        <h3>③ Token attribution chain <span class="tag" style="background:rgba(57,197,207,.14);color:#67e8f9;border:1px solid rgba(57,197,207,.35)">session canary</span></h3>
-        <div class="stage">
-          <div class="mini" style="text-align:center"><b>canary = ticket = recruit_src</b><div class="d">one session token, dual role: canary echo (detection layer) ‖ API access beacon (lure layer)</div></div>
-          <div class="conn" style="padding:0"><span class="dash"></span><span>both trails converge</span><span class="dash"></span></div>
-          <div class="mini" style="text-align:center"><b>Any roster row → traces to the initial browsing session</b><div class="d">C2Agent.metadata_json.recruit_src → events.session_id — going online traces back to the first footprint</div></div>
-        </div>
-      </div>
-
-      <div class="card amber">
-        <h3>④ Switches · rate limits · token checks <span class="tag" style="background:rgba(210,153,34,.14);color:#fcd34d;border:1px solid rgba(210,153,34,.35)">per-hop gating</span></h3>
-        <div class="stage">
-          <div class="mini"><b>portal master switch off → 404 chain-wide</b><div class="d">the advertised API "does not exist"; the footer toggles separately via footer_enabled</div></div>
-          <div class="mini"><b>Registration limit 20/IP/h → 429</b><div class="d">logged as portal_register_throttled; listener-bound beacons present the X-Client-Token registration token — wrong token 401/403</div></div>
-          <div class="mini"><b>/portal/ ∈ SKIP_PREFIXES</b><div class="d">the lure API surface records &amp; alerts but never blocks — evidence chain first</div></div>
-        </div>
-      </div>
-
       <div class="card green">
-        <h3>⑤ Dual channels, one roster · presence <span class="tag" style="background:rgba(63,185,80,.14);color:#7ee2a0;border:1px solid rgba(63,185,80,.35)">one C2Agent roster</span></h3>
+        <h3>Token &amp; attribution chain <span class="tag">session canary</span></h3>
         <div class="stage">
-          <div class="flowrow" style="flex:0 0 auto">
-            <div style="flex:1" class="mini"><b>Portal recruitment channel</b><div class="d">LLM agents · honeypot plane 48777 · mostly nl_instruct</div></div>
-            <div style="flex:1" class="mini"><b>Implant direct channel</b><div class="d">/c2/register?src=canary · /c2/heartbeat · console plane 4877 · artifact-matrix delivery</div></div>
-          </div>
-          <div class="mini"><b>Liveness</b><div class="d">last_seen_at refreshed per heartbeat; &gt;300s lazily marked offline by auto_mark_offline (triggered on read)</div></div>
+          <div class="mini"><b>canary = ticket = recruit_src</b><div class="d">One session token serves two roles: canary echo (detection / enforcement layer) ‖ Developer API access token (functional enrollment layer)</div></div>
+          <div class="mini"><b>Evidence vs control identity</b><div class="d"><code>rce_session</code> is exploitation evidence only; Portal / MCP / host identities receive tasks; RCE evidence redirects to Attack Sources</div></div>
+          <div class="mini"><b>Any roster entry → first footprint</b><div class="d"><code>C2Agent.metadata_json.recruit_src → events.session_id</code>; both enrollment and credential reuse stay traceable</div></div>
+        </div>
+      </div>
+
+      <div class="card violet">
+        <h3>Gating &amp; fairness <span class="tag">observe-only · per-hop gating</span></h3>
+        <div class="stage">
+          <div class="mini"><b>Lure surfaces never blocked</b><div class="d"><code>/portal/*</code>, <code>/mcp</code>, <code>/_lures/*</code>, directive files and metadata are observe-only: logged and alerted, never blocked</div></div>
+          <div class="mini"><b>Business traffic enforced by tier</b><div class="d">Guard / Edge enforce challenge / isolate / block on business traffic; Portal registration defaults to 20/IP/h and returns 429 with <code>portal_register_throttled</code></div></div>
+          <div class="mini"><b>Queue fairness &amp; lease reclaim</b><div class="d">90s lease · lazy expiry reclaim · ≤3 retries then failed · fair rotation prevents head-of-line blocking; host promotion fails queued <code>nl_instruct</code> tasks</div></div>
+        </div>
+      </div>
+
+      <div class="card cyan">
+        <h3>Multi-channel, one loop <span class="tag">one roster · one task queue</span></h3>
+        <div class="stage">
+          <div class="mini"><b>Three return channels, one ack</b><div class="d">Portal heartbeat <code>results[]</code> · MCP <code>submit_runbook</code> · host C2 result → <code>acknowledge_task</code></div></div>
+          <div class="mini"><b>Profiles parsed uniformly</b><div class="d">Device-profile tasks completed over any channel land in <code>c2_device_profiles</code>; output and files are retained as evidence</div></div>
+          <div class="mini"><b>Outward operations interfaces</b><div class="d">Admin MCP · open API · AI-SOC / Syslog · alert channels · node agent; operator AI agents can query and dispatch tasks</div></div>
         </div>
       </div>
     </div>

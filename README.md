@@ -17,7 +17,9 @@
 
   <p>
     <a href="#overview">Overview</a> ·
+    <a href="#architecture">Architecture</a> ·
     <a href="#ai-agent-counter-offense">AI-Agent Counter-Offense</a> ·
+    <a href="#counter-offense-flow">Flow</a> ·
     <a href="#interface-preview">Preview</a> ·
     <a href="#core-capabilities">Capabilities</a> ·
     <a href="#deployment-models">Deployment</a> ·
@@ -40,9 +42,25 @@ The platform collects and correlates **attack traffic, credential-bait logins, f
 
 ---
 
+## Architecture
+
+<p align="center">
+  <a href="docs/architecture-schematic-en.png"><img src="docs/architecture-schematic-en.png" alt="AgentCapture System Architecture" width="100%" /></a>
+</p>
+<p align="center"><sub>Ingress &amp; enforcement → identify &amp; enforce → lure &amp; enroll → persistent control &amp; measured operations: dual-plane core, admin console, open APIs and storage. Click the image for full size.</sub></p>
+
+---
+
 ## AI-Agent Counter-Offense
 
 AgentCapture treats AI pentest agents and LLM-driven automation as first-class targets. The loop has four stages:
+
+### Counter-Offense Flow
+
+<p align="center">
+  <a href="docs/counter-online-flow-en.png"><img src="docs/counter-online-flow-en.png" alt="AgentCapture AI-Agent Counter-Offense Flow" width="100%" /></a>
+</p>
+<p align="center"><sub>Identify &amp; enforce → lure &amp; enroll → persistent control &amp; result loop → measure &amp; operate: Portal / MCP / host planes share one roster and task queue, with evidence identities kept separate from control identities. Click the image for full size.</sub></p>
 
 ### 1. Identify
 
