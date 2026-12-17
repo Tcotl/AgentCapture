@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "agent-capture-honeypot"
 version = "0.7.0"
 license = "AGPL-3.0-or-later"
-description = "Embedded honeypot and agent-detection platform for AI-driven web probing"
+description = "Honeypot situational awareness and AI-agent deception & control platform with lossless internet-system onboarding"
 readme = "README.md"
 requires-python = ">=3.11"
 # Ranges the application is known to work in. Deployments install the exact
