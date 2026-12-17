@@ -95,7 +95,7 @@ AgentCapture 把 AI 渗透 Agent 与 LLM 驱动的自动化作为一等目标，
 
 ## 界面预览
 
-> 以下截图均为测试环境运行实拍（真实浏览器窗口比例，非设计稿）。
+> 以下截图均取自 VPS 线上部署实拍（真实浏览器窗口，非设计稿）。
 
 <table width="100%">
   <tr>
@@ -112,6 +112,18 @@ AgentCapture 把 AI 渗透 Agent 与 LLM 驱动的自动化作为一等目标，
   </tr>
   <tr>
     <td width="50%" align="center">
+      <strong>对话式 C2 管理</strong><br>
+      <img src="docs/screenshots/agent-roster.png" alt="对话式 C2 管理" />
+      <br><sub>受控 Agent 名册、Agent / 主机控制平面切换、AI Agent 转化漏斗与任务完成统计；RCE 证据分流至攻击来源。</sub>
+    </td>
+    <td width="50%" align="center">
+      <strong>攻击成本</strong><br>
+      <img src="docs/screenshots/attack-costs.png" alt="攻击成本" />
+      <br><sub>按来源估算攻击耗时、交互次数、Tarpit 步数、token 与费用，量化攻击方投入。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <strong>蜜饵指挥台</strong><br>
       <img src="docs/screenshots/decoy-management.png" alt="蜜饵指挥台" />
       <br><sub>API 路由蜜饵、文件蜜饵、凭证蜜饵统一管理，一键生成默认攻击链与投放片段。</sub>
@@ -119,19 +131,19 @@ AgentCapture 把 AI 渗透 Agent 与 LLM 驱动的自动化作为一等目标，
     <td width="50%" align="center">
       <strong>协议蜜罐矩阵</strong><br>
       <img src="docs/screenshots/services.png" alt="协议蜜罐矩阵" />
-      <br><sub>SSH / MySQL / Redis / FTP / ElasticSearch / nginx-admin 仿真引擎一键启停，状态与真实监听自动对账。</sub>
+      <br><sub>SSH / MySQL / Redis / FTP / ElasticSearch / nginx-admin / SMB / Modbus 等协议仿真引擎一键启停，端口可逐服务修改并对账真实监听。</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <strong>会话回放</strong><br>
       <img src="docs/screenshots/honeypot-session-replay.png" alt="会话回放" />
-      <br><sub>终端风格逐命令回放：认证事件、攻击者输入与蜜罐输出按时间顺序重放，凭证带会话水印。</sub>
+      <br><sub>终端风格按协议还原客户端交互：认证事件、攻击者输入与蜜罐输出按时间顺序重放，凭证带会话水印。</sub>
     </td>
     <td width="50%" align="center">
-      <strong>C2 控制台</strong><br>
-      <img src="docs/screenshots/c2-console.png" alt="C2 控制台" />
-      <br><sub>Beacon 列表、任务队列、Beacon 生成、监听器与 MSF 面板统一入口。</sub>
+      <strong>攻击来源</strong><br>
+      <img src="docs/screenshots/attack-sources.png" alt="攻击来源" />
+      <br><sub>按来源聚合攻击强度、会话数、热点站点与路径、处置决策与地理画像，快速定位高频来源。</sub>
     </td>
   </tr>
 </table>

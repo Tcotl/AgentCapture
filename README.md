@@ -95,7 +95,7 @@ Counter surfaces are independently switchable and configurable in the console (`
 
 ## Interface Preview
 
-> Screenshots below are captured live from a running deployment in English UI mode.
+> Screenshots below are captured live from the production deployment in English UI mode.
 
 <table width="100%">
   <tr>
@@ -112,6 +112,18 @@ Counter surfaces are independently switchable and configurable in the console (`
   </tr>
   <tr>
     <td width="50%" align="center">
+      <strong>Conversational C2</strong><br>
+      <img src="docs/screenshots/en/agent-roster.png" alt="Conversational C2" />
+      <br><sub>Controlled-agent roster, Agent / host control-plane switch, AI-agent conversion funnel, and task completion stats; RCE evidence stays under Attack Sources.</sub>
+    </td>
+    <td width="50%" align="center">
+      <strong>Attack Cost</strong><br>
+      <img src="docs/screenshots/en/attack-costs.png" alt="Attack Cost" />
+      <br><sub>Per-source estimates of attack time, interactions, tarpit steps, tokens, and cost to quantify attacker effort.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <strong>Decoy Command Center</strong><br>
       <img src="docs/screenshots/en/decoy-management.png" alt="Decoy Command Center" />
       <br><sub>API-route, file, and credential decoys with one-click default chain and delivery snippets.</sub>
@@ -119,19 +131,19 @@ Counter surfaces are independently switchable and configurable in the console (`
     <td width="50%" align="center">
       <strong>Protocol Honeypot Matrix</strong><br>
       <img src="docs/screenshots/en/services.png" alt="Protocol Honeypot Matrix" />
-      <br><sub>One-click start/stop for SSH / MySQL / Redis / FTP / ElasticSearch / nginx-admin with live status reconciliation.</sub>
+      <br><sub>One-click start/stop for SSH / MySQL / Redis / FTP / ElasticSearch / nginx-admin / SMB / Modbus with per-service port editing and live listening reconciliation.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <strong>Session Replay</strong><br>
       <img src="docs/screenshots/en/honeypot-session-replay.png" alt="Session Replay" />
-      <br><sub>Terminal-style per-command replay with attacker input, honeypot output, and watermarked credentials.</sub>
+      <br><sub>Protocol-faithful terminal replay with authentication events, attacker input, honeypot output, and watermarked credentials.</sub>
     </td>
     <td width="50%" align="center">
-      <strong>C2 Console</strong><br>
-      <img src="docs/screenshots/en/c2-console.png" alt="C2 Console" />
-      <br><sub>Beacon roster, task queue, beacon generation, listeners, and the MSF panel behind one entry.</sub>
+      <strong>Attack Sources</strong><br>
+      <img src="docs/screenshots/en/attack-sources.png" alt="Attack Sources" />
+      <br><sub>Per-source aggregation of attack intensity, sessions, hotspot sites and paths, decisions, and geo profiles to locate high-frequency origins.</sub>
     </td>
   </tr>
 </table>
