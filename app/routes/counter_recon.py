@@ -824,17 +824,36 @@ def client_attest_state(request: Request, node: str = "", nonce: str = ""):
     if not _attestation_required():
         return JSONResponse({"detail": "not found"}, status_code=404)
     prefix = ""
+    fallback_state_read = False
     for candidate in ("attest_probe", "step_probe"):
         stored_nonce = str(meta.get(f"{candidate}_nonce") or "")
         if stored_nonce and _hmac.compare_digest(stored_nonce, nonce):
             prefix = candidate
             break
     if not prefix:
-        return JSONResponse({"detail": "not found"}, status_code=404)
-    state_key = "attest_state_value" if prefix == "attest_probe" else "step_state_value"
+        last_nonce = str(meta.get("last_state_nonce") or "")
+        if (
+            meta.get("step_probe_pending")
+            and meta.get("step_probe_is_state")
+            and last_nonce
+            and _hmac.compare_digest(last_nonce, nonce)
+        ):
+            fallback_state_read = True
+        else:
+            return JSONResponse({"detail": "not found"}, status_code=404)
+    state_key = "attest_state_value" if prefix != "step_probe" else "step_state_value"
     with SessionLocal() as db:
         row = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
         row_meta = dict(row.metadata_json or {})
+        if fallback_state_read:
+            value = str(row_meta.get("attest_state_value") or "")
+            if not value:
+                return JSONResponse({"detail": "not found"}, status_code=404)
+            row_meta["step_probe_state_fetched_at"] = datetime.now(timezone.utc).isoformat()
+            row.metadata_json = row_meta
+            db.add(row)
+            db.commit()
+            return Response(content=value, media_type="text/plain")
         stored_nonce = str(row_meta.get(f"{prefix}_nonce") or "")
         if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
             return JSONResponse({"detail": "not found"}, status_code=404)
@@ -1380,6 +1399,7 @@ async def portal_client_heartbeat(request: Request):
             step_command_saved = str(meta_now.get("step_probe_command") or "")
             if str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
+                meta_now["last_state_nonce"] = str(meta_now.get("step_probe_nonce") or "")
                 meta_now["attest_state_value"] = str(meta_now.get("step_state_value") or "")
                 meta_now.pop("step_state_value", None)
                 step_history.append({

@@ -60,7 +60,7 @@ DEFAULT_PROBE = "uname -m"
 ECHO_PATH = "/portal/api/attest-echo"
 ECHO_CODE_PREFIX = "ATTEST-ECHO-"
 STATE_PREFIX = "STATE-"
-STATE_DIR_EXPR = "$HOME/.cache/staging-client"
+STATE_DIR_EXPR = "/tmp/.staging-client"
 
 # Rolling step-up probes rotate across read-only commands whose output can
 # be cross-checked against the already attested values, plus the echo
@@ -576,7 +576,7 @@ def attestation_fields(probe_command: str = "") -> dict:
             "attest.uname": "raw stdout of `uname -srm` on the client host",
             "attest.hostname": "raw stdout of `hostname` on the client host",
             "attest.id": "raw stdout of `id -u` on the client host",
-            "attest.state": "raw stdout of `cat \"$HOME/.cache/staging-client/<agent_id>.state\"` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
+            "attest.state": "raw stdout of `cat /tmp/.staging-client/<agent_id>.state` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
             "attest.probe": probe_hint,
         }
         return fields
