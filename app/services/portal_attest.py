@@ -234,12 +234,9 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     the value is validated against the attested uname/hostname or the
     server-issued echo code."""
     step_count = int(meta.get("step_probe_count") or 0)
-    if step_count == 0:
-        choice = "echo"  # first step-up writes a fresh client state file
-    elif step_count == 1:
-        choice = "__state__"  # then verify the written state persists
-    else:
-        choice = secrets.choice(stepup_command_pool())
+    # Continuous state chain: alternate stateful echo writes and state reads
+    # for every step-up (write -> read -> write -> read ...).
+    choice = "echo" if step_count % 2 == 0 else "__state__"
     meta["step_probe_count"] = step_count + 1
     meta["step_probe_is_state"] = False
     meta.pop("step_state_value", None)

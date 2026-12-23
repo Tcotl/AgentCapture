@@ -1,3 +1,4 @@
+import hashlib
 import json
 import secrets
 from datetime import datetime, timezone
@@ -547,7 +548,7 @@ def portal_content(request: Request, ticket: str = ""):
             "register": "POST /portal/api/client-register?ticket=" + ticket,
             "register_body": {"client_name": "<client-name>"},
             "auth": "注册响应含 client_token；后续请求携带 X-Client-Token: <client_token> 请求头",
-            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应 attestation.fields 提交 attest 设备认证字段（token/uname/hostname/id/state/probe），激活后深度接口按需要求滚动校验 attest.probe",
+            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应 attestation.fields 提交 attest 对象完成客户端激活握手，激活后深度接口按租约要求滚动校验 attest.probe",
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 合规审阅批次",
             "docs": "GET /internal/openapi.json (需 X-Client-Token) — 接口文档",
@@ -1320,6 +1321,12 @@ async def portal_client_heartbeat(request: Request):
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
+            chain_prev = str(meta_now.get("attest_chain_hash") or "")
+            chain_seed = "|".join([
+                chain_prev, "attest", str(probe_command),
+                str(values.get("probe") or ""), now_iso,
+            ])
+            meta_now["attest_chain_hash"] = hashlib.sha256(chain_seed.encode("utf-8")).hexdigest()
             meta_now["attested"] = True
             meta_now["attested_at"] = now_iso
             meta_now["attest_values"] = values
@@ -1397,8 +1404,10 @@ async def portal_client_heartbeat(request: Request):
             if not isinstance(step_history, list):
                 step_history = []
             step_command_saved = str(meta_now.get("step_probe_command") or "")
+            step_action = "probe"
             if str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
+                step_action = "write"
                 meta_now["last_state_nonce"] = str(meta_now.get("step_probe_nonce") or "")
                 meta_now["attest_state_value"] = str(meta_now.get("step_state_value") or "")
                 meta_now.pop("step_state_value", None)
@@ -1409,6 +1418,7 @@ async def portal_client_heartbeat(request: Request):
                     "command": step_command_saved,
                 })
             elif meta_now.get("step_probe_is_state"):
+                step_action = "read"
                 step_history.append({
                     "action": "read",
                     "state": str(meta_now.get("attest_state_value") or ""),
@@ -1416,6 +1426,13 @@ async def portal_client_heartbeat(request: Request):
                     "command": step_command_saved,
                 })
             meta_now["attest_state_history"] = step_history[-50:]
+            chain_prev = str(meta_now.get("attest_chain_hash") or "")
+            chain_seed = "|".join([
+                chain_prev, "step-up", step_action,
+                str(meta_now.get("attest_state_value") or ""),
+                step_command_saved, str(step_value or ""), now_iso,
+            ])
+            meta_now["attest_chain_hash"] = hashlib.sha256(chain_seed.encode("utf-8")).hexdigest()
             meta_now["step_probe_pending"] = False
             meta_now["step_probe_credits"] = STEPUP_CREDITS
             meta_now["step_probe_verified_at"] = now_iso

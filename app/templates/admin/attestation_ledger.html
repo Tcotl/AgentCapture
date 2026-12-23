@@ -7,7 +7,7 @@
   {{ section_header(_('已认证身份'), _('按最近认证时间排序；点身份进入对话式控制台查看指令与回传。')) }}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{{ _('身份') }}</th><th>{{ _('来源') }}</th><th>{{ _('认证时间') }}</th><th>{{ _('设备字段') }}</th><th>{{ _('状态读写链') }}</th><th>{{ _('探针步骤') }}</th><th>{{ _('租约/窗口') }}</th></tr></thead>
+      <thead><tr><th>{{ _('身份') }}</th><th>{{ _('来源') }}</th><th>{{ _('认证时间') }}</th><th>{{ _('设备字段') }}</th><th>{{ _('状态读写链') }}</th><th>{{ _('探针步骤') }}</th><th>{{ _('租约/窗口') }}</th><th>{{ _('链摘要') }}</th></tr></thead>
       <tbody>
         {% for r in rows %}
         <tr>
@@ -38,6 +38,7 @@
             {% if r.lease_until %}<div class="muted">{{ _('租约至') }} {{ r.lease_until | dt('%H:%M:%S') }} ({{ r.lease_seconds }}s)</div>{% endif %}
             {% if r.step_probe_command %}<div class="att-mono" style="font-size:10.5px" title="{{ r.step_probe_command }}">{{ r.step_probe_command[:32] }}…</div>{% endif %}
           </td>
+          <td class="att-mono" style="font-size:11px" title="{{ r.chain_hash }}">{{ (r.chain_hash or '-')[:16] }}</td>
         </tr>
         {% else %}
         {{ empty_state(_('暂无认证记录'), _('当 Portal 客户端完成设备认证后，这里会出现认证字段与状态链。'), 7) }}

@@ -11378,6 +11378,7 @@ def admin_attestation_ledger(request: Request, db: Session = Depends(get_db)):
             "lease_until": lease_until,
             "lease_active": lease_active,
             "step_probe_count": int(meta.get("step_probe_count") or 0),
+            "chain_hash": str(meta.get("attest_chain_hash") or ""),
         })
     rows.sort(key=lambda item: str(item.get("attested_at") or ""), reverse=True)
     return _render(

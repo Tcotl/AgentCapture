@@ -22,6 +22,7 @@ EN = {
     "租约过期": "Lease expired",
     "租约至": "Lease until",
     "步骤": "steps",
+    "链摘要": "Chain digest",
     "credits": "credits",
     "暂无认证记录": "No attestation records",
     "当 Portal 客户端完成设备认证后，这里会出现认证字段与状态链。": "Completed portal device attestations appear here with their fields and state chain.",
