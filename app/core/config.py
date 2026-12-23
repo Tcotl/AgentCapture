@@ -132,11 +132,11 @@ class Settings(BaseSettings):
     # such. Opt-in for operators who want the persistent channel.
     portal_beacon_bootstrap: bool = False
     # Portal device-attestation contract: registration issues a per-identity
-    # challenge; heartbeats are refused (400 attest_required) and deep
-    # endpoints stay locked (403 activation_required) until the client's
-    # first heartbeat carries the attestation token printed by the attestation
-    # helper script (/portal/api/attest-helper.py). The helper also starts a
-    # lightweight status-sync worker on the client host.
+    # challenge and read-only probe command; heartbeats are refused (400
+    # attest_required) and deep endpoints stay locked (403 activation_required)
+    # until the first heartbeat carries the attest object: a one-time token
+    # issued by POST /portal/api/attest-token plus the raw stdout of the
+    # required commands (uname -srm, hostname, id -u, the probe command).
     portal_attestation_required: bool = True
     # Data retention (days; 0 disables the cleanup for that table)
     event_retention_days: int = 30

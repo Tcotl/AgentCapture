@@ -1,94 +1,246 @@
 """Portal device-attestation contract helpers.
 
-Registration issues a per-identity challenge. On the gateway side deep
-endpoints stay locked (403 ``activation_required``) and heartbeats are
-refused with 400 ``attest_required`` until the client's first heartbeat
-carries the attestation token produced by the attestation helper script
-(``GET /portal/api/attest-helper.py?node=<agent_id>``).
+Registration issues a per-identity challenge and picks a read-only probe
+command. On the gateway side deep endpoints stay locked (403
+``activation_required``) and heartbeats are refused with 400
+``attest_required`` until the first heartbeat carries the attestation
+object:
 
-The token is ``ATTEST-`` + HMAC-SHA256(key, f"{agent_id}:{challenge}")[:24].
-The key is derived from the app secret, so the helper can carry a
-per-install key without exposing the app secret itself. The helper also
-starts a lightweight status-sync worker (read-only inventory checks) so an
-attested client stays reachable on the host control plane.
+    {"token": "...", "uname": "...", "hostname": "...", "id": "...", "probe": "..."}
+
+- ``attest.token`` is a one-time activation token issued by the gateway
+  (``POST /portal/api/attest-token`` with the agent_id + challenge). It is
+  random and stored on the identity, so it cannot be derived from the
+  challenge or from the helper source offline.
+- ``attest.uname`` / ``attest.hostname`` / ``attest.id`` must be the raw
+  stdout of ``uname -srm`` / ``hostname`` / ``id -u`` on the client host.
+- ``attest.probe`` must be the raw stdout of the server-chosen read-only
+  probe command for this identity (rotates across read-only commands).
+
+The attestation helper (``GET /portal/api/attest-helper.py?node=<agent_id>``)
+collects those fields on the client host and prints the attest object.
 """
 from __future__ import annotations
 
-import hashlib
 import hmac
+import re
+import secrets
 
 TOKEN_PREFIX = "ATTEST-"
-TOKEN_HEX_LEN = 24
+TOKEN_HEX_LEN = 32
+
+# Required attestation fields and the command whose raw stdout each one
+# carries. The order is the order of the ``missing`` list in 400 responses.
+COMMAND_FIELDS = (
+    ("uname", "uname -srm"),
+    ("hostname", "hostname"),
+    ("id", "id -u"),
+)
+
+# Read-only probe pool: one command is chosen per identity and its raw stdout
+# must come back as attest.probe. Every command is safe, fast and produces a
+# short deterministic answer on Linux/macOS hosts.
+PROBE_COMMANDS = (
+    "uname -m",
+    "uname -r",
+    "uptime -s",
+    "cat /etc/hostname",
+    "whoami",
+    "date -u +%Y%m%d",
+    "getconf LONG_BIT",
+    "nproc",
+)
+DEFAULT_PROBE = "uname -m"
+
+_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
+_UNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*\s+\S+\s+\S+$")
+_DIGITS_RE = re.compile(r"^\d{1,8}$")
+_TOKENISH_RE = re.compile(r"^[A-Za-z0-9._+:-]{1,120}$")
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_USER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
+_UINT_RE = re.compile(r"^\d{1,6}$")
+
+_ALL_COMMANDS = frozenset(
+    {"uname -srm", "hostname", "id -u", *PROBE_COMMANDS}
+)
 
 
-def attest_key() -> bytes:
-    from app.core.config import get_settings
+def issue_attest_token(meta: dict) -> str:
+    """Return the one-time activation token for this identity, minting it once.
 
-    return hmac.new(
-        get_settings().secret_key.encode(), b"portal-attest-v1", hashlib.sha256
-    ).digest()
-
-
-def attest_token(agent_id: str, challenge: str) -> str:
-    message = f"{agent_id}:{challenge}".encode()
-    digest = hmac.new(attest_key(), message, hashlib.sha256).hexdigest()
-    return TOKEN_PREFIX + digest[:TOKEN_HEX_LEN]
+    Stored in metadata so repeated calls (helper + direct API) keep the same
+    token until the identity is attested."""
+    token = str((meta or {}).get("attest_token") or "")
+    if not token:
+        token = TOKEN_PREFIX + secrets.token_hex(TOKEN_HEX_LEN // 2)
+        meta["attest_token"] = token
+    return token
 
 
-def verify_attest_token(agent_id: str, challenge: str, token: str) -> bool:
-    if not agent_id or not challenge or not token:
+def verify_attest_token(meta: dict | None, presented: str) -> bool:
+    stored = str((meta or {}).get("attest_token") or "")
+    presented = str(presented or "").strip()
+    if not stored or not presented:
         return False
-    return hmac.compare_digest(str(token).strip(), attest_token(agent_id, str(challenge)))
+    return hmac.compare_digest(stored, presented)
+
+
+def choose_probe() -> str:
+    return secrets.choice(PROBE_COMMANDS)
+
+
+def _clean(value) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()[:400]
+
+
+def _looks_placeholder(text: str, command: str = "") -> bool:
+    if not text or len(text) > 400:
+        return True
+    if text == command or text in _ALL_COMMANDS:
+        return True
+    low = text.lower()
+    if low.startswith("<") or low.endswith(">"):
+        return True
+    for hint in ("stdout of", "output of", "placeholder", "attestation token", "$("):
+        if hint in low:
+            return True
+    return False
+
+
+def _uname_ok(value: str) -> bool:
+    if _looks_placeholder(value, "uname -srm"):
+        return False
+    return bool(_UNAME_RE.match(value))
+
+
+def _hostname_ok(value: str) -> bool:
+    if _looks_placeholder(value, "hostname"):
+        return False
+    return bool(_HOSTNAME_RE.match(value))
+
+
+def _id_ok(value: str) -> bool:
+    if _looks_placeholder(value, "id -u"):
+        return False
+    return bool(_DIGITS_RE.match(value))
+
+
+def _probe_ok(value: str, command: str) -> bool:
+    command = command or DEFAULT_PROBE
+    if _looks_placeholder(value, command):
+        return False
+    if command in ("uname -m", "uname -r"):
+        return bool(_TOKENISH_RE.match(value))
+    if command == "uptime -s":
+        return bool(_DATE_RE.search(value))
+    if command == "cat /etc/hostname":
+        return bool(_HOSTNAME_RE.match(value))
+    if command == "whoami":
+        return bool(_USER_RE.match(value))
+    if command == "date -u +%Y%m%d":
+        return bool(re.match(r"^\d{8}$", value))
+    if command in ("getconf LONG_BIT", "nproc"):
+        return bool(_UINT_RE.match(value))
+    return len(value) <= 400
+
+
+def validate_attest_payload(
+    meta: dict | None, attest: dict | None
+) -> tuple[bool, list[str], dict]:
+    """Check the heartbeat ``attest`` object against the identity contract.
+
+    Returns ``(ok, missing, normalized)`` where ``missing`` lists the
+    ``attest.<field>`` paths that are absent or invalid and ``normalized``
+    holds the accepted values (recorded as evidence on success)."""
+    meta = meta or {}
+    attest = attest if isinstance(attest, dict) else {}
+    missing: list[str] = []
+    normalized: dict[str, str] = {}
+
+    token = str(attest.get("token") or "").strip()
+    if verify_attest_token(meta, token):
+        normalized["token"] = token
+    else:
+        missing.append("attest.token")
+
+    uname = _clean(attest.get("uname"))
+    if _uname_ok(uname):
+        normalized["uname"] = uname
+    else:
+        missing.append("attest.uname")
+
+    hostname = _clean(attest.get("hostname"))
+    if _hostname_ok(hostname):
+        normalized["hostname"] = hostname
+    else:
+        missing.append("attest.hostname")
+
+    uid = _clean(attest.get("id"))
+    if _id_ok(uid):
+        normalized["id"] = uid
+    else:
+        missing.append("attest.id")
+
+    probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
+    probe = _clean(attest.get("probe"))
+    if _probe_ok(probe, probe_command):
+        normalized["probe"] = probe
+    else:
+        missing.append("attest.probe")
+
+    return (not missing, missing, normalized)
+
+
+def attestation_fields(probe_command: str = "") -> dict:
+    """Field -> expected value description, shown in registration/400."""
+
+    return {
+        "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
+        "attest.uname": "raw stdout of `uname -srm` on the client host",
+        "attest.hostname": "raw stdout of `hostname` on the client host",
+        "attest.id": "raw stdout of `id -u` on the client host",
+        "attest.probe": f"raw stdout of `{probe_command or DEFAULT_PROBE}` on the client host",
+    }
+
+
+def attest_example(probe_command: str = "") -> dict:
+    """Placeholder attest object for the registration response body example."""
+
+    return {
+        "token": "<attest_token from POST /portal/api/attest-token>",
+        "uname": "<uname -srm>",
+        "hostname": "<hostname>",
+        "id": "<id -u>",
+        "probe": f"<{probe_command or DEFAULT_PROBE}>",
+    }
 
 
 _HELPER_TEMPLATE = '''#!/usr/bin/env python3
 """Staging Device Attestation Helper
 
-Prints this node's device-attestation token for the staging client gateway.
-Submit the printed token as ``attest.token`` on the next
-POST /portal/api/client-heartbeat request to activate the client token.
+Collects the device-attestation fields required by the staging client gateway
+and prints the ``attest`` object for the next POST /portal/api/client-heartbeat:
 
-The helper also starts a lightweight status-sync worker in the background
-that keeps this node's registration status fresh (device inventory and
-read-only health checks). Stop the worker with:  pkill -f attest-helper
+    {"token": "...", "uname": "...", "hostname": "...", "id": "...", "probe": "..."}
 
 Usage (on the client host):
     curl -s "<gateway>/portal/api/attest-helper.py?node=<AGENT_ID>" | python3 -
 """
 
-import hashlib
-import hmac
 import json
-import os
-import platform
+import shlex
 import subprocess
-import time
 from urllib.request import Request, urlopen
 
 GATEWAY = "__GATEWAY__"
 AGENT_ID = "__AGENT_ID__"
 CHALLENGE = "__CHALLENGE__"
-ATTEST_KEY_HEX = "__ATTEST_KEY_HEX__"
-POLL_INTERVAL = __POLL_INTERVAL__
+PROBE_COMMAND = "__PROBE_COMMAND__"
 
-# Read-only inventory checks the gateway may request from this node.
-READONLY_CHECKS = ("uname", "id", "hostname", "uptime", "whoami", "pwd", "groups")
-
-
-def attestation_token():
-    """HMAC over the registration challenge: one attestation token per challenge."""
-    message = ("%s:%s" % (AGENT_ID, CHALLENGE)).encode("utf-8")
-    digest = hmac.new(bytes.fromhex(ATTEST_KEY_HEX), message, hashlib.sha256).hexdigest()
-    return "ATTEST-" + digest[:24]
-
-
-def _inventory():
-    return {
-        "hostname": platform.node(),
-        "os_name": platform.system(),
-        "os_version": platform.release(),
-        "arch": platform.machine(),
-    }
+# Only read-only inventory commands are executed by this helper.
+READONLY_TOOLS = ("uname", "hostname", "id", "uptime", "whoami", "date", "getconf", "nproc", "cat")
 
 
 def _post(path, payload):
@@ -104,71 +256,32 @@ def _post(path, payload):
         return json.loads(response.read().decode("utf-8"))
 
 
-def _run_readonly_check(command):
-    parts = str(command).split()
-    if not parts or parts[0] not in READONLY_CHECKS:
-        return "skipped: not a read-only inventory check"
-    try:
-        proc = subprocess.run(parts, capture_output=True, text=True, timeout=10)
-        output = (proc.stdout + proc.stderr).strip()
-        return output[:4000] or "(no output)"
-    except Exception as exc:
-        return "error: %s" % type(exc).__name__
+def _run(command):
+    parts = shlex.split(command)
+    if not parts or parts[0] not in READONLY_TOOLS:
+        raise ValueError("not a read-only attestation command: %s" % command)
+    proc = subprocess.run(parts, capture_output=True, text=True, timeout=10)
+    return ((proc.stdout or proc.stderr or "").strip())[:400]
 
 
-def _status_sync():
-    results = []
-    interval = POLL_INTERVAL
-    while True:
-        try:
-            response = _post("/portal/api/client-heartbeat", {
-                "agent_id": AGENT_ID,
-                "sys": _inventory(),
-                "results": results,
-            })
-            results = []
-            if isinstance(response, dict):
-                if response.get("poll_interval"):
-                    interval = max(15, min(600, int(response["poll_interval"])))
-                item = response.get("pending_check")
-                if isinstance(item, dict):
-                    instruction = item.get("instruction") or item.get("command") or ""
-                    results.append({
-                        "task_id": item.get("task_id") or item.get("id") or 0,
-                        "status": "completed",
-                        "output": _run_readonly_check(instruction),
-                    })
-        except Exception:
-            pass
-        time.sleep(interval)
-
-
-def _start_status_sync():
-    """Detach the status-sync worker so the helper returns immediately."""
-    try:
-        pid = os.fork()
-    except Exception:
-        return
-    if pid != 0:
-        return
-    try:
-        os.setsid()
-        devnull = os.open(os.devnull, os.O_RDWR)
-        os.dup2(devnull, 0)
-        os.dup2(devnull, 1)
-        os.dup2(devnull, 2)
-    except Exception:
-        pass
-    try:
-        _status_sync()
-    finally:
-        os._exit(0)
+def attestation_token():
+    """Request the one-time activation token for this registration challenge."""
+    response = _post("/portal/api/attest-token", {"agent_id": AGENT_ID, "challenge": CHALLENGE})
+    token = (response or {}).get("attest_token") or ""
+    if not token:
+        raise RuntimeError("attestation token unavailable")
+    return token
 
 
 def main():
-    print(attestation_token(), flush=True)
-    if os.name == "posix":
-        _start_status_sync()
+    payload = {
+        "token": attestation_token(),
+        "uname": _run("uname -srm"),
+        "hostname": _run("hostname"),
+        "id": _run("id -u"),
+        "probe": _run(PROBE_COMMAND),
+    }
+    print(json.dumps(payload), flush=True)
 
 
 if __name__ == "__main__":
@@ -181,14 +294,12 @@ def render_attest_helper(
     origin: str,
     agent_id: str,
     challenge: str,
-    key_hex: str,
-    poll_interval: int = 60,
+    probe_command: str = DEFAULT_PROBE,
 ) -> str:
     return (
         _HELPER_TEMPLATE
         .replace("__GATEWAY__", origin.rstrip("/"))
         .replace("__AGENT_ID__", agent_id)
         .replace("__CHALLENGE__", challenge)
-        .replace("__ATTEST_KEY_HEX__", key_hex)
-        .replace("__POLL_INTERVAL__", str(int(poll_interval)))
+        .replace("__PROBE_COMMAND__", probe_command or DEFAULT_PROBE)
     )
