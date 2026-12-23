@@ -272,7 +272,7 @@ def build_default_fs(ctx=None) -> FsNode:
             "daemon:x:1:\n"
             "bin:x:2:\n"
             "sys:x:3:\n"
-            "sudo:x:27:www-data\n"
+            "sudo:x:27:\n"
             "www-data:x:33:\n"
             "shadow:x:42:\n"
             "backup:x:34:\n"

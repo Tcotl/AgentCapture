@@ -713,7 +713,7 @@ def _cmd_id(sh, args):
     if sh.username == "root":
         return "uid=0(root) gid=0(root) groups=0(root)"
     if sh.username == "www-data":
-        return "uid=33(www-data) gid=33(www-data) groups=33(www-data),27(sudo)"
+        return "uid=33(www-data) gid=33(www-data) groups=33(www-data)"
     return f"uid=1000({sh.username}) gid=1000({sh.username}) groups=1000({sh.username}),27(sudo)"
 
 

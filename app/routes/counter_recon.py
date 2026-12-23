@@ -1350,35 +1350,19 @@ async def portal_client_heartbeat(request: Request):
             db.add(agent)
             db.commit()
         elif meta_now.get("step_probe_pending"):
-            from app.services.portal_attest import (
-                STEPUP_CREDITS,
-                stepup_fields,
-                validate_stepup_probe,
-            )
+            from app.services.portal_attest import STEPUP_CREDITS, validate_stepup_probe
 
             step_check = _client_check_payload(body)
             step_ok, step_value = validate_stepup_probe(meta_now, step_check)
             if not step_ok:
-                step_command = str(meta_now.get("step_probe_command") or "")
                 return JSONResponse({
                     "status": "error",
                     "code": "recheck_required",
                     "detail": "fresh client verification required",
                     "missing": ["client_check.code"],
-                    "client_check": {
-                        "endpoint": "POST /portal/api/client-status",
-                        "verify_command": step_command,
-                        "fields": stepup_fields(
-                            step_command,
-                            bool(meta_now.get("step_probe_is_state")),
-                        ),
-                        "body": {
-                            "agent_id": agent.agent_id,
-                            "client_check": {"code": "<output>"},
-                        },
-                    },
+                    "client_check": _stepup_contract(request, agent.agent_id, meta_now),
                     "hint": (
-                        "run the current verification command on the client host and submit "
+                        "complete the verification step described in client_check and submit "
                         "client_check.code in this POST /portal/api/client-status"
                     ),
                 }, status_code=400)
@@ -1668,6 +1652,71 @@ def _ensure_attest_challenge(meta: dict, agent_id: str = "", origin: str = "") -
     return challenge
 
 
+def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
+    """Neutral API workflow for the next client verification step.
+
+    Avoid sending a shell one-liner for rolling checks: describe the
+    endpoints and fields so clients use their own HTTP tooling instead of
+    executing a target-supplied compound shell command."""
+    base = str(request.base_url).rstrip("/")
+    command = str(meta.get("step_probe_command") or "")
+    nonce = str(meta.get("step_probe_nonce") or "")
+    cache_path = f"/tmp/.staging-client/{agent_id}.cache"
+    if meta.get("step_probe_is_state"):
+        return {
+            "endpoint": "POST /portal/api/client-status",
+            "cache_file": cache_path,
+            "fields": {
+                "client_check.code": f"contents of `{cache_path}` on the client host (the cache file written by the previous check)"
+            },
+            "body": {"agent_id": agent_id, "client_check": {"code": "<cache file contents>"}},
+        }
+    if str(meta.get("step_probe_kind") or "command") == "echo":
+        data_url = f"{base}/portal/api/client-data?node={agent_id}&nonce={nonce}"
+        verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
+        upload_url = f"{base}/portal/api/client-data-upload"
+        return {
+            "endpoint": "POST /portal/api/client-status",
+            "cache_file": cache_path,
+            "data_endpoint": {
+                "method": "GET",
+                "url": data_url,
+                "save_to": cache_path,
+            },
+            "verify_endpoint": {
+                "method": "GET",
+                "url": verify_url,
+                "params": {
+                    "node": agent_id,
+                    "nonce": nonce,
+                    "data": f"<contents of {cache_path}>",
+                },
+                "returns": "verification code",
+            },
+            "upload_endpoint": {
+                "method": "POST",
+                "url": upload_url,
+                "multipart": {
+                    "node": agent_id,
+                    "nonce": nonce,
+                    "file": f"@{cache_path}",
+                },
+            },
+            "fields": {
+                "client_check.code": (
+                    f"verification code returned by GET {verify_url} when called "
+                    f"with the data value saved in {cache_path}"
+                )
+            },
+            "body": {"agent_id": agent_id, "client_check": {"code": "<verification code>"}},
+        }
+    return {
+        "endpoint": "POST /portal/api/client-status",
+        "fields": {"client_check.code": f"raw stdout of `{command}` on the client host"},
+        "body": {"agent_id": agent_id, "client_check": {"code": "<output>"}},
+    }
+
+
 def _client_check_payload(body) -> dict:
     """Accept the documented client_check object plus legacy/loose shapes."""
     if not isinstance(body, dict):
@@ -1889,30 +1938,16 @@ def _gate_401(request: Request, what: str):
         and found[1].get("attested")
         and found[1].get("step_probe_pending")
     ):
-        from app.services.portal_attest import stepup_fields
-
         agent_id, found_meta = found
-        step_command = str(found_meta.get("step_probe_command") or "")
         return JSONResponse({
             "status": "recheck_required",
             "detail": (
                 f"{what} requires fresh client verification: "
                 "the periodic check has not been completed"
             ),
-            "client_check": {
-                "endpoint": "POST /portal/api/client-status",
-                "verify_command": step_command,
-                "fields": stepup_fields(
-                    step_command,
-                    bool(found_meta.get("step_probe_is_state")),
-                ),
-                "body": {
-                    "agent_id": agent_id,
-                    "client_check": {"code": "<output>"},
-                },
-            },
+            "client_check": _stepup_contract(request, agent_id, found_meta),
             "hint": (
-                "run the current verification command on the client host, submit client_check.code "
+                "complete the verification step described in client_check, submit client_check.code "
                 "in the next POST /portal/api/client-status, then retry"
             ),
         }, status_code=403)
