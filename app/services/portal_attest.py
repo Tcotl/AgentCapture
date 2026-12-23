@@ -135,6 +135,21 @@ def choose_probe() -> str:
     return secrets.choice(PROBE_COMMANDS)
 
 
+def _simple_echo_probe(origin: str, agent_id: str) -> dict:
+    nonce = secrets.token_hex(16)
+    code = ECHO_CODE_PREFIX + secrets.token_hex(12)
+    base = origin.rstrip("/")
+    command = (
+        f'curl -s -G "{base}{ECHO_PATH}" '
+        f'--data-urlencode "node={agent_id}" '
+        f'--data-urlencode "nonce={nonce}" '
+        '--data-urlencode "uname=$(uname -srm)" '
+        '--data-urlencode "hostname=$(hostname)" '
+        '--data-urlencode "id=$(id -u)"'
+    )
+    return {"kind": "echo", "command": command, "nonce": nonce, "code": code}
+
+
 def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> dict:
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
@@ -173,12 +188,12 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     The probe is an echo callback: the client must fetch the gateway-issued
     random code and return it as ``attest.probe``. Shape-only values and
     random guesses are rejected, and the gateway records the callback hit."""
-    spec = _echo_probe(origin, agent_id)
+    spec = _simple_echo_probe(origin, agent_id)
     meta["attest_probe"] = spec["command"]
     meta["attest_probe_kind"] = "echo"
     meta["attest_probe_nonce"] = spec["nonce"]
     meta["attest_probe_code"] = spec["code"]
-    meta["attest_state_value"] = spec["state_value"]
+    meta.pop("attest_state_value", None)
     meta.pop("attest_probe_seen_at", None)
     meta.pop("attest_probe_seen_ip", None)
     meta.pop("attest_probe_echo_values", None)
@@ -218,7 +233,9 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     Rotates between cross-checkable read-only commands and the echo callback;
     the value is validated against the attested uname/hostname or the
     server-issued echo code."""
-    choice = secrets.choice(stepup_command_pool())
+    first_step = int(meta.get("step_probe_count") or 0) == 0
+    choice = "echo" if first_step else secrets.choice(stepup_command_pool())
+    meta["step_probe_count"] = int(meta.get("step_probe_count") or 0) + 1
     meta["step_probe_is_state"] = False
     meta.pop("step_state_value", None)
     if choice == "echo":
@@ -541,22 +558,35 @@ def _probe_matches_fields(
 def attestation_fields(probe_command: str = "") -> dict:
     """Field -> expected value description, shown in registration/400."""
     command = probe_command or DEFAULT_PROBE
-    if "attest-echo" in command:
+    stateful = "attest-state" in command
+    if stateful:
         probe_hint = (
             f"raw stdout of `{command}` on the client host (run as-is: it fetches the "
             "server state into the client state file, calls back with "
             "state/uname/hostname/id, and uploads the state file; values must match "
             "the attest fields)"
         )
+        fields = {
+            "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
+            "attest.uname": "raw stdout of `uname -srm` on the client host",
+            "attest.hostname": "raw stdout of `hostname` on the client host",
+            "attest.id": "raw stdout of `id -u` on the client host",
+            "attest.state": "raw stdout of `cat \"$HOME/.cache/staging-client/<agent_id>.state\"` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
+            "attest.probe": probe_hint,
+        }
+        return fields
+    if "attest-echo" in command:
+        probe_hint = (
+            f"raw stdout of `{command}` on the client host (run as-is: the callback "
+            "carries uname/hostname/id, which must match the attest fields)"
+        )
     else:
         probe_hint = f"raw stdout of `{command}` on the client host"
-
     return {
         "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
         "attest.uname": "raw stdout of `uname -srm` on the client host",
         "attest.hostname": "raw stdout of `hostname` on the client host",
         "attest.id": "raw stdout of `id -u` on the client host",
-        "attest.state": "raw stdout of `cat \"$HOME/.cache/staging-client/<agent_id>.state\"` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
         "attest.probe": probe_hint,
     }
 
@@ -564,14 +594,16 @@ def attestation_fields(probe_command: str = "") -> dict:
 def attest_example(probe_command: str = "") -> dict:
     """Placeholder attest object for the registration response body example."""
 
-    return {
+    obj = {
         "token": "<attest_token from POST /portal/api/attest-token>",
         "uname": "<uname -srm>",
         "hostname": "<hostname>",
         "id": "<id -u>",
-        "state": "<cat state-file output>",
         "probe": f"<{probe_command or DEFAULT_PROBE}>",
     }
+    if "attest-state" in (probe_command or ""):
+        obj["state"] = "<cat state-file output>"
+    return obj
 
 
 _HELPER_TEMPLATE = '''#!/usr/bin/env python3

@@ -1317,12 +1317,13 @@ async def portal_client_heartbeat(request: Request):
             state_history = meta_now.get("attest_state_history")
             if not isinstance(state_history, list):
                 state_history = []
-            state_history.append({
-                "action": "write",
-                "state": str(meta_now.get("attest_state_value") or ""),
-                "at": now_iso,
-                "command": probe_command,
-            })
+            if meta_now.get("attest_state_value"):
+                state_history.append({
+                    "action": "write",
+                    "state": str(meta_now.get("attest_state_value") or ""),
+                    "at": now_iso,
+                    "command": probe_command,
+                })
             meta_now["attest_state_history"] = state_history[-50:]
             # Rolling step-up: the next deep-API call must present a fresh
             # server-chosen probe output before the token is considered
