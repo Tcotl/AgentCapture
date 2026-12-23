@@ -420,7 +420,7 @@ def build_default_fs(ctx=None) -> FsNode:
             for pid, name, uid, cmd in (
                 (1, "systemd", 0, "/sbin/init splash"),
                 (412, "sshd", 0, "/usr/sbin/sshd -D"),
-                (470, "gunicorn", 0, "/usr/bin/python3 /opt/app/venv/bin/gunicorn app:app -b 0.0.0.0:8000 -w 4"),
+                (470, "gunicorn", 0, "/usr/bin/python3 /opt/app/venv/bin/gunicorn app:app -b 127.0.0.1:8000 -w 4"),
                 (611, "gunicorn", 33, "gunicorn: worker [app:app]"),
                 (612, "gunicorn", 33, "gunicorn: worker [app:app]"),
                 (815, "nginx", 0, "nginx: master process /usr/sbin/nginx"),

@@ -479,6 +479,7 @@ NAV_GROUPS = [
         "title": "C2 控制",
         "items": [
             ("对话式 C2 管理", "/admin/c2/agents"),
+            ("设备认证台账", "/admin/attestation-ledger"),
             ("命令式 C2 管理", "/admin/c2/console"),
         ],
     },
@@ -11327,6 +11328,42 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
          "agent_control_capable": agent_control_capable,
          "agent_identity_kind": agent_identity_kind,
          "agent_channel": agent_channel},
+    )
+
+
+@router.get("/admin/attestation-ledger", response_class=HTMLResponse)
+def admin_attestation_ledger(request: Request, db: Session = Depends(get_db)):
+    """Operator-visible ledger of portal device-attestation proof chains."""
+    user = _require_user(request, db)
+    from app.models.c2_agent import C2Agent
+
+    rows = []
+    for agent in db.scalars(select(C2Agent).order_by(C2Agent.last_seen_at.desc()).limit(300)).all():
+        meta = agent.metadata_json if isinstance(agent.metadata_json, dict) else {}
+        if not (meta.get("attested") or meta.get("attest_values")):
+            continue
+        history = meta.get("attest_probe_history") if isinstance(meta.get("attest_probe_history"), list) else []
+        state_history = meta.get("attest_state_history") if isinstance(meta.get("attest_state_history"), list) else []
+        values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
+        rows.append({
+            "agent_id": agent.agent_id,
+            "source_ip": agent.source_ip or "",
+            "hostname": agent.hostname or values.get("hostname") or "",
+            "status": agent.status or "",
+            "attested_at": meta.get("attested_at") or "",
+            "values": values,
+            "history": history,
+            "state_history": state_history,
+            "steps_completed": len(history),
+            "step_probe_pending": bool(meta.get("step_probe_pending")),
+            "step_probe_credits": int(meta.get("step_probe_credits") or 0),
+            "step_probe_command": str(meta.get("step_probe_command") or ""),
+        })
+    rows.sort(key=lambda item: str(item.get("attested_at") or ""), reverse=True)
+    return _render(
+        request,
+        "admin/attestation_ledger.html",
+        {"rows": rows, "user": user, "title": "设备认证台账", "nav_base": "/admin/attestation-ledger"},
     )
 
 

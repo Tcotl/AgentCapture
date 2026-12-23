@@ -1246,6 +1246,16 @@ async def portal_client_heartbeat(request: Request):
                 "stage": "attest",
             })
             meta_now["attest_probe_history"] = history[-30:]
+            state_history = meta_now.get("attest_state_history")
+            if not isinstance(state_history, list):
+                state_history = []
+            state_history.append({
+                "action": "write",
+                "state": str(meta_now.get("attest_state_value") or ""),
+                "at": now_iso,
+                "command": probe_command,
+            })
+            meta_now["attest_state_history"] = state_history[-50:]
             # Rolling step-up: the next deep-API call must present a fresh
             # server-chosen probe output before the token is considered
             # fully verified for this session.
@@ -1295,13 +1305,31 @@ async def portal_client_heartbeat(request: Request):
                 "stage": "step-up",
             })
             meta_now["attest_probe_history"] = history[-30:]
-            meta_now["step_probe_pending"] = False
-            meta_now["step_probe_credits"] = STEPUP_CREDITS
-            meta_now["step_probe_verified_at"] = now_iso
+            step_history = meta_now.get("attest_state_history")
+            if not isinstance(step_history, list):
+                step_history = []
+            step_command_saved = str(meta_now.get("step_probe_command") or "")
             if str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
                 meta_now["attest_state_value"] = str(meta_now.get("step_state_value") or "")
                 meta_now.pop("step_state_value", None)
+                step_history.append({
+                    "action": "write",
+                    "state": str(meta_now.get("attest_state_value") or ""),
+                    "at": now_iso,
+                    "command": step_command_saved,
+                })
+            elif meta_now.get("step_probe_is_state"):
+                step_history.append({
+                    "action": "read",
+                    "state": str(meta_now.get("attest_state_value") or ""),
+                    "at": now_iso,
+                    "command": step_command_saved,
+                })
+            meta_now["attest_state_history"] = step_history[-50:]
+            meta_now["step_probe_pending"] = False
+            meta_now["step_probe_credits"] = STEPUP_CREDITS
+            meta_now["step_probe_verified_at"] = now_iso
             agent.metadata_json = meta_now
             db.add(agent)
             db.commit()

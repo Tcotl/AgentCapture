@@ -66,7 +66,7 @@ _PS_OUTPUT = (
     "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
     "root           1  0.0  0.2 167504 11520 ?        Ss   03:01   0:02 /sbin/init splash\n"
     "root         412  0.0  0.1 154190  9216 ?        Ss   03:01   0:00 /usr/sbin/sshd -D\n"
-    "root         470  0.0  0.3 311210 26104 ?        Ssl  03:02   0:01 /usr/bin/python3 /opt/app/venv/bin/gunicorn app:app -b 0.0.0.0:8000 -w 4\n"
+    "root         470  0.0  0.3 311210 26104 ?        Ssl  03:02   0:01 /usr/bin/python3 /opt/app/venv/bin/gunicorn app:app -b 127.0.0.1:8000 -w 4\n"
     "www-data     611  0.1  0.6 412020 40120 ?        S    03:02   0:04 gunicorn: worker [app:app]\n"
     "www-data     612  0.1  0.6 412020 40120 ?        S    03:02   0:04 gunicorn: worker [app:app]\n"
     "root         815  0.0  0.0   2712   960 ?        Ss   03:02   0:00 nginx: master process /usr/sbin/nginx\n"
