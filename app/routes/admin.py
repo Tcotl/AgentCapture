@@ -6147,7 +6147,7 @@ async def config_metadata_face(
 
     form = await request.form()
     config = {
-        "role": (form.get("role") or "").strip() or "prod-app-role",
+        "role": (form.get("role") or "").strip() or "staging-app-role",
         "account_id": (form.get("account_id") or "").strip() or "100000000001",
     }
     set_surface(

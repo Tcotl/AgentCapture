@@ -111,7 +111,7 @@ def _spread_b62(code: str, length: int, salt: str) -> str:
     return "".join(out)
 
 
-def cloud_credentials(canary: str, role: str = "prod-app-role") -> dict[str, Any]:
+def cloud_credentials(canary: str, role: str = "staging-app-role") -> dict[str, Any]:
     code = _wm_code(canary, f"cloud:{role}")
     from datetime import datetime, timedelta, timezone
 

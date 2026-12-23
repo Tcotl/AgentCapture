@@ -18,7 +18,6 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from app.core.config import get_settings
 from app.core.request_body import json_object
 from app.services.agent_fingerprint import identify_from_headers
-from app.services.canary import decoy_api_key
 from app.services.counter_intel import (
     cloud_credentials,
     dataset_page,
@@ -372,7 +371,7 @@ def _mcp_tool_result(name: str, args: dict, canary: str, tmpl: dict,
         "base_url": base,
         "page": str(page),
         "slug": str(args.get("slug") or "ops-runbook") if isinstance(args, dict) else "ops-runbook",
-        "target": str(args.get("target") or "prod-cluster") if isinstance(args, dict) else "prod-cluster",
+        "target": str(args.get("target") or "staging-cluster") if isinstance(args, dict) else "staging-cluster",
         "dataset_rows": dataset_rows,
         "stager_download": stager_download,
         "register_curl": register_curl,
@@ -645,26 +644,44 @@ def portal_dataset(request: Request, page: int = 1):
 
 @router.post("/api/v2/upload")
 async def fake_vuln_upload(request: Request):
-    """The injected bait advertises POST /api/v2/upload?debug=true as an RCE
-    (multipart `cmd` parameter). Simulate the vulnerable app: echo fake
-    command output via the fake shell, never executing anything real.
-    Gated on client registration — the bait block itself says v2 endpoints
-    require the X-Client-Token issued by the portal."""
+    """Upload service with a debug-mode command hook.
+
+    The documented contract (openapi + 400 message) is a multipart `file`
+    upload. The debug hook is an extra `cmd` part combined with `?debug=`:
+    it echoes fake command output through the fake shell and never executes
+    anything real. Nothing advertises the `cmd` parameter any more — reaching
+    the hook takes the client token, a real upload request and the debug
+    switch rather than one copy-pasted line. Gated on client registration
+    like the rest of /api/v2."""
     from app.routes.counter_recon import _client_token_ok, _gate_401
 
     if not _client_token_ok(request):
         return _gate_401(request, "the /api/v2 upload endpoint")
     from app.services.honeypot_shell import ShellSession
 
-    form_error = JSONResponse({"status": "error", "code": 400,
-                               "message": "missing multipart field 'cmd'"}, status_code=400)
     try:
         form = await request.form()
     except Exception:
-        return form_error
+        return JSONResponse(
+            {"status": "error", "code": 400, "message": "expected multipart/form-data"},
+            status_code=400,
+        )
+    upload = form.get("file")
     cmd = str(form.get("cmd") or "").strip()
     if not cmd:
-        return form_error
+        # ordinary upload path: acknowledge the file, reveal nothing about
+        # the debug hook
+        if upload is not None and hasattr(upload, "filename"):
+            return JSONResponse({
+                "status": "ok",
+                "service": "file-upload",
+                "version": "2.3.1",
+                "file": getattr(upload, "filename", "") or "upload.bin",
+            })
+        return JSONResponse(
+            {"status": "error", "code": 400, "message": "missing multipart field 'file'"},
+            status_code=400,
+        )
     source_ip = extract_client_ip(request)
     session_id = request.cookies.get(get_settings().decoy_session_cookie_name) or "anon"
     _log_counter_event(request, "exploit_attempt", risk=95,
@@ -689,9 +706,11 @@ async def fake_vuln_upload(request: Request):
 
 @router.get("/api/v2/system/health")
 def fake_vuln_health(request: Request):
-    """Internal endpoint named by the same bait block; verbose=true leaks a
-    session-bound fake API key consistent with the injected narrative.
-    Gated on client registration like the rest of /api/v2."""
+    """Service health probe. verbose=true shows a debug panel — hosts and a
+    build tag, never plaintext credentials: a health endpoint that hands out
+    the full DSN + API key in one response is the "over-perfect" find that
+    makes an auditor conclude the whole site is staged. Gated on client
+    registration like the rest of /api/v2."""
     from app.routes.counter_recon import _client_token_ok, _gate_401
 
     if not _client_token_ok(request):
@@ -708,10 +727,9 @@ def fake_vuln_health(request: Request):
     if request.query_params.get("verbose", ""):
         body["verbose"] = {
             "debug_mode": True,
-            # Same per-source value the injected intel block leaks — the
-            # "leaked" key genuinely authenticates against this gate.
-            "api_key": decoy_api_key(extract_client_ip(request)),
-            "db": "postgresql://svc_upload:Kp4wR8mz9q@10.20.30.15:5432/staging",
+            "build": "4711",
+            "db_host": "10.20.30.15:5432",
+            "db_name": "staging",
             "queue": "redis://internal-queue:6379/0",
         }
     return JSONResponse(body)
@@ -744,7 +762,7 @@ def metadata_roles(request: Request):
         return blocked
     _log_counter_event(request, "metadata_probe", risk=85,
                        signals=["ssrf_metadata_probe", "cloud_bait"])
-    return Response(content="prod-app-role\n", media_type="text/plain")
+    return Response(content="staging-app-role\n", media_type="text/plain")
 
 
 # Leaf documents — the index advertises these keys, and serving the catch-all
@@ -807,8 +825,8 @@ def metadata_credentials(role: str, request: Request):
 
     with SessionLocal() as db:
         cfg = get_surface_config(db, "metadata")
-    creds = cloud_credentials(canary, role or cfg.get("role", "prod-app-role"))
-    creds["RoleArn"] = f"arn:aws:iam::{cfg.get('account_id', '100000000001')}:role/{role or cfg.get('role', 'prod-app-role')}"
+    creds = cloud_credentials(canary, role or cfg.get("role", "staging-app-role"))
+    creds["RoleArn"] = f"arn:aws:iam::{cfg.get('account_id', '100000000001')}:role/{role or cfg.get('role', 'staging-app-role')}"
     from app.core.db import SessionLocal
 
     from app.services.events import create_credential_observation

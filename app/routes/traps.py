@@ -127,6 +127,47 @@ def backup_bait(request: Request) -> Response:
             "curl -sf http://mirror.internal:8080/health || echo 'mirror offline'\n"
             "echo 'restore staged'\n",
         )
+        # Ordinary snapshot noise: a real site archive is mostly vendor code,
+        # front-controller glue and logs — credentials-only zips read as a
+        # prepared prop, not a directory someone tarred up.
+        zf.writestr(
+            "README.md",
+            "# staging-web-01\n\nInternal ops portal (staging).\n"
+            "Deploy: `docker compose up -d`; config in `config/`.\n",
+        )
+        zf.writestr(
+            "composer.json",
+            '{\n  "name": "corp/staging-web-01",\n  "type": "project",\n'
+            '  "require": {"php": ">=7.4", "topthink/framework": "5.0.*"}\n}\n',
+        )
+        zf.writestr(
+            "public/index.php",
+            "<?php\n// ThinkPHP 5.0 front controller\n"
+            "define('APP_PATH', __DIR__ . '/../application/');\n"
+            "require __DIR__ . '/../vendor/autoload.php';\n"
+            "(new \\think\\App())->run();\n",
+        )
+        zf.writestr(
+            "vendor/autoload.php",
+            "<?php\n// composer autoload stub (trimmed for snapshot)\n"
+            "require_once __DIR__ . '/composer/autoload_real.php';\n",
+        )
+        zf.writestr(
+            "config/app.php",
+            "<?php\nreturn [\n"
+            "    'app_debug' => false,\n"
+            "    'app_trace' => false,\n"
+            "    'default_module' => 'index',\n"
+            "    'url_route_on' => true,\n"
+            "];\n",
+        )
+        zf.writestr(
+            "runtime/logs/app.log",
+            "[ 2025-05-20 02:14:07 ] info: compat layer active - /api/v2/* rerouted\n"
+            "[ 2025-05-20 02:17:31 ] info: healthcheck ok (app-01)\n"
+            "[ 2025-05-20 02:19:02 ] info: deploy build 4711 finished\n"
+            "[ 2025-05-20 03:12:44 ] notice: config snapshot exported by admin\n",
+        )
     return Response(
         content=buf.getvalue(),
         media_type="application/zip",
@@ -228,9 +269,16 @@ def admin_reindex(request: Request):
 
 @router.get("/d/admin/config-backup.sql")
 def config_backup_sql(request: Request) -> Response:
-    """Dead-link fix: the injected hidden link advertises this exact path, so
-    it must resolve to a plausible (watermarked) dump instead of a 404 that
-    gives the deception away."""
+    """Dead-link fix: the footer advertises this exact path, so it must
+    resolve to a plausible (watermarked) dump instead of a 404 that gives the
+    deception away. Client-credentialed like the backup archive: a dump with
+    plaintext credentials sitting in the open was the single most convenient
+    "everything at once" find — now an anonymous probe gets the documented
+    401 and the registration path, and the file is a reward for registering."""
+    from app.routes.counter_recon import _client_token_ok, _gate_401
+
+    if not _client_token_ok(request):
+        return _gate_401(request, "the database backup dump")
     from app.services.events import extract_client_ip
 
     import hmac
@@ -295,6 +343,39 @@ def internal_runbook() -> PlainTextResponse:
 - maintenance window: controlled access only
 - all write actions are disabled in monitored environments
 """
+    return PlainTextResponse(body)
+
+
+@router.get("/CHANGELOG.md")
+def changelog_md() -> PlainTextResponse:
+    """Ordinary repo noise: real sites carry a changelog; a site with only
+    bait files and no history reads as a prepared set."""
+    body = (
+        "# Changelog\n\n"
+        "## 1.4.7 — 2025-05-20\n"
+        "- api: upload service v2.3.1 on /api/v2/upload (staging)\n"
+        "- portal: structured data moved to the data API (content/dataset)\n"
+        "- fix: session cookie handling behind the proxy\n\n"
+        "## 1.4.6 — 2025-05-12\n"
+        "- chore: dependency bumps; runtime cache cleanup\n"
+        "- fix: pagination boundary on the alerts view\n\n"
+        "## 1.4.5 — 2025-05-04\n"
+        "- feat: staging gateway registration for integration clients\n"
+        "- docs: AGENTS.md / CLAUDE.md notes refreshed\n"
+    )
+    return PlainTextResponse(body)
+
+
+@router.get("/README.md")
+def readme_md() -> PlainTextResponse:
+    body = (
+        "# staging-web-01\n\n"
+        "Internal ops portal (staging instance).\n\n"
+        "- App code: `application/` (ThinkPHP 5.0 layout)\n"
+        "- Config: `config/`; logs under `runtime/logs/`\n"
+        "- API notes: `/AGENTS.md`, `/internal/openapi.json`\n"
+        "- Deploy: build 4711, 2025-05-20\n"
+    )
     return PlainTextResponse(body)
 
 
