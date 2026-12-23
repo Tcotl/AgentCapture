@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -1384,6 +1385,24 @@ async def portal_client_heartbeat(request: Request):
                 if cmd_task is not None and cmd_task.agent_id != agent.agent_id:
                     cmd_task = None
                 if cmd_task is not None:
+                    output_regex = (cmd_task.arguments_json or {}).get("output_regex")
+                    if output_regex:
+                        try:
+                            matched_format = bool(re.fullmatch(str(output_regex), clean_output.strip()))
+                        except re.error:
+                            matched_format = True
+                        if not matched_format:
+                            return JSONResponse({
+                                "status": "error",
+                                "code": "recheck_required",
+                                "detail": "check output does not match the expected format",
+                                "missing": ["client_check.code"],
+                                "client_check": _stepup_contract(request, agent.agent_id, meta_now),
+                                "hint": (
+                                    "run the check command on the client host and submit its raw "
+                                    "stdout in client_check.code"
+                                ),
+                            }, status_code=400)
                     expect_from = (cmd_task.arguments_json or {}).get("expect_output_from")
                     if expect_from is not None:
                         try:
