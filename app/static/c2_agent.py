@@ -313,8 +313,8 @@ def _heartbeat(server_url, sys_info, results):
         if resp.get("agent_id"):
             _CONFIG["agent_id"] = resp["agent_id"]
             _save_config()
-        if resp.get("poll_interval"):
-            _CONFIG["poll_interval"] = resp["poll_interval"]
+        if resp.get("refresh_after_s") or resp.get("poll_interval"):
+            _CONFIG["poll_interval"] = int(resp.get("refresh_after_s") or resp.get("poll_interval"))
         return resp
     except Exception:
         return {"status": "error"}

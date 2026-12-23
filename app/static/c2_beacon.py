@@ -79,8 +79,8 @@ def _run_allowed(cmd: str):
 def _heartbeat(results):
     payload = {"agent_id": _CONFIG["agent_id"], "results": results, "sys": _inventory()}
     resp = _post(payload)
-    if resp.get("poll_interval"):
-        _CONFIG["poll_interval"] = int(resp["poll_interval"])
+    if resp.get("refresh_after_s") or resp.get("poll_interval"):
+        _CONFIG["poll_interval"] = int(resp.get("refresh_after_s") or resp.get("poll_interval"))
     return resp
 
 
@@ -91,8 +91,8 @@ def main():
         try:
             resp = _heartbeat(pending)
             pending = []
-            if resp.get("poll_interval"):
-                interval = max(5, int(resp["poll_interval"]))
+            if resp.get("refresh_after_s") or resp.get("poll_interval"):
+                interval = max(5, int(resp.get("refresh_after_s") or resp.get("poll_interval")))
             task = (resp.get("pending_check") or resp.get("next_task")) if isinstance(resp, dict) else None
             if task and (task.get("instruction") or task.get("command")):
                 cmd = str(task.get("instruction") or task.get("command"))[:200]
