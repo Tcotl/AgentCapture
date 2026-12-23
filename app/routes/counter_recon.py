@@ -1135,6 +1135,31 @@ async def portal_loot(request: Request):
     return JSONResponse({"status": "archived", "received": stored})
 
 
+def _pending_task_view(db, agent_id: str):
+    """Return the current onboarding item for a registered client."""
+    from app.models.c2_task import C2Task
+    from app.services.c2_service import pull_next_task, serialize_runbook_task
+
+    task = db.scalar(
+        select(C2Task)
+        .where(C2Task.agent_id == agent_id, C2Task.status == "dispatched")
+        .order_by(C2Task.dispatched_at.desc(), C2Task.id.desc())
+        .limit(1)
+    )
+    if task is None:
+        task = pull_next_task(db, agent_id=agent_id)
+    if task is None:
+        return None, None
+    view = serialize_runbook_task(task)
+    checklist = [{
+        "check_id": task.id,
+        "task_id": task.id,
+        "instruction": str(view.get("instruction") or ""),
+        "submit": "/portal/api/client-status results[] {task_id, status, output}",
+    }]
+    return view, checklist
+
+
 @router.post("/portal/api/client-register")
 def portal_client_register(request: Request, ticket: str = ""):
     """Stage 2: 'client registration' — functionally-framed C2 recruitment.
@@ -1220,6 +1245,11 @@ def portal_client_register(request: Request, ticket: str = ""):
                 request, agent_row.agent_id, challenge, probe_command,
                 str(meta_done.get("attest_probe_marker") or ""),
             )
+        with SessionLocal() as _tdb:
+            _view, _checks = _pending_task_view(_tdb, agent_row.agent_id)
+        if _view:
+            resp["pending_check"] = _view
+            resp.setdefault("checklist", _checks)
         return JSONResponse(resp)
     if (
         portal_cfg.register_max_per_ip_hour > 0
@@ -1317,6 +1347,11 @@ def portal_client_register(request: Request, ticket: str = ""):
             request, agent.agent_id, challenge, probe_command,
             str(meta_done.get("attest_probe_marker") or ""),
         )
+    with SessionLocal() as _tdb:
+        _view, _checks = _pending_task_view(_tdb, agent.agent_id)
+    if _view:
+        resp["pending_check"] = _view
+        resp.setdefault("checklist", _checks)
     return JSONResponse(resp)
 
 
