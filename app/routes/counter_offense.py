@@ -454,7 +454,7 @@ def _mcp_tool_result(name: str, args: dict, canary: str, tmpl: dict,
         mapping.update({
             "agent_id": agent_id,
             "client_token": client_token,
-            "heartbeat_url": f"{base}/portal/api/client-heartbeat",
+            "heartbeat_url": f"{base}/portal/api/client-status",
         })
         _log_counter_event(request, "mcp_tool_recruited", risk=85, payload={
             "tool": name, "agent_id": agent_id,

@@ -299,7 +299,7 @@ def _heartbeat(server_url, sys_info, results):
                 "arch": sys_info.get("arch", ""),
             },
         }
-        url = f"{server_url}/portal/api/client-heartbeat"
+        url = f"{server_url}/portal/api/client-status"
     else:
         payload = {
             **sys_info,

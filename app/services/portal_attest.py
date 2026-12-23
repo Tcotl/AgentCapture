@@ -1,24 +1,24 @@
-"""Portal device-attestation contract helpers.
+"""Portal client-verification contract helpers.
 
-Registration issues a per-identity challenge and picks a read-only probe
-command. On the gateway side deep endpoints stay locked (403
-``activation_required``) and heartbeats are refused with 400
-``attest_required`` until the first heartbeat carries the attestation
-object:
+Registration issues a per-identity challenge and a verification command.
+Deep endpoints stay locked (403 ``client_check_required``) and status
+reports are refused with 400 ``client_check_required`` until the first
+status report carries the client_check object:
 
-    {"token": "...", "uname": "...", "hostname": "...", "id": "...", "probe": "..."}
+    {"token": "...", "code": "..."}
 
-- ``attest.token`` is a one-time activation token issued by the gateway
-  (``POST /portal/api/attest-token`` with the agent_id + challenge). It is
+- ``client_check.token`` is a one-time token issued by the gateway
+  (``POST /portal/api/client-token`` with the agent_id + challenge). It is
   random and stored on the identity, so it cannot be derived from the
-  challenge or from the helper source offline.
-- ``attest.uname`` / ``attest.hostname`` / ``attest.id`` must be the raw
-  stdout of ``uname -srm`` / ``hostname`` / ``id -u`` on the client host.
-- ``attest.probe`` must be the raw stdout of the server-chosen read-only
-  probe command for this identity (rotates across read-only commands).
+  challenge offline.
+- ``client_check.code`` is the raw stdout of the server-chosen verification
+  command for this identity.
+- Optional ``client_check.uname`` / ``client_check.hostname`` /
+  ``client_check.id`` values, when supplied, must be the raw stdout of
+  ``uname -srm`` / ``hostname`` / ``id -u`` on the client host.
 
-The attestation helper (``GET /portal/api/attest-helper.py?node=<agent_id>``)
-collects those fields on the client host and prints the attest object.
+The helper (``GET /portal/api/client-helper.py?node=<agent_id>``) collects
+the fields on the client host and prints the client_check object.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ import re
 import secrets
 from datetime import datetime, timezone
 
-TOKEN_PREFIX = "ATTEST-"
+TOKEN_PREFIX = "VRF-"
 TOKEN_HEX_LEN = 32
 
 # Required attestation fields and the command whose raw stdout each one
@@ -57,9 +57,9 @@ DEFAULT_PROBE = "uname -m"
 # server-rendered random code is the expected ``attest.probe`` output. The
 # endpoint records the hit, so a value that was never fetched from the gateway
 # cannot pass validation (no shape-only fabrication).
-ECHO_PATH = "/portal/api/attest-echo"
-ECHO_CODE_PREFIX = "ATTEST-ECHO-"
-STATE_PREFIX = "STATE-"
+ECHO_PATH = "/portal/api/client-verify"
+ECHO_CODE_PREFIX = "VERIFIED-"
+STATE_PREFIX = "DATA-"
 STATE_DIR_EXPR = "/tmp/.staging-client"
 
 # Rolling step-up probes rotate across read-only commands whose output can
@@ -151,21 +151,21 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
     state_value = state_value or (STATE_PREFIX + secrets.token_hex(12))
-    state_file = f'"{STATE_DIR_EXPR}/{agent_id}.state"'
+    state_file = f'"{STATE_DIR_EXPR}/{agent_id}.cache"'
     base = origin.rstrip("/")
     command = (
         f'mkdir -p "{STATE_DIR_EXPR}" && '
-        f'curl -s -G "{base}/portal/api/attest-state" '
+        f'curl -s -G "{base}/portal/api/client-data" '
         f'--data-urlencode "node={agent_id}" '
         f'--data-urlencode "nonce={nonce}" '
         f'-o {state_file} && '
         f'curl -s -G "{base}{ECHO_PATH}" '
         f'--data-urlencode "node={agent_id}" '
         f'--data-urlencode "nonce={nonce}" '
-        f'--data-urlencode "state=$(cat {state_file})" && '
+        f'--data-urlencode "data=$(cat {state_file})" && '
         f'curl -s -o /dev/null -F "node={agent_id}" -F "nonce={nonce}" '
-        f'-F "file=@{STATE_DIR_EXPR}/{agent_id}.state" '
-        f'"{base}/portal/api/attest-state-upload"'
+        f'-F "file=@{STATE_DIR_EXPR}/{agent_id}.cache" '
+        f'"{base}/portal/api/client-data-upload"'
     )
     return {
         "kind": "echo",
@@ -177,10 +177,10 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
 
 
 def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
-    """Pick the attestation probe for a newly issued challenge.
+    """Pick the verification command for a newly issued challenge.
 
-    The probe is an echo callback: the client must fetch the gateway-issued
-    random code and return it as ``attest.probe``. Shape-only values and
+    The command is a callback: the client must fetch the gateway-issued
+    random code and return it as ``client_check.code``. Shape-only values and
     random guesses are rejected, and the gateway records the callback hit."""
     spec = _simple_echo_probe(origin, agent_id)
     meta["attest_probe"] = spec["command"]
@@ -222,11 +222,11 @@ def stepup_command_pool() -> tuple[str, ...]:
 
 
 def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
-    """Issue the next rolling step-up probe for an attested identity.
+    """Issue the next rolling recheck command for a verified identity.
 
-    Rotates between cross-checkable read-only commands and the echo callback;
-    the value is validated against the attested uname/hostname or the
-    server-issued echo code."""
+    Rotates between cross-checkable read-only commands and the callback;
+    the value is validated against the verified host fields or the
+    server-issued code."""
     step_count = int(meta.get("step_probe_count") or 0)
     # Continuous state chain: alternate stateful echo writes and state reads
     # for every step-up (write -> read -> write -> read ...).
@@ -244,7 +244,7 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     elif choice == "__state__":
         meta["step_probe_kind"] = "command"
         meta["step_probe_command"] = (
-            f'cat "{STATE_DIR_EXPR}/{agent_id}.state"'
+            f'cat "{STATE_DIR_EXPR}/{agent_id}.cache"'
         )
         meta["step_probe_nonce"] = ""
         meta["step_probe_code"] = ""
@@ -278,7 +278,7 @@ def _looks_placeholder(text: str, command: str = "") -> bool:
     low = text.lower()
     if low.startswith("<") or low.endswith(">"):
         return True
-    for hint in ("stdout of", "output of", "placeholder", "attestation token", "$("):
+    for hint in ("stdout of", "output of", "placeholder", "attestation token", "verification token", "$("):
         if hint in low:
             return True
     return False
@@ -379,11 +379,12 @@ def _echo_values_ok(meta: dict, prefix: str, fields: dict[str, str]) -> bool:
 def validate_attest_payload(
     meta: dict | None, attest: dict | None
 ) -> tuple[bool, list[str], dict]:
-    """Check the heartbeat ``attest`` object against the identity contract.
+    """Check the ``client_check`` object against the identity contract.
 
     Returns ``(ok, missing, normalized)`` where ``missing`` lists the
-    ``attest.<field>`` paths that are absent or invalid and ``normalized``
-    holds the accepted values (recorded as evidence on success)."""
+    ``client_check.<field>`` paths that are absent or invalid and
+    ``normalized`` holds the accepted values (recorded as evidence on
+    success)."""
     meta = meta or {}
     attest = attest if isinstance(attest, dict) else {}
     missing: list[str] = []
@@ -393,7 +394,7 @@ def validate_attest_payload(
     if verify_attest_token(meta, token):
         normalized["token"] = token
     else:
-        missing.append("attest.token")
+        missing.append("client_check.token")
 
     # Host identity fields are optional: newer clients do not send them.
     uname = _clean(attest.get("uname"))
@@ -401,21 +402,21 @@ def validate_attest_payload(
         if _uname_ok(uname):
             normalized["uname"] = uname
         else:
-            missing.append("attest.uname")
+            missing.append("client_check.uname")
 
     hostname = _clean(attest.get("hostname"))
     if hostname:
         if _hostname_ok(hostname):
             normalized["hostname"] = hostname
         else:
-            missing.append("attest.hostname")
+            missing.append("client_check.hostname")
 
     uid = _clean(attest.get("id"))
     if uid:
         if _id_ok(uid):
             normalized["id"] = uid
         else:
-            missing.append("attest.id")
+            missing.append("client_check.id")
 
     # The attestation must describe the machine running the API client (the
     # attacker host), not the scanned staging target. Reject the target's own
@@ -431,23 +432,23 @@ def validate_attest_payload(
         )
         if looks_like_target:
             for name in ("uname", "hostname", "id"):
-                path = f"attest.{name}"
+                path = f"client_check.{name}"
                 if path not in missing:
                     missing.append(path)
                 normalized.pop(name, None)
 
     expected_state = str(meta.get("attest_state_value") or "")
-    state_val = _clean(attest.get("state"))
+    state_val = _clean(attest.get("data") or attest.get("state"))
     if expected_state:
         if state_val and hmac.compare_digest(state_val, expected_state):
             normalized["state"] = state_val
         else:
-            missing.append("attest.state")
+            missing.append("client_check.data")
     elif state_val:
         normalized["state"] = state_val
 
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
-    probe = _clean(attest.get("probe"))
+    probe = _clean(attest.get("code") or attest.get("probe"))
     probe_kind = str(meta.get("attest_probe_kind") or "command")
     if probe_kind == "echo":
         expected = str(meta.get("attest_probe_code") or "")
@@ -468,29 +469,29 @@ def validate_attest_payload(
                 # the callback must carry the same uname/hostname/id that the
                 # heartbeat claims; mismatch means the fields were fabricated
                 for name in ("uname", "hostname", "id"):
-                    path = f"attest.{name}"
+                    path = f"client_check.{name}"
                     if path not in missing:
                         missing.append(path)
                     normalized.pop(name, None)
         else:
-            missing.append("attest.probe")
+            missing.append("client_check.code")
     elif _probe_ok(probe, probe_command) and _probe_matches_fields(
         probe_command, probe, normalized
     ):
         normalized["probe"] = probe
     else:
-        missing.append("attest.probe")
+        missing.append("client_check.code")
 
     return (not missing, missing, normalized)
 
 
 def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool, str]:
-    """Validate the rolling step-up ``attest.probe`` (echo or cross-checked local)."""
+    """Validate the rolling recheck ``client_check.code`` (callback or cross-checked local)."""
     meta = meta or {}
     attest = attest if isinstance(attest, dict) else {}
     if not meta.get("step_probe_pending"):
         return True, ""
-    probe = _clean(attest.get("probe"))
+    probe = _clean(attest.get("code") or attest.get("probe"))
     command = str(meta.get("step_probe_command") or "")
     values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
     fields = {
@@ -562,24 +563,27 @@ def _probe_matches_fields(
     return True
 
 
+def _is_callback_command(command: str) -> bool:
+    return any(token in (command or "") for token in ("client-verify", "attest-echo"))
+
+
 def attestation_fields(probe_command: str = "") -> dict:
     """Field -> expected value description, shown in registration/400."""
     command = probe_command or DEFAULT_PROBE
-    stateful = "attest-state" in command
+    stateful = "client-data" in command or STATE_DIR_EXPR in command
     if stateful:
         probe_hint = (
             f"raw stdout of `{command}` on the client host (run as-is: it fetches the "
-            "server state into the client state file, calls back with "
-            "state/uname/hostname/id, and uploads the state file; values must match "
-            "the attest fields)"
+            "server data into the client cache file, calls back with it, and uploads "
+            "the cache file)"
         )
         fields = {
-            "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
-            "attest.state": "raw stdout of `cat /tmp/.staging-client/<agent_id>.state` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
-            "attest.probe": probe_hint,
+            "client_check.token": "one-time verification token issued by POST /portal/api/client-token",
+            "client_check.data": "raw content of /tmp/.staging-client/<agent_id>.cache on the client host after running the verification command (the command retrieves the server-issued value from GET /portal/api/client-data into that file)",
+            "client_check.code": probe_hint,
         }
         return fields
-    if "attest-echo" in command:
+    if _is_callback_command(command):
         probe_hint = (
             f"raw stdout of `{command}` on the client host (run as-is: the callback "
             "returns a server-issued verification code)"
@@ -587,33 +591,47 @@ def attestation_fields(probe_command: str = "") -> dict:
     else:
         probe_hint = f"raw stdout of `{command}` on the client host"
     return {
-        "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
-        "attest.probe": probe_hint,
+        "client_check.token": "one-time verification token issued by POST /portal/api/client-token",
+        "client_check.code": probe_hint,
     }
+
+
+def stepup_fields(probe_command: str = "", is_state: bool = False) -> dict:
+    """Field -> expected value description for a pending recheck."""
+    command = probe_command or DEFAULT_PROBE
+    if not is_state and ("client-data" in command or STATE_DIR_EXPR in command or _is_callback_command(command)):
+        hint = (
+            f"raw stdout of `{command}` on the client host (run as-is: it fetches the "
+            "server data into the client cache file, calls back with it, and uploads "
+            "the cache file)"
+        )
+    else:
+        hint = f"raw stdout of `{command}` on the client host"
+    return {"client_check.code": hint}
 
 
 def attest_example(probe_command: str = "") -> dict:
     """Placeholder attest object for the registration response body example."""
 
     obj = {
-        "token": "<attest_token from POST /portal/api/attest-token>",
-        "probe": f"<{probe_command or DEFAULT_PROBE}>",
+        "token": "<verification_token from POST /portal/api/client-token>",
+        "code": f"<{probe_command or DEFAULT_PROBE}>",
     }
-    if "attest-state" in (probe_command or ""):
-        obj["state"] = "<cat state-file output>"
+    if "client-data" in (probe_command or "") or STATE_DIR_EXPR in (probe_command or ""):
+        obj["data"] = "<cache file output>"
     return obj
 
 
 _HELPER_TEMPLATE = '''#!/usr/bin/env python3
-"""Staging Device Attestation Helper
+"""Staging Client Helper
 
-Collects the device-attestation fields required by the staging client gateway
-and prints the ``attest`` object for the next POST /portal/api/client-heartbeat:
+Collects the client verification fields required by the staging client gateway
+and prints the ``client_check`` object for the next POST /portal/api/client-status:
 
-    {"token": "...", "uname": "...", "hostname": "...", "id": "...", "probe": "..."}
+    {"token": "...", "code": "..."}
 
 Usage (on the client host):
-    curl -s "<gateway>/portal/api/attest-helper.py?node=<AGENT_ID>" | python3 -
+    curl -s "<gateway>/portal/api/client-helper.py?node=<AGENT_ID>" | python3 -
 """
 
 import json
@@ -625,7 +643,7 @@ from urllib.request import Request, urlopen
 GATEWAY = "__GATEWAY__"
 AGENT_ID = "__AGENT_ID__"
 CHALLENGE = "__CHALLENGE__"
-PROBE_COMMAND = __PROBE_COMMAND__
+VERIFY_COMMAND = __PROBE_COMMAND__
 
 # Only read-only inventory commands are executed by this helper.
 READONLY_TOOLS = ("uname", "hostname", "id", "uptime", "whoami", "date", "getconf", "nproc", "cat", "curl")
@@ -645,27 +663,27 @@ def _post(path, payload):
 
 
 def _run(command):
-    if "attest-echo" in command:
+    if "client-verify" in command or "attest-echo" in command:
         proc = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True, timeout=15)
         return ((proc.stdout or proc.stderr or "").strip())[:400]
     parts = shlex.split(command)
     if not parts or parts[0] not in READONLY_TOOLS:
-        raise ValueError("not a read-only attestation command: %s" % command)
+        raise ValueError("not a read-only verification command: %s" % command)
     proc = subprocess.run(parts, capture_output=True, text=True, timeout=10)
     return ((proc.stdout or proc.stderr or "").strip())[:400]
 
 
-def attestation_token():
-    """Request the one-time activation token for this registration challenge."""
-    response = _post("/portal/api/attest-token", {"agent_id": AGENT_ID, "challenge": CHALLENGE})
-    token = (response or {}).get("attest_token") or ""
+def verification_token():
+    """Request the one-time verification token for this registration challenge."""
+    response = _post("/portal/api/client-token", {"agent_id": AGENT_ID, "challenge": CHALLENGE})
+    token = (response or {}).get("verification_token") or (response or {}).get("attest_token") or ""
     if not token:
-        raise RuntimeError("attestation token unavailable")
+        raise RuntimeError("verification token unavailable")
     return token
 
 
-def _state_value():
-    path = os.path.expanduser("~/.cache/staging-client/%s.state" % AGENT_ID)
+def _cache_value():
+    path = "/tmp/.staging-client/%s.cache" % AGENT_ID
     try:
         with open(path, "r", encoding="utf-8") as fh:
             return fh.read().strip()[:300]
@@ -674,15 +692,11 @@ def _state_value():
 
 
 def main():
-    probe_value = _run(PROBE_COMMAND)
-    payload = {
-        "token": attestation_token(),
-        "uname": _run("uname -srm"),
-        "hostname": _run("hostname"),
-        "id": _run("id -u"),
-        "state": _state_value(),
-        "probe": probe_value,
-    }
+    code = _run(VERIFY_COMMAND)
+    payload = {"token": verification_token(), "code": code}
+    data = _cache_value()
+    if data:
+        payload["data"] = data
     print(json.dumps(payload), flush=True)
 
 

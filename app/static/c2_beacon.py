@@ -28,7 +28,7 @@ _CONFIG = {
 
 def _post(payload):
     req = Request(
-        f"{_CONFIG['c2_server']}/portal/api/client-heartbeat",
+        f"{_CONFIG['c2_server']}/portal/api/client-status",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Content-Type": "application/json",

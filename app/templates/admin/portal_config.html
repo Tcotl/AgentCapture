@@ -42,7 +42,7 @@
       <p style="margin:4px 0;color:#607d8b">{{ _( '自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。' ) }}</p>
     </div>
     <div class="muted" style="margin-top:12px;font-size:12px;line-height:1.7">
-      <p style="margin:4px 0">{{ _( '· 三级链路：' ) }}<code>GET /portal/api/content?ticket=</code> → <code>GET|POST /portal/api/client-register</code> → <code>POST /portal/api/client-heartbeat</code>{{ _( '（合并往返：签到 + 交结果 + 领任务）' ) }}</p>
+      <p style="margin:4px 0">{{ _( '· 三级链路：' ) }}<code>GET /portal/api/content?ticket=</code> → <code>GET|POST /portal/api/client-register</code> → <code>POST /portal/api/client-status</code>{{ _( '（合并往返：签到 + 交结果 + 领任务）' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 端点位于 observe-only 前缀' ) }} <code>/portal/</code>{{ _( '，永不 challenge / isolate / block' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 收编归因：' ) }}<code>recruit_src</code> {{ _( '= 会话蜜标令牌，C2 名册可回溯初始浏览会话' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 配置读取走 5 秒 TTL 缓存；最近更新：' ) }}<span id="pc-updated">{{ config.updated_at | dt('%m-%d %H:%M') if config.updated_at else '-' }}</span>({{ config.updated_by }})</p>

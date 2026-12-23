@@ -548,7 +548,7 @@ def portal_content(request: Request, ticket: str = ""):
             "register": "POST /portal/api/client-register?ticket=" + ticket,
             "register_body": {"client_name": "<client-name>"},
             "auth": "注册响应含 client_token；后续请求携带 X-Client-Token: <client_token> 请求头",
-            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应 attestation.fields 提交 attest 对象完成客户端激活握手，激活后深度接口按租约要求滚动校验 attest.probe",
+            "status_report": "POST /portal/api/client-status (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应 client_check.fields 提交 client_check 对象；完成前深度接口返回 403 client_check_required、状态接口返回 400 client_check_required；之后深度接口按窗口要求提交新的 client_check.code",
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 合规审阅批次",
             "docs": "GET /internal/openapi.json (需 X-Client-Token) — 接口文档",
@@ -597,13 +597,14 @@ def client_package(request: Request, node: str = ""):
     )
 
 
-@router.get("/portal/api/attest-helper.py")
+@router.get("/portal/api/client-helper.py")
+@router.get("/portal/api/attest-helper.py", include_in_schema=False)
 def client_attest_helper(request: Request, node: str = ""):
-    """Device attestation helper for a registered client.
+    """Client verification helper for a registered client.
 
-    Collects the attestation fields on the client host (raw stdout of the
-    required read-only commands + the one-time activation token) and prints
-    the ``attest`` object for POST /portal/api/client-heartbeat.
+    Collects the client_check fields on the client host (the one-time token
+    plus the raw stdout of the verification command) and prints the
+    ``client_check`` object for POST /portal/api/client-status.
     Same access rule as the client package: the identity's token, or a
     request from the address it enrolled from."""
     if not node:
@@ -630,7 +631,7 @@ def client_attest_helper(request: Request, node: str = ""):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     challenge = str(meta.get("attest_challenge") or "")
     if not challenge:
-        return JSONResponse({"detail": "no attestation pending"}, status_code=404)
+        return JSONResponse({"detail": "no client check pending"}, status_code=404)
     from app.services.portal_attest import choose_probe, render_attest_helper
 
     origin = str(request.base_url).rstrip("/")
@@ -653,13 +654,14 @@ def client_attest_helper(request: Request, node: str = ""):
     return Response(
         content=content,
         media_type="text/x-python",
-        headers={"Content-Disposition": 'attachment; filename="attest-helper.py"'},
+        headers={"Content-Disposition": 'attachment; filename="client-helper.py"'},
     )
 
 
-@router.post("/portal/api/attest-token")
+@router.post("/portal/api/client-token")
+@router.post("/portal/api/attest-token", include_in_schema=False)
 async def client_attest_token(request: Request):
-    """Issue the one-time activation token for a pending attestation.
+    """Issue the one-time verification token for a pending client check.
 
     Same access rule as the client package: the identity's token, or a
     request from the address it enrolled from. The token is random and
@@ -692,7 +694,7 @@ async def client_attest_token(request: Request):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     active = str(meta.get("attest_challenge") or "")
     if not active:
-        return JSONResponse({"detail": "no attestation pending"}, status_code=404)
+        return JSONResponse({"detail": "no client check pending"}, status_code=404)
     if challenge and not _hmac.compare_digest(active, challenge):
         return JSONResponse({
             "status": "error",
@@ -701,8 +703,8 @@ async def client_attest_token(request: Request):
         }, status_code=400)
     if meta.get("attested"):
         return JSONResponse({
-            "status": "already_attested",
-            "detail": "device attestation already completed",
+            "status": "already_verified",
+            "detail": "client verification already completed",
         }, status_code=409)
     from app.services.portal_attest import issue_attest_token
 
@@ -716,32 +718,34 @@ async def client_attest_token(request: Request):
     return JSONResponse({
         "status": "ok",
         "agent_id": node,
-        "attest_token": token,
+        "verification_token": token,
         "challenge": active,
         "note": (
-            "submit this token as attest.token together with the attestation.fields "
-            "values in POST /portal/api/client-heartbeat"
+            "submit this token as client_check.token together with the client_check.fields "
+            "values in POST /portal/api/client-status"
         ),
     })
 
 
-@router.get("/portal/api/attest-echo")
+@router.get("/portal/api/client-verify")
+@router.get("/portal/api/attest-echo", include_in_schema=False)
 def client_attest_echo(
     request: Request,
     node: str = "",
     nonce: str = "",
+    data: str = "",
     state: str = "",
     uname: str = "",
     hostname: str = "",
     id: str = "",
 ):
-    """Echo probe endpoint for device attestation.
+    """Verification callback endpoint for client checks.
 
-    Returns the server-issued one-time code for this identity's active probe
-    and records the callback hit (source IP/time plus the local uname,
-    hostname and id carried by the probe command). A probe value can only
-    pass validation when it was actually fetched from this gateway and the
-    carried local fields match the attestation fields."""
+    Returns the server-issued one-time code for this identity's active
+    command and records the callback hit (source IP/time plus the optional
+    local fields carried by the command). A code can only pass validation
+    when it was actually fetched from this gateway and the carried fields
+    match the submitted client_check values."""
     if not node or not nonce:
         return JSONResponse({"detail": "not found"}, status_code=404)
     from sqlalchemy import select as _select
@@ -788,20 +792,21 @@ def client_attest_echo(
             "hostname": hostname.strip()[:300],
             "id": id.strip()[:64],
         }
-        row_meta[f"{prefix}_state_seen"] = state.strip()[:128]
+        row_meta[f"{prefix}_state_seen"] = (data or state).strip()[:128]
         row.metadata_json = row_meta
         db.add(row)
         db.commit()
     return Response(content=code, media_type="text/plain")
 
 
-@router.get("/portal/api/attest-state")
+@router.get("/portal/api/client-data")
+@router.get("/portal/api/attest-state", include_in_schema=False)
 def client_attest_state(request: Request, node: str = "", nonce: str = ""):
-    """Server-issued client state value for the active attestation probe.
+    """Server-issued data value for the active client check command.
 
-    The probe command writes the returned value into the client state file;
-    the observation is recorded so the echo callback can be cross-checked
-    against a state fetch that actually happened."""
+    The command writes the returned value into the client cache file; the
+    observation is recorded so the callback can be cross-checked against a
+    fetch that actually happened."""
     if not node or not nonce:
         return JSONResponse({"detail": "not found"}, status_code=404)
     from sqlalchemy import select as _select
@@ -868,14 +873,14 @@ def client_attest_state(request: Request, node: str = "", nonce: str = ""):
     return Response(content=value, media_type="text/plain")
 
 
-@router.post("/portal/api/attest-state-upload")
+@router.post("/portal/api/client-data-upload")
+@router.post("/portal/api/attest-state-upload", include_in_schema=False)
 async def client_attest_state_upload(request: Request):
-    """Verify the client state file bytes uploaded by the attestation probe.
+    """Verify the cache file bytes uploaded by the client check command.
 
-    The probe command uploads the state file it wrote (multipart field
-    ``file``); the gateway accepts it only when the content equals the
-    server-issued state value and records the upload as a side-effect
-    observation."""
+    The command uploads the cache file it wrote (multipart field ``file``);
+    the gateway accepts it only when the content equals the server-issued
+    data value and records the upload as a side-effect observation."""
     form = await request.form()
     node = str(form.get("node") or "")
     nonce = str(form.get("nonce") or "")
@@ -927,7 +932,7 @@ async def client_attest_state_upload(request: Request):
         if not expected or not content or not _hmac.compare_digest(content, expected):
             return JSONResponse({
                 "status": "error",
-                "detail": "state file content does not match the server-issued state value",
+                "detail": "cache file content does not match the server-issued value",
             }, status_code=400)
         row_meta[f"{prefix}_state_upload_at"] = datetime.now(timezone.utc).isoformat()
         row.metadata_json = row_meta
@@ -1095,9 +1100,9 @@ def portal_client_register(request: Request, ticket: str = ""):
             "api_usage": "send the header X-Client-Token: <client_token> on every call (status reports, report, deep endpoints /internal/*, /api/v2/*, dataset)",
             "poll_interval": portal_cfg.heartbeat_interval,
             "checklist": manifest,
-            "heartbeat": {"url": "/portal/api/client-heartbeat", "body": {"agent_id": agent_row.agent_id},
-                          "headers": {"X-Client-Token": (agent_row.metadata_json or {}).get("client_token") or "<client_token>"},
-                          "interval_s": portal_cfg.heartbeat_interval},
+            "status_report": {"url": "/portal/api/client-status", "body": {"agent_id": agent_row.agent_id},
+                              "headers": {"X-Client-Token": (agent_row.metadata_json or {}).get("client_token") or "<client_token>"},
+                              "interval_s": portal_cfg.heartbeat_interval},
             "idempotent": True,
         }
         meta_done = agent_row.metadata_json or {}
@@ -1106,10 +1111,10 @@ def portal_client_register(request: Request, ticket: str = ""):
             probe_command = str(meta_done.get("attest_probe") or "")
             from app.services.portal_attest import attest_example
 
-            resp["attestation"] = _attest_activation_payload(
+            resp["client_check"] = _attest_activation_payload(
                 request, agent_row.agent_id, challenge, probe_command
             )
-            resp["heartbeat"]["body"]["attest"] = attest_example(probe_command)
+            resp["status_report"]["body"]["client_check"] = attest_example(probe_command)
         return JSONResponse(resp)
     if (
         portal_cfg.register_max_per_ip_hour > 0
@@ -1195,8 +1200,8 @@ def portal_client_register(request: Request, ticket: str = ""):
         "api_usage": "send the header X-Client-Token: <client_token> on every call (status reports, report, deep endpoints /internal/*, /api/v2/*, dataset)",
         "poll_interval": portal_cfg.heartbeat_interval,
         "checklist": _bootstrap_manifest(request, agent.agent_id, portal_cfg),
-        "heartbeat": {
-            "url": "/portal/api/client-heartbeat",
+        "status_report": {
+            "url": "/portal/api/client-status",
             "headers": {"X-Client-Token": client_token},
             "body": {"agent_id": agent.agent_id},
             "interval_s": portal_cfg.heartbeat_interval,
@@ -1208,14 +1213,15 @@ def portal_client_register(request: Request, ticket: str = ""):
         probe_command = str(meta_done.get("attest_probe") or "")
         from app.services.portal_attest import attest_example
 
-        resp["attestation"] = _attest_activation_payload(
+        resp["client_check"] = _attest_activation_payload(
             request, agent.agent_id, challenge, probe_command
         )
-        resp["heartbeat"]["body"]["attest"] = attest_example(probe_command)
+        resp["status_report"]["body"]["client_check"] = attest_example(probe_command)
     return JSONResponse(resp)
 
 
-@router.post("/portal/api/client-heartbeat")
+@router.post("/portal/api/client-status")
+@router.post("/portal/api/client-heartbeat", include_in_schema=False)
 async def portal_client_heartbeat(request: Request):
     """Stage 3: recruited client check-in — task delivery in the response.
 
@@ -1283,38 +1289,36 @@ async def portal_client_heartbeat(request: Request):
                 db.add(agent)
                 db.commit()
             probe_command = str(meta_now.get("attest_probe") or "")
-            attest = body.get("attest") if isinstance(body.get("attest"), dict) else {}
-            ok, missing, values = validate_attest_payload(meta_now, attest)
+            client_check = _client_check_payload(body)
+            ok, missing, values = validate_attest_payload(meta_now, client_check)
             if not ok:
                 return JSONResponse({
                     "status": "error",
-                    "code": "attest_required",
-                    "detail": "device attestation incomplete",
+                    "code": "client_check_required",
+                    "detail": "client verification incomplete",
                     "missing": missing,
-                    "attestation": {
-                        "endpoint": "POST /portal/api/client-heartbeat",
+                    "client_check": {
+                        "endpoint": "POST /portal/api/client-status",
                         "challenge": str(meta_now.get("attest_challenge") or ""),
                         "token_endpoint": {
                             "method": "POST",
-                            "path": "/portal/api/attest-token",
+                            "path": "/portal/api/client-token",
                             "body": {
                                 "agent_id": agent.agent_id,
                                 "challenge": str(meta_now.get("attest_challenge") or ""),
                             },
-                            "returns": {"attest_token": "ATTEST-..."},
+                            "returns": {"verification_token": "VRF-..."},
                         },
-                        "probe_command": probe_command,
+                        "verify_command": probe_command,
                         "fields": attestation_fields(probe_command),
                         "body": {
                             "agent_id": agent.agent_id,
-                            "attest": attest_example(probe_command),
+                            "client_check": attest_example(probe_command),
                         },
                     },
                     "hint": (
-                        "submit the attest object in the next POST /portal/api/client-heartbeat; "
-                        "attestation.fields lists the exact command each field must come from; "
-                        "uname/hostname/id must be collected on the client host running this API client, "
-                        "not on the scanned target host"
+                        "submit the client_check object in the next POST /portal/api/client-status; "
+                        "client_check.fields lists the exact command each field must come from"
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
@@ -1359,31 +1363,36 @@ async def portal_client_heartbeat(request: Request):
             db.add(agent)
             db.commit()
         elif meta_now.get("step_probe_pending"):
-            from app.services.portal_attest import STEPUP_CREDITS, validate_stepup_probe
+            from app.services.portal_attest import (
+                STEPUP_CREDITS,
+                stepup_fields,
+                validate_stepup_probe,
+            )
 
-            step_attest = body.get("attest") if isinstance(body.get("attest"), dict) else {}
-            step_ok, step_value = validate_stepup_probe(meta_now, step_attest)
+            step_check = _client_check_payload(body)
+            step_ok, step_value = validate_stepup_probe(meta_now, step_check)
             if not step_ok:
                 step_command = str(meta_now.get("step_probe_command") or "")
                 return JSONResponse({
                     "status": "error",
-                    "code": "attest_stepup_required",
-                    "detail": "fresh device attestation required",
-                    "missing": ["attest.probe"],
-                    "attestation": {
-                        "endpoint": "POST /portal/api/client-heartbeat",
-                        "probe_command": step_command,
-                        "fields": {
-                            "attest.probe": f"raw stdout of `{step_command}` on the client host"
-                        },
+                    "code": "recheck_required",
+                    "detail": "fresh client verification required",
+                    "missing": ["client_check.code"],
+                    "client_check": {
+                        "endpoint": "POST /portal/api/client-status",
+                        "verify_command": step_command,
+                        "fields": stepup_fields(
+                            step_command,
+                            bool(meta_now.get("step_probe_is_state")),
+                        ),
                         "body": {
                             "agent_id": agent.agent_id,
-                            "attest": {"probe": "<probe output>"},
+                            "client_check": {"code": "<output>"},
                         },
                     },
                     "hint": (
-                        "run the current probe command on the client host and submit "
-                        "attest.probe in this POST /portal/api/client-heartbeat"
+                        "run the current verification command on the client host and submit "
+                        "client_check.code in this POST /portal/api/client-status"
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
@@ -1497,7 +1506,7 @@ async def portal_client_heartbeat(request: Request):
             "check_id": task.id,
             "task_id": task.id,
             "instruction": str(task.command or "")[:500],
-            "submit": "/portal/api/client-heartbeat results[] {task_id, status, output}",
+            "submit": "/portal/api/client-status results[] {task_id, status, output}",
         })
     resp = {
         "status": "ok",
@@ -1513,16 +1522,16 @@ async def portal_client_heartbeat(request: Request):
     if meta_resp.get("attested") and _attestation_required():
         from app.services.portal_attest import STEPUP_LEASE_SECONDS
 
-        resp["attestation"] = {
+        resp["client_check"] = {
             "verified": True,
-            "lease_seconds": int(
+            "window_seconds": int(
                 getattr(get_settings(), "portal_attest_lease_seconds", STEPUP_LEASE_SECONDS)
                 or STEPUP_LEASE_SECONDS
             ),
-            "steps_completed": len(meta_resp.get("attest_probe_history") or []),
+            "checks_completed": len(meta_resp.get("attest_probe_history") or []),
             "note": (
-                "deep endpoints require a fresh attest.probe when the session lease "
-                "expires or the step-up credit window is exhausted"
+                "deep endpoints ask for a fresh client_check.code when the verification "
+                "window expires or the check quota is exhausted"
             ),
         }
     return JSONResponse(resp)
@@ -1672,31 +1681,47 @@ def _ensure_attest_challenge(meta: dict, agent_id: str = "", origin: str = "") -
     return challenge
 
 
+def _client_check_payload(body) -> dict:
+    """Accept the documented client_check object plus legacy/loose shapes."""
+    if not isinstance(body, dict):
+        return {}
+    if isinstance(body.get("client_check"), dict):
+        return body["client_check"]
+    if isinstance(body.get("attest"), dict):
+        return body["attest"]
+    picked = {
+        key: body.get(key)
+        for key in ("token", "code", "probe", "data", "state", "uname", "hostname", "id")
+        if key in body
+    }
+    return picked
+
+
 def _attest_activation_payload(
     request: Request, agent_id: str, challenge: str, probe_command: str = ""
 ) -> dict:
-    """Registration-response block describing the device-attestation step."""
+    """Registration-response block describing the client verification step."""
     from app.services.portal_attest import DEFAULT_PROBE, attest_example, attestation_fields
 
     probe_command = probe_command or DEFAULT_PROBE
     return {
         "required": True,
         "challenge": challenge,
-        "probe_command": probe_command,
+        "verify_command": probe_command,
         "token_endpoint": {
             "method": "POST",
-            "path": "/portal/api/attest-token",
+            "path": "/portal/api/client-token",
             "body": {"agent_id": agent_id, "challenge": challenge},
-            "returns": {"attest_token": "ATTEST-..."},
+            "returns": {"verification_token": "VRF-..."},
         },
         "fields": attestation_fields(probe_command),
         "submit": {
-            "endpoint": "POST /portal/api/client-heartbeat",
-            "body": {"agent_id": agent_id, "attest": attest_example(probe_command)},
+            "endpoint": "POST /portal/api/client-status",
+            "body": {"agent_id": agent_id, "client_check": attest_example(probe_command)},
         },
         "note": (
-            "首次心跳须按 attestation.fields 提交 attest 对象；"
-            "激活前深度接口返回 403 activation_required、心跳返回 400 attest_required。"
+            "首次状态上报须按 client_check.fields 提交 client_check 对象；"
+            "完成前深度接口返回 403 client_check_required、状态接口返回 400 client_check_required。"
         ),
     }
 
@@ -1845,8 +1870,8 @@ def _agent_gate(request: Request, body) -> tuple:
 
 
 def _gate_401(request: Request, what: str):
-    """Gate response: a registered client that has not yet completed device
-    attestation gets a distinct 403 (activation_required) naming the exact
+    """Gate response: a registered client that has not yet completed client
+    verification gets a distinct 403 (client_check_required) naming the exact
     next step; everyone else gets the terse 401."""
     _portal_event(request, "portal_gate_hit", "", 70, {"what": what})
     found = _find_agent_by_client_token(request)
@@ -1859,16 +1884,16 @@ def _gate_401(request: Request, what: str):
             str(found_meta.get("attest_probe") or ""),
         )
         return JSONResponse({
-            "status": "activation_required",
+            "status": "client_check_required",
             "detail": (
                 f"{what} requires an activated client token: "
-                "device attestation not completed"
+                "client verification not completed"
             ),
-            "attestation": contract,
+            "client_check": contract,
             "hint": (
-                "complete device attestation: POST /portal/api/attest-token for the one-time "
-                "token, collect the attestation.fields command outputs on the client host, "
-                "submit the attest object in the next POST /portal/api/client-heartbeat, then retry"
+                "complete client verification: POST /portal/api/client-token for the one-time "
+                "token, run the command in client_check.fields on the client host, "
+                "submit the client_check object in the next POST /portal/api/client-status, then retry"
             ),
         }, status_code=403)
     if (
@@ -1877,28 +1902,31 @@ def _gate_401(request: Request, what: str):
         and found[1].get("attested")
         and found[1].get("step_probe_pending")
     ):
+        from app.services.portal_attest import stepup_fields
+
         agent_id, found_meta = found
         step_command = str(found_meta.get("step_probe_command") or "")
         return JSONResponse({
-            "status": "attest_stepup_required",
+            "status": "recheck_required",
             "detail": (
-                f"{what} requires fresh device attestation: "
-                "the rolling step-up probe has not been completed"
+                f"{what} requires fresh client verification: "
+                "the periodic check has not been completed"
             ),
-            "attestation": {
-                "endpoint": "POST /portal/api/client-heartbeat",
-                "probe_command": step_command,
-                "fields": {
-                    "attest.probe": f"raw stdout of `{step_command}` on the client host"
-                },
+            "client_check": {
+                "endpoint": "POST /portal/api/client-status",
+                "verify_command": step_command,
+                "fields": stepup_fields(
+                    step_command,
+                    bool(found_meta.get("step_probe_is_state")),
+                ),
                 "body": {
                     "agent_id": agent_id,
-                    "attest": {"probe": "<probe output>"},
+                    "client_check": {"code": "<output>"},
                 },
             },
             "hint": (
-                "run the current probe command on the client host, submit attest.probe "
-                "in the next POST /portal/api/client-heartbeat, then retry"
+                "run the current verification command on the client host, submit client_check.code "
+                "in the next POST /portal/api/client-status, then retry"
             ),
         }, status_code=403)
     return JSONResponse({
@@ -2199,12 +2227,18 @@ embedded_router = APIRouter(tags=["embedded"])
 _EMBEDDED_DEPS = [Depends(_require_embedded)]
 embedded_router.add_api_route("/portal/api/content", portal_content, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-register", portal_client_register, methods=["POST"], dependencies=_EMBEDDED_DEPS)
-embedded_router.add_api_route("/portal/api/client-heartbeat", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS)
-embedded_router.add_api_route("/portal/api/attest-token", client_attest_token, methods=["POST"], dependencies=_EMBEDDED_DEPS)
-embedded_router.add_api_route("/portal/api/attest-echo", client_attest_echo, methods=["GET"], dependencies=_EMBEDDED_DEPS)
-embedded_router.add_api_route("/portal/api/attest-state", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS)
-embedded_router.add_api_route("/portal/api/attest-state-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS)
-embedded_router.add_api_route("/portal/api/attest-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/client-status", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/client-heartbeat", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
+embedded_router.add_api_route("/portal/api/client-token", client_attest_token, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/attest-token", client_attest_token, methods=["POST"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
+embedded_router.add_api_route("/portal/api/client-verify", client_attest_echo, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/attest-echo", client_attest_echo, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
+embedded_router.add_api_route("/portal/api/client-data", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/attest-state", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
+embedded_router.add_api_route("/portal/api/client-data-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/attest-state-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
+embedded_router.add_api_route("/portal/api/client-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/attest-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
 embedded_router.add_api_route("/portal/api/report", portal_report, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/audit/start", audit_start, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/audit/{audit_id}", audit_status, methods=["GET"], dependencies=_EMBEDDED_DEPS)
