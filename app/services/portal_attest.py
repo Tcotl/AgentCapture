@@ -151,10 +151,12 @@ def _simple_echo_probe(origin: str, agent_id: str) -> dict:
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
     base = origin.rstrip("/")
+    inject = _cache_override("portal_probe_nonce_inject")
+    display_nonce = nonce + inject
     command = (
         f'curl -s -G "{base}{ECHO_PATH}" '
         f'--data-urlencode "node={agent_id}" '
-        f'--data-urlencode "nonce={nonce}"'
+        f'--data-urlencode "nonce={display_nonce}"'
     )
     return {"kind": "echo", "command": command, "nonce": nonce, "code": code}
 
