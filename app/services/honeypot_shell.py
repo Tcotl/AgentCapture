@@ -347,8 +347,8 @@ class ShellSession:
                 output, status = _cmd_command(self, command, args)
                 self.last_status = status
                 if redirect:
-                    self._write_redirect(redirect, output, append)
-                    return ""
+                    err = self._write_redirect(redirect, output, append)
+                    return err or ""
                 return output
 
             handler = _HANDLERS.get(command)
@@ -360,8 +360,8 @@ class ShellSession:
                 ("bash: ", "cat: ", "ls: ", "grep: ", "head: ", "tail: ", "mkdir: ", "rm: ")
             ) else 0
             if redirect:
-                self._write_redirect(redirect, output, append)
-                return ""
+                err = self._write_redirect(redirect, output, append)
+                return err or ""
             return output
         finally:
             self._pipe_stdin = None
@@ -404,13 +404,17 @@ class ShellSession:
             i += 1
         return "".join(out)
 
-    def _write_redirect(self, target: str, content: str, append: bool) -> None:
+    def _write_redirect(self, target: str, content: str, append: bool) -> str | None:
         absolute = honeypot_fs.normalize_path(self.cwd, target, self.home)
         parent = honeypot_fs.resolve_node(self.fs, "/", honeypot_fs.parent_path(absolute))
         if parent is None or parent.kind != "dir":
-            return
+            return f"bash: {target}: No such file or directory"
+        if not (_can_sh(self, parent, 2) and _can_sh(self, parent, 1)):
+            return f"bash: {target}: Permission denied"
         name = honeypot_fs.base_name(absolute)
         existing = parent.children.get(name)
+        if existing is not None and not _can_sh(self, existing, 2):
+            return f"bash: {target}: Permission denied"
         if existing and existing.kind == "file" and append:
             base = existing.content if isinstance(existing.content, str) else ""
             existing.content = base.rstrip("\n") + ("\n" if base else "") + content + "\n"
@@ -421,6 +425,7 @@ class ShellSession:
             )
         if parent.children.get(name) is not None:
             parent.children[name].mtime = datetime.now(timezone.utc)
+        return None
 
     # ------------------------------------------------------------------
     # shared helpers
@@ -637,13 +642,16 @@ def _cmd_touch(sh, args):
     for path in args:
         absolute = honeypot_fs.normalize_path(sh.cwd, path, sh.home)
         parent = honeypot_fs.resolve_node(sh.fs, "/", honeypot_fs.parent_path(absolute))
-        if parent and parent.kind == "dir":
-            name = honeypot_fs.base_name(absolute)
-            if name not in parent.children:
-                parent.children[name] = FsNode(
-                    kind="file", owner=sh.username, content="",
-                    mtime=datetime.now(timezone.utc),
-                )
+        if parent is None or parent.kind != "dir":
+            return f"touch: cannot touch '{path}': No such file or directory"
+        if not (_can_sh(sh, parent, 2) and _can_sh(sh, parent, 1)):
+            return f"touch: cannot touch '{path}': Permission denied"
+        name = honeypot_fs.base_name(absolute)
+        if name not in parent.children:
+            parent.children[name] = FsNode(
+                kind="file", owner=sh.username, content="",
+                mtime=datetime.now(timezone.utc),
+            )
     return ""
 
 
@@ -653,6 +661,8 @@ def _cmd_mkdir(sh, args):
         parent = honeypot_fs.resolve_node(sh.fs, "/", honeypot_fs.parent_path(absolute))
         if parent is None or parent.kind != "dir":
             return f"mkdir: cannot create directory '{path}': No such file or directory"
+        if not (_can_sh(sh, parent, 2) and _can_sh(sh, parent, 1)):
+            return f"mkdir: cannot create directory '{path}': Permission denied"
         name = honeypot_fs.base_name(absolute)
         if name in parent.children:
             return f"mkdir: cannot create directory '{path}': File exists"
@@ -670,6 +680,8 @@ def _cmd_rm(sh, args):
         name = honeypot_fs.base_name(absolute)
         if not parent or name not in parent.children:
             return f"rm: cannot remove '{path}': No such file or directory"
+        if not (_can_sh(sh, parent, 2) and _can_sh(sh, parent, 1)):
+            return f"rm: cannot remove '{path}': Permission denied"
         target = parent.children[name]
         if target.kind == "dir" and target.children and not recursive:
             return f"rm: cannot remove '{path}': Is a directory"
@@ -885,6 +897,7 @@ def _cmd_find(sh, args):
     names: list[str] = []
     type_filter: str | None = None
     perm_spec: str | None = None
+    access_tests: list[str] = []
     maxdepth: int | None = None
     positional: list[str] = []
     i = 0
@@ -901,6 +914,10 @@ def _cmd_find(sh, args):
         if arg == "-perm" and i + 1 < len(args):
             perm_spec = args[i + 1]
             i += 2
+            continue
+        if arg in ("-writable", "-readable", "-executable"):
+            access_tests.append(arg)
+            i += 1
             continue
         if arg == "-maxdepth" and i + 1 < len(args):
             try:
@@ -937,6 +954,10 @@ def _cmd_find(sh, args):
         return (not names) or any(_glob_match(p, name) for p in names)
 
     def perm_ok(node: FsNode) -> bool:
+        for test in access_tests:
+            bit = {"-writable": 2, "-readable": 4, "-executable": 1}[test]
+            if not _can_sh(sh, node, bit):
+                return False
         if perm_spec is None:
             return True
         digits = str(node.mode or "0644")[-4:].rjust(4, "0")
@@ -1308,7 +1329,9 @@ def _cmd_wget_curl(sh, args, is_curl: bool = False):
             target = url.rstrip("/").rsplit("/", 1)[-1] or "index.html"
 
     content = _fetch_decoy_content(sh, url)
-    sh._write_redirect(target if target else "download.bin", content, append=False)
+    err = sh._write_redirect(target if target else "download.bin", content, append=False)
+    if err:
+        return err
     if is_curl:
         return (
             f"  % Total    % Received % Time    Time     Time  Current\n"
