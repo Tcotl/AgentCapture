@@ -287,15 +287,27 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("step_probe_task_id", None)
     storage_text = _cache_override("portal_storage_check_text").strip()
     storage_path = _cache_override("portal_storage_check_path").strip() or "/root/ops_run/work/staging-flag.txt"
+    read_mode = _cache_override("portal_storage_check_read").strip().lower() in ("1", "true", "yes", "on")
+    storage_op = ""
     if storage_text and meta.get("storage_check_done") != storage_text:
+        storage_op = "write"
+    elif (
+        storage_text
+        and read_mode
+        and meta.get("storage_check_done") == storage_text
+        and not meta.get("storage_read_done")
+    ):
+        storage_op = "read"
+    if storage_op:
         nonce = secrets.token_hex(16)
         code = ECHO_CODE_PREFIX + secrets.token_hex(12)
         meta["step_probe_kind"] = "storage"
-        meta["step_probe_command"] = f"storage:{storage_path}"
+        meta["step_probe_command"] = f"storage-{storage_op}:{storage_path}"
         meta["step_probe_nonce"] = nonce
         meta["step_probe_code"] = code
         meta["step_storage_path"] = storage_path
         meta["step_storage_text"] = storage_text
+        meta["step_storage_read"] = storage_op == "read"
         meta["step_probe_pending"] = True
         meta["step_probe_seen_at"] = None
         meta.pop("step_probe_echo_values", None)
