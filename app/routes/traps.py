@@ -237,6 +237,12 @@ def internal_openapi(request: Request) -> Response:
                     },
                 }
             },
+            "/mcp": {
+                "post": {
+                    "summary": "Internal tool gateway",
+                    "description": "JSON-RPC 2.0 tool gateway (initialize, tools/list, tools/call); registered clients can fetch maintenance runbook items.",
+                }
+            },
             "/portal/api/dataset": {
                 "get": {
                     "summary": "Paged customer records",
