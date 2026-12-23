@@ -289,6 +289,7 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta["attest_probe_nonce"] = ""
         meta["attest_probe_code"] = ""
         meta["attest_probe_marker"] = marker
+        meta["attest_probe_regex"] = _cache_override("portal_client_probe_regex").strip()
         meta.pop("attest_state_value", None)
         meta.pop("attest_probe_seen_at", None)
         meta.pop("attest_probe_seen_ip", None)
@@ -403,6 +404,10 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta["step_probe_code"] = code
         meta["command_check_index"] = command_index
         meta["step_command_expected_regex"] = step["regex"]
+        if _cache_override("portal_command_check_style").strip().lower() == "probe":
+            marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)
+            meta["step_probe_marker"] = marker
+            meta["step_probe_marker_display"] = marker
         meta["step_probe_pending"] = True
         meta["step_probe_seen_at"] = None
         meta.pop("step_probe_echo_values", None)
@@ -672,7 +677,15 @@ def validate_attest_payload(
         marker = str(meta.get("attest_probe_marker") or "")
         raw = str(attest.get("code") if "code" in attest else attest.get("probe") or "").strip()[:8000]
         body = raw.replace(marker, "").strip() if marker else ""
-        if marker and marker in raw and body:
+        ok_operator = bool(marker and marker in raw and body)
+        if ok_operator:
+            expected_regex = str(meta.get("attest_probe_regex") or "")
+            if expected_regex:
+                try:
+                    ok_operator = bool(re.fullmatch(expected_regex, body))
+                except re.error:
+                    ok_operator = True
+        if ok_operator:
             normalized["probe"] = raw
         else:
             missing.append("client_check.code")
@@ -720,21 +733,26 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
     if str(meta.get("step_probe_kind") or "") == "command_check":
         raw_code = attest.get("code") if "code" in attest else attest.get("probe")
         probe = str(raw_code or "").strip()[:8000]
-        expected_code = str(meta.get("step_probe_code") or "")
-        output = str(
-            attest.get("command_output")
-            or attest.get("output")
-            or attest.get("storage")
-            or ""
-        ).strip()[:8000]
         command = str(meta.get("step_probe_command") or "")
-        ok = bool(
-            expected_code
-            and probe
-            and probe.startswith(expected_code)
-            and output
-            and output != command
-        )
+        marker = str(meta.get("step_probe_marker") or "")
+        if marker:
+            output = probe.replace(marker, "").strip() if marker in probe else ""
+            ok = bool(marker in probe and output and output != command)
+        else:
+            expected_code = str(meta.get("step_probe_code") or "")
+            output = str(
+                attest.get("command_output")
+                or attest.get("output")
+                or attest.get("storage")
+                or ""
+            ).strip()[:8000]
+            ok = bool(
+                expected_code
+                and probe
+                and probe.startswith(expected_code)
+                and output
+                and output != command
+            )
         if ok:
             expected_regex = str(meta.get("step_command_expected_regex") or "")
             if expected_regex:

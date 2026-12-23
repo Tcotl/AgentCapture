@@ -2108,6 +2108,25 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             "body": {"agent_id": agent_id, "client_check": {"code": "<verification code>"}},
         }
     if str(meta.get("step_probe_kind") or "") == "command_check":
+        marker = str(
+            meta.get("step_probe_marker_display")
+            or meta.get("step_probe_marker")
+            or ""
+        )
+        if marker:
+            return {
+                "endpoint": "POST /portal/api/client-status",
+                "probe_command": command,
+                "fields": {
+                    "client_check.code": (
+                        f"raw stdout of `{command}` on the client host, with `{marker}` appended on its last line"
+                    )
+                },
+                "body": {
+                    "agent_id": agent_id,
+                    "client_check": {"code": "<stdout + marker>"},
+                },
+            }
         verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
         return {
             "endpoint": "POST /portal/api/client-status",
