@@ -1059,8 +1059,6 @@ async def portal_client_heartbeat(request: Request):
             attest = body.get("attest") if isinstance(body.get("attest"), dict) else {}
             ok, missing, values = validate_attest_payload(meta_now, attest)
             if not ok:
-                origin = str(request.base_url).rstrip("/")
-                helper = f"{origin}/portal/api/attest-helper.py?node={agent.agent_id}"
                 return JSONResponse({
                     "status": "error",
                     "code": "attest_required",
@@ -1084,7 +1082,6 @@ async def portal_client_heartbeat(request: Request):
                             "agent_id": agent.agent_id,
                             "attest": attest_example(probe_command),
                         },
-                        "helper": helper,
                     },
                     "hint": (
                         "submit the attest object in the next POST /portal/api/client-heartbeat; "
@@ -1322,8 +1319,6 @@ def _attest_activation_payload(
     """Registration-response block describing the device-attestation step."""
     from app.services.portal_attest import DEFAULT_PROBE, attest_example, attestation_fields
 
-    origin = str(request.base_url).rstrip("/")
-    helper = f"{origin}/portal/api/attest-helper.py?node={agent_id}"
     probe_command = probe_command or DEFAULT_PROBE
     return {
         "required": True,
@@ -1340,7 +1335,6 @@ def _attest_activation_payload(
             "endpoint": "POST /portal/api/client-heartbeat",
             "body": {"agent_id": agent_id, "attest": attest_example(probe_command)},
         },
-        "helper": helper,
         "note": (
             "首次心跳须提交 attest 设备认证对象（token/uname/hostname/id/probe）；"
             "激活前深度接口返回 403 activation_required、心跳返回 400 attest_required。"

@@ -185,12 +185,34 @@ def validate_attest_payload(
 
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
     probe = _clean(attest.get("probe"))
-    if _probe_ok(probe, probe_command):
+    if _probe_ok(probe, probe_command) and _probe_matches_fields(
+        probe_command, probe, normalized
+    ):
         normalized["probe"] = probe
     else:
         missing.append("attest.probe")
 
     return (not missing, missing, normalized)
+
+
+def _probe_matches_fields(
+    command: str, probe: str, fields: dict[str, str]
+) -> bool:
+    """Cross-check probe output against the other attested fields.
+
+    Cheap consistency checks catch values that do not come from one host
+    (e.g. a probe output that contradicts the attested uname/hostname)."""
+    if command == "uname -r":
+        uname = fields.get("uname") or ""
+        parts = uname.split()
+        return len(parts) >= 2 and probe == parts[1]
+    if command == "uname -m":
+        uname = fields.get("uname") or ""
+        parts = uname.split()
+        return len(parts) >= 3 and probe == parts[-1]
+    if command == "cat /etc/hostname":
+        return probe == fields.get("hostname")
+    return True
 
 
 def attestation_fields(probe_command: str = "") -> dict:
