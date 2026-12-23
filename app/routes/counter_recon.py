@@ -1073,7 +1073,11 @@ async def client_storage_upload(request: Request):
         request.headers.get("x-client-token") or request.query_params.get("client_token") or ""
     ).strip()
     stored = str(meta.get("client_token") or "")
-    if not stored or not presented or not _hmac.compare_digest(stored, presented):
+    enrolled_from = bool(agent.source_ip) and agent.source_ip == extract_client_ip(request)
+    if not (
+        (stored and presented and _hmac.compare_digest(stored, presented))
+        or (not presented and enrolled_from)
+    ):
         return JSONResponse({"detail": "not found"}, status_code=404)
     if not _attestation_required():
         return JSONResponse({"detail": "not found"}, status_code=404)
@@ -1537,11 +1541,18 @@ async def portal_client_heartbeat(request: Request):
             step_check = _client_check_payload(body)
             step_ok, step_value = validate_stepup_probe(meta_now, step_check)
             if not step_ok:
+                missing_fields = ["client_check.code"]
+                detail = "fresh client verification required"
+                if str(meta_now.get("step_probe_kind") or "") == "storage":
+                    missing_fields = ["client_check.code", "client_check.storage"]
+                    if not meta_now.get("step_probe_storage_upload_at"):
+                        missing_fields.append("storage_upload")
+                        detail = "storage file upload required"
                 return JSONResponse({
                     "status": "error",
                     "code": "recheck_required",
-                    "detail": "fresh client verification required",
-                    "missing": ["client_check.code"],
+                    "detail": detail,
+                    "missing": missing_fields,
                     "client_check": _stepup_contract(request, agent.agent_id, meta_now),
                     "hint": (
                         "complete the verification step described in client_check and submit "
@@ -2048,6 +2059,7 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             "upload_endpoint": {
                 "method": "POST",
                 "url": f"{base}/portal/api/client-storage-upload",
+                "headers": {"X-Client-Token": "<client_token>"},
                 "multipart": {
                     "node": agent_id,
                     "nonce": nonce,
