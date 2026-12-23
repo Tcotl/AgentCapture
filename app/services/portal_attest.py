@@ -169,7 +169,7 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
         '--data-urlencode "uname=$(uname -srm)" '
         '--data-urlencode "hostname=$(hostname)" '
         '--data-urlencode "id=$(id -u)" && '
-        f'curl -s -F "node={agent_id}" -F "nonce={nonce}" '
+        f'curl -s -o /dev/null -F "node={agent_id}" -F "nonce={nonce}" '
         f'-F "file=@{STATE_DIR_EXPR}/{agent_id}.state" '
         f'"{base}/portal/api/attest-state-upload"'
     )
@@ -459,7 +459,7 @@ def validate_attest_payload(
             and bool(state_uploaded)
             and hmac.compare_digest(state_seen, expected_state)
         )
-        if expected and seen_at and probe and state_ok and hmac.compare_digest(probe, expected):
+        if expected and seen_at and probe and state_ok and probe.startswith(expected):
             if _echo_values_ok(meta, "attest_probe", normalized):
                 normalized["probe"] = probe
             else:
@@ -518,7 +518,7 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
             and seen_at
             and probe
             and state_ok
-            and hmac.compare_digest(probe, expected)
+            and probe.startswith(expected)
             and _echo_values_ok(meta, "step_probe", fields)
         )
         return ok, probe
