@@ -308,8 +308,12 @@ def build_default_fs(ctx=None) -> FsNode:
             "Defaults\tmail_badpass\n"
             "Defaults\tsecure_path=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n"
             "root\tALL=(ALL:ALL) ALL\n"
-            "%sudo\tALL=(ALL:ALL) ALL\n"
+            "%sudo\tALL=(ALL:ALL) ALL\n",
+            mode="0440",
         ),
+        "sudoers.d": _dir(mode="0750", children={
+            "README": _file("# sudoers.d\n# Files here are parsed in sorted order.\n", mode="0440"),
+        }),
         "pam.d": _dir(children={
             "sshd": _file("auth       required     pam_env.so\nauth       requisite    pam_faildelay.so\n"),
             "systemd-auth": _file("auth       sufficient   pam_unix.so\n"),
