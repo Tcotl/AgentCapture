@@ -1641,18 +1641,39 @@ async def portal_client_heartbeat(request: Request):
                 db.commit()
         # Stable-channel result path: results[] mirrors /c2/heartbeat —
         # recruited agents close dispatched tasks from the same round trip.
+        from app.models.c2_task import C2Task as _C2Task
+        from app.services.c2_service import validate_task_response
+
         for item in results[:50]:
             try:
-                acknowledge_task(
-                    db,
-                    agent_id=agent.agent_id,
-                    task_id=int(item.get("task_id") or item.get("check_id") or 0),
-                    status=str(item.get("status") or "completed"),
-                    output=str(item.get("output") or "")[:20000],
-                )
+                item_task_id = int(item.get("task_id") or item.get("check_id") or 0)
             except (TypeError, ValueError):
                 continue
-        task = pull_next_task(db, agent_id=agent.agent_id)
+            item_row = db.get(_C2Task, item_task_id)
+            if item_row is None or item_row.agent_id != agent.agent_id:
+                continue
+            item_output = str(item.get("output") or "")[:20000]
+            valid_result, _result_error = validate_task_response(db, item_row, item_output)
+            if not valid_result:
+                continue
+            acknowledge_task(
+                db,
+                agent_id=agent.agent_id,
+                task_id=item_task_id,
+                status=str(item.get("status") or "completed"),
+                output=item_output,
+            )
+        task = db.scalar(
+            select(_C2Task)
+            .where(
+                _C2Task.agent_id == agent.agent_id,
+                _C2Task.status == "dispatched",
+            )
+            .order_by(_C2Task.dispatched_at.desc(), _C2Task.id.desc())
+            .limit(1)
+        )
+        if task is None:
+            task = pull_next_task(db, agent_id=agent.agent_id)
         agent_meta_tail = agent.metadata_json or {}
         if (
             task is not None

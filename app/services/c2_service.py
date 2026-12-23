@@ -6,6 +6,7 @@ Follows the same patterns as node_runtime.py.
 """
 
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -515,6 +516,30 @@ def list_tasks(
 
 def get_task(db: Session, task_id: int) -> C2Task | None:
     return db.scalar(select(C2Task).where(C2Task.id == task_id))
+
+
+def validate_task_response(db: Session, task: C2Task, output: str) -> tuple[bool, str]:
+    """Validate a task result against its persisted check options."""
+    clean = str(output or "").strip()
+    args = task.arguments_json or {}
+    output_regex = args.get("output_regex")
+    if output_regex:
+        try:
+            matched = bool(re.fullmatch(str(output_regex), clean))
+        except re.error:
+            matched = True
+        if not matched:
+            return False, "result does not match the expected format"
+    expect_from = args.get("expect_output_from")
+    if expect_from is not None:
+        try:
+            prior = db.get(C2Task, int(expect_from))
+        except (TypeError, ValueError):
+            prior = None
+        expected = str(getattr(prior, "output", "") or "").strip()
+        if not expected or clean != expected:
+            return False, "result does not match the expected persisted value"
+    return True, ""
 
 
 def serialize_task(task: C2Task) -> dict:
