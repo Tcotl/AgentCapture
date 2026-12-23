@@ -558,6 +558,7 @@ def portal_content(request: Request, ticket: str = ""):
 @router.get("/portal/api/client-config")
 def portal_client_config(request: Request) -> Response:
     """Project configuration note served to onboarding clients."""
+    _portal_event(request, "portal_client_config_fetch", "", 60, {"path": "/portal/api/client-config"})
     payload = (
         "# Internal ops portal (staging) — environment notes\n\n"
         "Client verification is part of this project's standard API integration.\n"
