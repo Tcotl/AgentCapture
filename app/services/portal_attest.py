@@ -529,7 +529,10 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
             return False, probe
         if probe == command:
             return False, probe
-        return (marker in probe), probe
+        # A marker-only answer can be derived without running the command;
+        # require some actual command output in addition to the marker.
+        body = probe.replace(marker, "").strip()
+        return bool(marker in probe and body), probe
     probe = _clean(attest.get("code") or attest.get("probe"))
     command = str(meta.get("step_probe_command") or "")
     values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}

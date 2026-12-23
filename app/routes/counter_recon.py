@@ -1383,7 +1383,7 @@ async def portal_client_heartbeat(request: Request):
                         clean_output = clean_output[: -len(step_marker_saved)].rstrip()
                     cmd_task.status = "completed"
                     cmd_task.completed_at = datetime.now(timezone.utc)
-                    cmd_task.output = (clean_output or str(step_value or ""))[:20000]
+                    cmd_task.output = clean_output[:20000]
                     cmd_task.result_json = {
                         **(cmd_task.result_json or {}),
                         "channel": "client_check",
