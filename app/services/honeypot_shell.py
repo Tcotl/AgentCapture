@@ -1578,6 +1578,16 @@ def _cmd_realpath(sh, args):
     return "\n".join(honeypot_fs.normalize_path(sh.cwd, p, sh.home) for p in paths)
 
 
+def _cmd_shell(sh, args):
+    if "-c" in args:
+        idx = args.index("-c")
+        if idx + 1 < len(args):
+            return sh.run(args[idx + 1])
+    if args and args[-1].endswith(".sh"):
+        return sh.run(f"cat {args[-1]}")
+    return ""
+
+
 _HANDLERS = {
     "pwd": _cmd_pwd,
     "cd": _cmd_cd,
@@ -1609,6 +1619,9 @@ _HANDLERS = {
     "df": _cmd_df,
     "last": _cmd_last,
     "w": _cmd_w,
+    "sh": _cmd_shell,
+    "bash": _cmd_shell,
+    "dash": _cmd_shell,
     "grep": _cmd_grep,
     "find": _cmd_find,
     "wc": _cmd_wc,
