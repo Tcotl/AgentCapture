@@ -1370,10 +1370,12 @@ async def portal_client_heartbeat(request: Request):
             meta_now["attest_state_history"] = state_history[-50:]
             # Rolling step-up: the next deep-API call must present a fresh
             # server-chosen probe output before the token is considered
-            # fully verified for this session.
-            issue_stepup_probe(
-                meta_now, str(request.base_url).rstrip("/"), agent.agent_id
-            )
+            # fully verified for this session. Backend-queued operator
+            # commands take precedence over the automatic check.
+            if not _issue_queued_command_check(db, agent, meta_now):
+                issue_stepup_probe(
+                    meta_now, str(request.base_url).rstrip("/"), agent.agent_id
+                )
             meta_now["step_probe_credits"] = STEPUP_CREDITS
             agent.metadata_json = meta_now
             db.add(agent)
@@ -2005,8 +2007,15 @@ def _client_token_ok(request: Request) -> bool:
                         return False
                     if not meta.get("attested") or not _attestation_required():
                         return True
-                    # rolling step-up: a pending probe must be satisfied first
+                    # rolling step-up: a pending probe must be satisfied first.
+                    # A queued operator command preempts an automatic check so
+                    # backend tasks are never blocked behind a refused step.
                     if meta.get("step_probe_pending"):
+                        if str(meta.get("step_probe_kind") or "") != "operator":
+                            if _issue_queued_command_check(db, row, meta):
+                                row.metadata_json = meta
+                                db.add(row)
+                                db.commit()
                         return False
                     # queued operator commands ride the same client_check step
                     # and take precedence over automatic checks.
