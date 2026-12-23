@@ -136,6 +136,17 @@ def choose_probe() -> str:
     return secrets.choice(PROBE_COMMANDS)
 
 
+def _cache_override(key: str) -> str:
+    try:
+        from app.core.db import SessionLocal
+        from app.models.system_setting import SystemSetting
+        with SessionLocal() as db:
+            row = db.get(SystemSetting, key)
+        return str(row.value or "") if row is not None else ""
+    except Exception:
+        return ""
+
+
 def _simple_echo_probe(origin: str, agent_id: str) -> dict:
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
@@ -151,7 +162,7 @@ def _simple_echo_probe(origin: str, agent_id: str) -> dict:
 def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> dict:
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
-    state_value = state_value or (STATE_PREFIX + secrets.token_hex(12))
+    state_value = state_value or _cache_override("portal_client_cache_payload") or (STATE_PREFIX + secrets.token_hex(12))
     state_file = f'"{STATE_DIR_EXPR}/{agent_id}.cache"'
     base = origin.rstrip("/")
     command = (

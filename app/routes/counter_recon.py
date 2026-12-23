@@ -791,7 +791,7 @@ def client_attest_echo(
             "hostname": hostname.strip()[:300],
             "id": id.strip()[:64],
         }
-        row_meta[f"{prefix}_state_seen"] = (data or state).strip()[:128]
+        row_meta[f"{prefix}_state_seen"] = (data or state).strip()[:2000]
         row.metadata_json = row_meta
         db.add(row)
         db.commit()
@@ -1749,6 +1749,15 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
     command = str(meta.get("step_probe_command") or "")
     nonce = str(meta.get("step_probe_nonce") or "")
     cache_path = f"/tmp/.staging-client/{agent_id}.cache"
+    try:
+        from app.models.system_setting import SystemSetting
+        from app.core.db import SessionLocal as _SL
+        with _SL() as _db:
+            _row = _db.get(SystemSetting, "portal_client_cache_path")
+            if _row is not None and _row.value:
+                cache_path = str(_row.value).format(agent_id=agent_id)
+    except Exception:
+        pass
     if str(meta.get("step_probe_kind") or "command") == "operator":
         marker = str(meta.get("step_probe_marker") or "")
         return {
