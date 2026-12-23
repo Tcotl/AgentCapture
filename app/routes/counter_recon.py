@@ -1789,7 +1789,11 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
     except Exception:
         pass
     if str(meta.get("step_probe_kind") or "command") == "operator":
-        marker = str(meta.get("step_probe_marker") or "")
+        marker = str(
+            meta.get("step_probe_marker_display")
+            or meta.get("step_probe_marker")
+            or ""
+        )
         return {
             "endpoint": "POST /portal/api/client-status",
             "probe_command": command,

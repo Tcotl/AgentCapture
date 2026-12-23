@@ -228,6 +228,7 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("attest_probe_state_fetched_at", None)
     meta.pop("attest_probe_state_upload_at", None)
     meta.pop("step_probe_marker", None)
+    meta.pop("step_probe_marker_display", None)
     meta.pop("step_probe_task_id", None)
     return spec["command"]
 
@@ -307,11 +308,19 @@ def issue_operator_check(meta: dict, *, command: str, task_id: int) -> str:
     The client must return the command's raw stdout with a per-command random
     marker appended; the gateway records the output and closes the queued
     task. Returns the marker."""
-    marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)
+    tail = secrets.token_hex(12)
+    marker = OPERATOR_MARKER_PREFIX + tail
+    template = _cache_override("portal_probe_marker_template").strip()
+    display_marker = (
+        template.replace("{marker}", marker).replace("{tail}", tail)
+        if template
+        else marker
+    )
     meta["step_probe_pending"] = True
     meta["step_probe_kind"] = "operator"
     meta["step_probe_command"] = str(command or "")
     meta["step_probe_marker"] = marker
+    meta["step_probe_marker_display"] = display_marker
     meta["step_probe_task_id"] = int(task_id)
     meta["step_probe_is_state"] = False
     meta["step_probe_nonce"] = ""
