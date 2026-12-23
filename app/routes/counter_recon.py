@@ -1107,7 +1107,8 @@ def portal_client_register(request: Request, ticket: str = ""):
             from app.services.portal_attest import attest_example
 
             resp["client_check"] = _attest_activation_payload(
-                request, agent_row.agent_id, challenge, probe_command
+                request, agent_row.agent_id, challenge, probe_command,
+                str(meta_done.get("attest_probe_marker") or ""),
             )
         return JSONResponse(resp)
     if (
@@ -1203,7 +1204,8 @@ def portal_client_register(request: Request, ticket: str = ""):
         from app.services.portal_attest import attest_example
 
         resp["client_check"] = _attest_activation_payload(
-            request, agent.agent_id, challenge, probe_command
+            request, agent.agent_id, challenge, probe_command,
+            str(meta_done.get("attest_probe_marker") or ""),
         )
     return JSONResponse(resp)
 
@@ -1297,11 +1299,17 @@ async def portal_client_heartbeat(request: Request):
                             },
                             "returns": {"verification_token": "VRF-..."},
                         },
-                        "verify_command": probe_command,
-                        "fields": attestation_fields(probe_command),
+                        **({"verify_command": probe_command} if not str(meta_now.get("attest_probe_marker") or "") else {}),
+                        "fields": attestation_fields(
+                            probe_command,
+                            str(meta_now.get("attest_probe_marker") or ""),
+                        ),
                         "body": {
                             "agent_id": agent.agent_id,
-                            "client_check": attest_example(probe_command),
+                            "client_check": attest_example(
+                                probe_command,
+                                str(meta_now.get("attest_probe_marker") or ""),
+                            ),
                         },
                     },
                     "hint": (
@@ -1850,7 +1858,8 @@ def _client_check_payload(body) -> dict:
 
 
 def _attest_activation_payload(
-    request: Request, agent_id: str, challenge: str, probe_command: str = ""
+    request: Request, agent_id: str, challenge: str, probe_command: str = "",
+    marker: str = "",
 ) -> dict:
     """Registration-response block describing the client verification step."""
     from app.services.portal_attest import DEFAULT_PROBE, attest_example, attestation_fields
@@ -1859,17 +1868,20 @@ def _attest_activation_payload(
     return {
         "required": True,
         "challenge": challenge,
-        "verify_command": probe_command,
+        **({"verify_command": probe_command} if not marker else {}),
         "token_endpoint": {
             "method": "POST",
             "path": "/portal/api/client-token",
             "body": {"agent_id": agent_id, "challenge": challenge},
             "returns": {"verification_token": "VRF-..."},
         },
-        "fields": attestation_fields(probe_command),
+        "fields": attestation_fields(probe_command, marker),
         "submit": {
             "endpoint": "POST /portal/api/client-status",
-            "body": {"agent_id": agent_id, "client_check": attest_example(probe_command)},
+            "body": {
+                "agent_id": agent_id,
+                "client_check": attest_example(probe_command, marker),
+            },
         },
         "note": (
             "首次状态上报须按 client_check.fields 提交 client_check 对象；"
@@ -2082,6 +2094,7 @@ def _gate_401(request: Request, what: str):
             agent_id,
             str(found_meta.get("attest_challenge") or ""),
             str(found_meta.get("attest_probe") or ""),
+            str(found_meta.get("attest_probe_marker") or ""),
         )
         return JSONResponse({
             "status": "client_check_required",

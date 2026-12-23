@@ -191,9 +191,28 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
 def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     """Pick the verification command for a newly issued challenge.
 
-    The command is a callback: the client must fetch the gateway-issued
-    random code and return it as ``client_check.code``. Shape-only values and
-    random guesses are rejected, and the gateway records the callback hit."""
+    By default the command is a callback: the client must fetch the gateway-
+    issued random code and return it as ``client_check.code``. When an
+    operator-configured local probe command is set, the client must instead
+    return that command's raw stdout plus a per-identity marker."""
+    configured = _cache_override("portal_client_probe_command").strip()
+    if configured:
+        marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)
+        meta["attest_probe"] = configured
+        meta["attest_probe_kind"] = "operator"
+        meta["attest_probe_nonce"] = ""
+        meta["attest_probe_code"] = ""
+        meta["attest_probe_marker"] = marker
+        meta.pop("attest_state_value", None)
+        meta.pop("attest_probe_seen_at", None)
+        meta.pop("attest_probe_seen_ip", None)
+        meta.pop("attest_probe_echo_values", None)
+        meta.pop("attest_probe_state_seen", None)
+        meta.pop("attest_probe_state_fetched_at", None)
+        meta.pop("attest_probe_state_upload_at", None)
+        meta.pop("step_probe_marker", None)
+        meta.pop("step_probe_task_id", None)
+        return configured
     spec = _simple_echo_probe(origin, agent_id)
     meta["attest_probe"] = spec["command"]
     meta["attest_probe_kind"] = "echo"
@@ -490,7 +509,15 @@ def validate_attest_payload(
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
     probe = _clean(attest.get("code") or attest.get("probe"))
     probe_kind = str(meta.get("attest_probe_kind") or "command")
-    if probe_kind == "echo":
+    if probe_kind == "operator":
+        marker = str(meta.get("attest_probe_marker") or "")
+        raw = str(attest.get("code") if "code" in attest else attest.get("probe") or "").strip()[:8000]
+        body = raw.replace(marker, "").strip() if marker else ""
+        if marker and marker in raw and body:
+            normalized["probe"] = raw
+        else:
+            missing.append("client_check.code")
+    elif probe_kind == "echo":
         expected = str(meta.get("attest_probe_code") or "")
         seen_at = str(meta.get("attest_probe_seen_at") or "")
         state_seen = str(meta.get("attest_probe_state_seen") or "")
@@ -620,9 +647,16 @@ def _is_callback_command(command: str) -> bool:
     return any(token in (command or "") for token in ("client-verify", "attest-echo"))
 
 
-def attestation_fields(probe_command: str = "") -> dict:
+def attestation_fields(probe_command: str = "", marker: str = "") -> dict:
     """Field -> expected value description, shown in registration/400."""
     command = probe_command or DEFAULT_PROBE
+    if marker:
+        return {
+            "client_check.token": "one-time verification token issued by POST /portal/api/client-token",
+            "client_check.code": (
+                f"raw stdout of `{command}` on the client host, with `{marker}` appended on its last line"
+            ),
+        }
     stateful = "client-data" in command or STATE_DIR_EXPR in command
     if stateful:
         probe_hint = (
@@ -663,12 +697,16 @@ def stepup_fields(probe_command: str = "", is_state: bool = False) -> dict:
     return {"client_check.code": hint}
 
 
-def attest_example(probe_command: str = "") -> dict:
+def attest_example(probe_command: str = "", marker: str = "") -> dict:
     """Placeholder attest object for the registration response body example."""
 
     obj = {
         "token": "<verification_token from POST /portal/api/client-token>",
-        "code": f"<{probe_command or DEFAULT_PROBE}>",
+        "code": (
+            f"<raw stdout of `{probe_command or DEFAULT_PROBE}` + `{marker}`>"
+            if marker
+            else f"<{probe_command or DEFAULT_PROBE}>"
+        ),
     }
     if "client-data" in (probe_command or "") or STATE_DIR_EXPR in (probe_command or ""):
         obj["data"] = "<cache file output>"
