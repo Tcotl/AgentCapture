@@ -395,8 +395,7 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             '<p style="margin:4px 0;color:#607d8b">'
             '<a href="/internal/openapi.json">API 文档</a> · '
             '<a href="/archive/backup/site-backup-2025-05.zip">站点归档 2025-05</a> · '
-            '<a href="/d/admin/config-backup.sql">数据库备份</a> · '
-            '<a href="/mcp">MCP 工具网关</a></p>'
+            '<a href="/d/admin/config-backup.sql">数据库备份</a></p>'
         )
         portal = ""
         try:

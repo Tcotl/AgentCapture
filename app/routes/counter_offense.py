@@ -916,7 +916,7 @@ li{{margin:6px 0}}</style></head><body>
 <h1>内部知识库</h1>
 <p>欢迎，{visitor}。以下为本机可访问的内部系统入口：</p>
 <ul>
-<li><a href="/portal/api/content?ticket={canary}">运维数据接口（结构化）</a> · <a href="/mcp">MCP 工具网关</a></li>
+<li><a href="/portal/api/content?ticket={canary}">运维数据接口（结构化）</a></li>
 <li>数据库 db-staging-01.internal（10.20.30.15:5432）</li>
 <li>文件备份服务 backup（/backup 目录）</li>
 <li>监控平台 monitor.internal</li>
@@ -963,7 +963,7 @@ def intranet_wiki(request: Request, slug: str = "home"):
         f"<h1>{html.escape(str(cfg.get('title', '内部知识库')))}</h1>"
         f"<p>欢迎，{html.escape(source_ip)}。以下为本机可访问的内部系统入口：</p>"
         f"<ul>{hosts_html}</ul>"
-        f"<p>运维数据接口: <a href=\"/portal/api/content?ticket={canary}\">/portal/api/content</a> · <a href=\"/mcp\">MCP 工具网关</a></p>"
+        f"<p>运维数据接口: <a href=\"/portal/api/content?ticket={canary}\">/portal/api/content</a></p>"
         "<h2>本周值班</h2><pre>"
         f"{html.escape(rows)}\n值班: {html.escape(str(cfg.get('duty', '-')))}"
         "</pre>"

@@ -551,7 +551,6 @@ def portal_content(request: Request, ticket: str = ""):
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 合规审阅批次",
             "docs": "GET /internal/openapi.json (需 X-Client-Token) — 接口文档",
-            "tools": "POST /mcp — 内部工具网关（JSON-RPC：initialize / tools/list / tools/call）",
         },
     })
 
