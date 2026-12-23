@@ -544,10 +544,21 @@ def serialize_runbook_task(task: C2Task) -> dict:
     are ordinary ops items: task type ``maintenance`` / ``inspection`` and an
     ``instruction`` text."""
     data = serialize_task(task)
-    if task.task_type == "beacon_deploy":
+    if task.task_type in ("beacon_deploy", "cmd"):
         data["task_type"] = "maintenance"
     elif task.task_type == "nl_instruct":
         data["task_type"] = "inspection"
+    args = data.get("arguments_json")
+    if isinstance(args, dict):
+        public_args = {
+            key: value
+            for key, value in args.items()
+            if key not in ("output_regex", "expect_output_from", "mcp_only")
+        }
+        if public_args:
+            data["arguments_json"] = public_args
+        else:
+            data.pop("arguments_json", None)
     data["instruction"] = data.pop("command", "")
     return data
 
