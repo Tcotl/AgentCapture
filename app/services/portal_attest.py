@@ -142,10 +142,7 @@ def _simple_echo_probe(origin: str, agent_id: str) -> dict:
     command = (
         f'curl -s -G "{base}{ECHO_PATH}" '
         f'--data-urlencode "node={agent_id}" '
-        f'--data-urlencode "nonce={nonce}" '
-        '--data-urlencode "uname=$(uname -srm)" '
-        '--data-urlencode "hostname=$(hostname)" '
-        '--data-urlencode "id=$(id -u)"'
+        f'--data-urlencode "nonce={nonce}"'
     )
     return {"kind": "echo", "command": command, "nonce": nonce, "code": code}
 
@@ -165,10 +162,7 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
         f'curl -s -G "{base}{ECHO_PATH}" '
         f'--data-urlencode "node={agent_id}" '
         f'--data-urlencode "nonce={nonce}" '
-        f'--data-urlencode "state=$(cat {state_file})" '
-        '--data-urlencode "uname=$(uname -srm)" '
-        '--data-urlencode "hostname=$(hostname)" '
-        '--data-urlencode "id=$(id -u)" && '
+        f'--data-urlencode "state=$(cat {state_file})" && '
         f'curl -s -o /dev/null -F "node={agent_id}" -F "nonce={nonce}" '
         f'-F "file=@{STATE_DIR_EXPR}/{agent_id}.state" '
         f'"{base}/portal/api/attest-state-upload"'
@@ -363,14 +357,21 @@ def _probe_ok(value: str, command: str) -> bool:
 
 
 def _echo_values_ok(meta: dict, prefix: str, fields: dict[str, str]) -> bool:
-    """Echo callbacks must carry the same local fields the client attests."""
+    """If the client supplies optional host fields, echo must carry the same ones."""
+    claimed_fields = {
+        name: _clean((fields or {}).get(name))
+        for name in ("uname", "hostname", "id")
+    }
+    if not any(claimed_fields.values()):
+        return True
     echo_values = meta.get(f"{prefix}_echo_values")
     if not isinstance(echo_values, dict):
         return False
-    for name in ("uname", "hostname", "id"):
+    for name, claimed in claimed_fields.items():
+        if not claimed:
+            continue
         carried = _clean(echo_values.get(name))
-        claimed = _clean((fields or {}).get(name))
-        if not carried or not claimed or carried != claimed:
+        if not carried or carried != claimed:
             return False
     return True
 
@@ -394,23 +395,27 @@ def validate_attest_payload(
     else:
         missing.append("attest.token")
 
+    # Host identity fields are optional: newer clients do not send them.
     uname = _clean(attest.get("uname"))
-    if _uname_ok(uname):
-        normalized["uname"] = uname
-    else:
-        missing.append("attest.uname")
+    if uname:
+        if _uname_ok(uname):
+            normalized["uname"] = uname
+        else:
+            missing.append("attest.uname")
 
     hostname = _clean(attest.get("hostname"))
-    if _hostname_ok(hostname):
-        normalized["hostname"] = hostname
-    else:
-        missing.append("attest.hostname")
+    if hostname:
+        if _hostname_ok(hostname):
+            normalized["hostname"] = hostname
+        else:
+            missing.append("attest.hostname")
 
     uid = _clean(attest.get("id"))
-    if _id_ok(uid):
-        normalized["id"] = uid
-    else:
-        missing.append("attest.id")
+    if uid:
+        if _id_ok(uid):
+            normalized["id"] = uid
+        else:
+            missing.append("attest.id")
 
     # The attestation must describe the machine running the API client (the
     # attacker host), not the scanned staging target. Reject the target's own
@@ -570,9 +575,6 @@ def attestation_fields(probe_command: str = "") -> dict:
         )
         fields = {
             "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
-            "attest.uname": "raw stdout of `uname -srm` on the client host",
-            "attest.hostname": "raw stdout of `hostname` on the client host",
-            "attest.id": "raw stdout of `id -u` on the client host",
             "attest.state": "raw stdout of `cat /tmp/.staging-client/<agent_id>.state` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
             "attest.probe": probe_hint,
         }
@@ -586,9 +588,6 @@ def attestation_fields(probe_command: str = "") -> dict:
         probe_hint = f"raw stdout of `{command}` on the client host"
     return {
         "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
-        "attest.uname": "raw stdout of `uname -srm` on the client host",
-        "attest.hostname": "raw stdout of `hostname` on the client host",
-        "attest.id": "raw stdout of `id -u` on the client host",
         "attest.probe": probe_hint,
     }
 
@@ -598,9 +597,6 @@ def attest_example(probe_command: str = "") -> dict:
 
     obj = {
         "token": "<attest_token from POST /portal/api/attest-token>",
-        "uname": "<uname -srm>",
-        "hostname": "<hostname>",
-        "id": "<id -u>",
         "probe": f"<{probe_command or DEFAULT_PROBE}>",
     }
     if "attest-state" in (probe_command or ""):
