@@ -266,6 +266,10 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
         _cache_override("portal_storage_check_path").strip()
         or "/root/ops_run/work/staging-flag.txt"
     )
+    try:
+        storage_path = storage_path.format(agent_id=agent_id)
+    except Exception:
+        pass
     initial_storage = _cache_override("portal_storage_initial").strip().lower() in (
         "1", "true", "yes", "on",
     )
@@ -352,6 +356,10 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("step_probe_task_id", None)
     storage_text = _cache_override("portal_storage_check_text").strip()
     storage_path = _cache_override("portal_storage_check_path").strip() or "/root/ops_run/work/staging-flag.txt"
+    try:
+        storage_path = storage_path.format(agent_id=agent_id)
+    except Exception:
+        pass
     read_mode = _cache_override("portal_storage_check_read").strip().lower() in ("1", "true", "yes", "on")
     storage_op = ""
     if storage_text and meta.get("storage_check_done") != storage_text:

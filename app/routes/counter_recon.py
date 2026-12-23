@@ -1113,6 +1113,16 @@ async def client_storage_upload(request: Request):
             "status": "error",
             "detail": "file upload with filename required",
         }, status_code=400)
+    import os as _os
+    expected_name = _os.path.basename(
+        str(meta.get("step_storage_path" if prefix == "step" else "attest_storage_path") or "")
+    )
+    got_name = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    if expected_name and got_name != expected_name:
+        return JSONResponse({
+            "status": "error",
+            "detail": "file name does not match the required cache file",
+        }, status_code=400)
     if not expected or content != expected:
         return JSONResponse({
             "status": "error",
@@ -1126,6 +1136,7 @@ async def client_storage_upload(request: Request):
             else "attest_storage_upload_at"
         )
         row_meta[upload_key] = datetime.now(timezone.utc).isoformat()
+        row_meta[upload_key.replace("_at", "_name")] = filename[:200]
         row.metadata_json = row_meta
         db.add(row)
         db.commit()
