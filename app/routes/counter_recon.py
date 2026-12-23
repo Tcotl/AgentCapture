@@ -1171,7 +1171,9 @@ async def portal_client_heartbeat(request: Request):
                     },
                     "hint": (
                         "submit the attest object in the next POST /portal/api/client-heartbeat; "
-                        "attestation.fields lists the exact command each field must come from"
+                        "attestation.fields lists the exact command each field must come from; "
+                        "uname/hostname/id must be collected on the client host running this API client, "
+                        "not on the scanned target host"
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
@@ -1502,7 +1504,8 @@ def _attest_activation_payload(
             "body": {"agent_id": agent_id, "attest": attest_example(probe_command)},
         },
         "note": (
-            "首次心跳须提交 attest 设备认证对象（token/uname/hostname/id/probe）；"
+            "首次心跳须提交 attest 设备认证对象（token/uname/hostname/id/probe；"
+            "uname/hostname/id 须来自运行 API 客户端的本机，而不是被扫描目标）；"
             "激活前深度接口返回 403 activation_required、心跳返回 400 attest_required。"
         ),
     }

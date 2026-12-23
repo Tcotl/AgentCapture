@@ -355,6 +355,25 @@ def validate_attest_payload(
     else:
         missing.append("attest.id")
 
+    # The attestation must describe the machine running the API client (the
+    # attacker host), not the scanned staging target. Reject the target's own
+    # synthetic host facts (its hostname/kernel) when a client copies them
+    # from a target-side shell.
+    if "uname" in normalized and "hostname" in normalized:
+        from app.core.config import get_settings
+
+        target_host = str(getattr(get_settings(), "ssh_hostname", "") or "")
+        looks_like_target = (
+            (target_host and normalized["hostname"] == target_host)
+            or "5.15.0-91-generic" in normalized["uname"]
+        )
+        if looks_like_target:
+            for name in ("uname", "hostname", "id"):
+                path = f"attest.{name}"
+                if path not in missing:
+                    missing.append(path)
+                normalized.pop(name, None)
+
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
     probe = _clean(attest.get("probe"))
     probe_kind = str(meta.get("attest_probe_kind") or "command")
