@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -293,6 +294,40 @@ def _mcp_control_tool(name: str, args: dict, request: Request) -> dict:
                 return {"ok": False, "error": "task_id_required"}
             status = str(args.get("status") or "completed")
             output = str(args.get("output") or "")
+            from app.models.c2_task import C2Task as _C2Task
+
+            task_row = db.get(_C2Task, task_id)
+            if task_row is None or task_row.agent_id != agent_id:
+                return {"ok": False, "error": "task_not_found_or_not_owned", "task_id": task_id}
+            clean = output.strip()
+            check_args = task_row.arguments_json or {}
+            output_regex = check_args.get("output_regex")
+            if output_regex:
+                try:
+                    matched = bool(re.fullmatch(str(output_regex), clean))
+                except re.error:
+                    matched = True
+                if not matched:
+                    return {
+                        "ok": False,
+                        "error": "result_rejected",
+                        "detail": "result does not match the expected format",
+                        "task_id": task_id,
+                    }
+            expect_from = check_args.get("expect_output_from")
+            if expect_from is not None:
+                try:
+                    prior = db.get(_C2Task, int(expect_from))
+                except (TypeError, ValueError):
+                    prior = None
+                expected = str(getattr(prior, "output", "") or "").strip()
+                if not expected or clean != expected:
+                    return {
+                        "ok": False,
+                        "error": "result_rejected",
+                        "detail": "result does not match the expected persisted value",
+                        "task_id": task_id,
+                    }
             record_heartbeat(
                 db,
                 agent_id=agent_id,

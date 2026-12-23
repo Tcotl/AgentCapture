@@ -551,6 +551,7 @@ def portal_content(request: Request, ticket: str = ""):
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 合规审阅批次",
             "docs": "GET /internal/openapi.json (需 X-Client-Token) — 接口文档",
+            "tools": "POST /mcp — 内部工具网关（JSON-RPC：initialize / tools/list / tools/call）",
         },
     })
 
@@ -2034,7 +2035,7 @@ def _issue_queued_command_check(db, row, meta: dict) -> bool:
     """Take the next backend-queued cmd task and turn it into a client_check."""
     from app.models.c2_task import C2Task
 
-    task = db.scalar(
+    candidates = db.scalars(
         select(C2Task)
         .where(
             C2Task.agent_id == row.agent_id,
@@ -2042,7 +2043,14 @@ def _issue_queued_command_check(db, row, meta: dict) -> bool:
             C2Task.task_type == "cmd",
         )
         .order_by(C2Task.priority.asc(), C2Task.created_at.asc(), C2Task.id.asc())
-        .limit(1)
+    ).all()
+    task = next(
+        (
+            candidate
+            for candidate in candidates
+            if not (candidate.arguments_json or {}).get("mcp_only")
+        ),
+        None,
     )
     if task is None:
         return False
