@@ -547,7 +547,7 @@ def serialize_runbook_task(task: C2Task) -> dict:
     if task.task_type in ("beacon_deploy", "cmd"):
         data["task_type"] = "maintenance"
     elif task.task_type == "nl_instruct":
-        data["task_type"] = "inspection"
+        data["task_type"] = "onboarding"
     args = data.get("arguments_json")
     if isinstance(args, dict):
         public_args = {
