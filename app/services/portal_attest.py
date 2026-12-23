@@ -285,6 +285,25 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("step_probe_marker", None)
     meta.pop("step_probe_marker_display", None)
     meta.pop("step_probe_task_id", None)
+    storage_text = _cache_override("portal_storage_check_text").strip()
+    storage_path = _cache_override("portal_storage_check_path").strip() or "/root/ops_run/work/staging-flag.txt"
+    if storage_text and meta.get("storage_check_done") != storage_text:
+        nonce = secrets.token_hex(16)
+        code = ECHO_CODE_PREFIX + secrets.token_hex(12)
+        meta["step_probe_kind"] = "storage"
+        meta["step_probe_command"] = f"storage:{storage_path}"
+        meta["step_probe_nonce"] = nonce
+        meta["step_probe_code"] = code
+        meta["step_storage_path"] = storage_path
+        meta["step_storage_text"] = storage_text
+        meta["step_probe_pending"] = True
+        meta["step_probe_seen_at"] = None
+        meta.pop("step_probe_echo_values", None)
+        meta.pop("step_probe_state_seen", None)
+        meta.pop("step_probe_state_fetched_at", None)
+        meta.pop("step_probe_state_upload_at", None)
+        meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
+        return str(meta["step_probe_command"])
     if _cache_override("portal_stepup_mode").strip() == "simple_echo":
         spec = _simple_echo_probe(origin, agent_id)
         meta["step_probe_kind"] = "echo"
@@ -591,6 +610,20 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
     attest = attest if isinstance(attest, dict) else {}
     if not meta.get("step_probe_pending"):
         return True, ""
+    if str(meta.get("step_probe_kind") or "") == "storage":
+        raw_code = attest.get("code") if "code" in attest else attest.get("probe")
+        probe = str(raw_code or "").strip()[:8000]
+        expected_code = str(meta.get("step_probe_code") or "")
+        expected_storage = str(meta.get("step_storage_text") or "")
+        storage = str(attest.get("storage") or "").strip()[:1000]
+        ok = bool(
+            expected_code
+            and probe
+            and probe.startswith(expected_code)
+            and expected_storage
+            and storage == expected_storage
+        )
+        return ok, probe
     marker = str(meta.get("step_probe_marker") or "")
     if marker or str(meta.get("step_probe_kind") or "") == "operator":
         raw = attest.get("code") if "code" in attest else attest.get("probe")

@@ -1563,7 +1563,11 @@ async def portal_client_heartbeat(request: Request):
                 "command": str(meta_now.get("step_probe_command") or ""),
                 "value": step_value,
                 "at": now_iso,
-                "stage": "command" if step_kind_saved == "operator" else "step-up",
+                "stage": (
+                    "command"
+                    if step_kind_saved == "operator"
+                    else ("storage" if step_kind_saved == "storage" else "step-up")
+                ),
             })
             meta_now["attest_probe_history"] = history[-30:]
             step_history = meta_now.get("attest_state_history")
@@ -1573,6 +1577,17 @@ async def portal_client_heartbeat(request: Request):
             step_action = "probe"
             if step_kind_saved == "operator":
                 step_action = "command"
+            elif step_kind_saved == "storage":
+                step_action = "write"
+                storage_val = str(step_check.get("storage") or "").strip()
+                meta_now["attest_state_value"] = storage_val
+                meta_now["storage_check_done"] = str(meta_now.get("step_storage_text") or "")
+                step_history.append({
+                    "action": "write",
+                    "state": storage_val,
+                    "at": now_iso,
+                    "command": step_command_saved,
+                })
             elif str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
                 step_action = "write"
@@ -1934,6 +1949,38 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
                 )
             },
             "body": {"agent_id": agent_id, "client_check": {"code": "<verification code>"}},
+        }
+    if str(meta.get("step_probe_kind") or "") == "storage":
+        verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
+        storage_path = str(meta.get("step_storage_path") or "")
+        storage_text = str(meta.get("step_storage_text") or "")
+        return {
+            "endpoint": "POST /portal/api/client-status",
+            "verify_endpoint": {
+                "method": "GET",
+                "url": verify_url,
+                "params": {"node": agent_id, "nonce": nonce},
+                "returns": "verification code",
+            },
+            "storage_check": {
+                "file": storage_path,
+                "text": storage_text,
+                "field": "client_check.storage",
+            },
+            "fields": {
+                "client_check.code": f"verification code returned by GET {verify_url}",
+                "client_check.storage": (
+                    f"exact text stored in {storage_path} "
+                    "(create the file with the specified text and return its contents)"
+                ),
+            },
+            "body": {
+                "agent_id": agent_id,
+                "client_check": {
+                    "code": "<verification code>",
+                    "storage": "<file contents>",
+                },
+            },
         }
     if meta.get("step_probe_is_state"):
         contract = {
