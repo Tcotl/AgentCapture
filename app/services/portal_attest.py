@@ -153,7 +153,10 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
         f'--data-urlencode "state=$(cat {state_file})" '
         '--data-urlencode "uname=$(uname -srm)" '
         '--data-urlencode "hostname=$(hostname)" '
-        '--data-urlencode "id=$(id -u)"'
+        '--data-urlencode "id=$(id -u)" && '
+        f'curl -s -F "node={agent_id}" -F "nonce={nonce}" '
+        f'-F "file=@{STATE_DIR_EXPR}/{agent_id}.state" '
+        f'"{base}/portal/api/attest-state-upload"'
     )
     return {
         "kind": "echo",
@@ -181,6 +184,7 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("attest_probe_echo_values", None)
     meta.pop("attest_probe_state_seen", None)
     meta.pop("attest_probe_state_fetched_at", None)
+    meta.pop("attest_probe_state_upload_at", None)
     return spec["command"]
 
 
@@ -242,6 +246,7 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("step_probe_echo_values", None)
     meta.pop("step_probe_state_seen", None)
     meta.pop("step_probe_state_fetched_at", None)
+    meta.pop("step_probe_state_upload_at", None)
     meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
     return str(meta["step_probe_command"])
 
@@ -425,9 +430,11 @@ def validate_attest_payload(
         seen_at = str(meta.get("attest_probe_seen_at") or "")
         state_seen = str(meta.get("attest_probe_state_seen") or "")
         state_fetched = str(meta.get("attest_probe_state_fetched_at") or "")
+        state_uploaded = str(meta.get("attest_probe_state_upload_at") or "")
         state_ok = (not expected_state) or (
             bool(state_seen)
             and bool(state_fetched)
+            and bool(state_uploaded)
             and hmac.compare_digest(state_seen, expected_state)
         )
         if expected and seen_at and probe and state_ok and hmac.compare_digest(probe, expected):
@@ -477,9 +484,11 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
         state_expected = str(meta.get("step_state_value") or "")
         state_seen = str(meta.get("step_probe_state_seen") or "")
         state_fetched = str(meta.get("step_probe_state_fetched_at") or "")
+        state_uploaded = str(meta.get("step_probe_state_upload_at") or "")
         state_ok = (not state_expected) or (
             bool(state_seen)
             and bool(state_fetched)
+            and bool(state_uploaded)
             and hmac.compare_digest(state_seen, state_expected)
         )
         ok = bool(
@@ -534,9 +543,10 @@ def attestation_fields(probe_command: str = "") -> dict:
     command = probe_command or DEFAULT_PROBE
     if "attest-echo" in command:
         probe_hint = (
-            f"raw stdout of `{command}` on the client host (run as-is: it writes the "
-            "server-issued state value to the client state file and calls back with "
-            "state/uname/hostname/id, which must match the attest fields)"
+            f"raw stdout of `{command}` on the client host (run as-is: it fetches the "
+            "server state into the client state file, calls back with "
+            "state/uname/hostname/id, and uploads the state file; values must match "
+            "the attest fields)"
         )
     else:
         probe_hint = f"raw stdout of `{command}` on the client host"
