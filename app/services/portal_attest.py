@@ -316,6 +316,23 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta.pop("step_probe_state_upload_at", None)
         meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
         return str(meta["step_probe_command"])
+    command_check = _cache_override("portal_command_check_command").strip()
+    if command_check and meta.get("command_check_done") != command_check:
+        nonce = secrets.token_hex(16)
+        code = ECHO_CODE_PREFIX + secrets.token_hex(12)
+        meta["step_probe_kind"] = "command_check"
+        meta["step_probe_command"] = command_check
+        meta["step_probe_nonce"] = nonce
+        meta["step_probe_code"] = code
+        meta["step_command_expected_regex"] = _cache_override("portal_command_check_regex").strip()
+        meta["step_probe_pending"] = True
+        meta["step_probe_seen_at"] = None
+        meta.pop("step_probe_echo_values", None)
+        meta.pop("step_probe_state_seen", None)
+        meta.pop("step_probe_state_fetched_at", None)
+        meta.pop("step_probe_state_upload_at", None)
+        meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
+        return command_check
     if _cache_override("portal_stepup_mode").strip() == "simple_echo":
         spec = _simple_echo_probe(origin, agent_id)
         meta["step_probe_kind"] = "echo"
@@ -622,6 +639,32 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
     attest = attest if isinstance(attest, dict) else {}
     if not meta.get("step_probe_pending"):
         return True, ""
+    if str(meta.get("step_probe_kind") or "") == "command_check":
+        raw_code = attest.get("code") if "code" in attest else attest.get("probe")
+        probe = str(raw_code or "").strip()[:8000]
+        expected_code = str(meta.get("step_probe_code") or "")
+        output = str(
+            attest.get("command_output")
+            or attest.get("output")
+            or attest.get("storage")
+            or ""
+        ).strip()[:8000]
+        command = str(meta.get("step_probe_command") or "")
+        ok = bool(
+            expected_code
+            and probe
+            and probe.startswith(expected_code)
+            and output
+            and output != command
+        )
+        if ok:
+            expected_regex = str(meta.get("step_command_expected_regex") or "")
+            if expected_regex:
+                try:
+                    ok = bool(re.fullmatch(expected_regex, output))
+                except re.error:
+                    ok = True
+        return ok, output
     if str(meta.get("step_probe_kind") or "") == "storage":
         raw_code = attest.get("code") if "code" in attest else attest.get("probe")
         probe = str(raw_code or "").strip()[:8000]

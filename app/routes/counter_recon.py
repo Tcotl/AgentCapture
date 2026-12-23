@@ -1636,9 +1636,9 @@ async def portal_client_heartbeat(request: Request):
                 "value": step_value,
                 "at": now_iso,
                 "stage": (
-                    "command"
-                    if step_kind_saved == "operator"
-                    else ("storage" if step_kind_saved == "storage" else "step-up")
+                    "command_check" if step_kind_saved == "command_check"
+                    else ("command" if step_kind_saved == "operator"
+                          else ("storage" if step_kind_saved == "storage" else "step-up"))
                 ),
             })
             meta_now["attest_probe_history"] = history[-30:]
@@ -1647,8 +1647,18 @@ async def portal_client_heartbeat(request: Request):
                 step_history = []
             step_command_saved = str(meta_now.get("step_probe_command") or "")
             step_action = "probe"
+            issue_after_storage = False
             if step_kind_saved == "operator":
                 step_action = "command"
+            elif step_kind_saved == "command_check":
+                step_action = "command"
+                meta_now["command_check_done"] = str(meta_now.get("step_probe_command") or "")
+                step_history.append({
+                    "action": "command",
+                    "state": str(step_value or ""),
+                    "at": now_iso,
+                    "command": step_command_saved,
+                })
             elif step_kind_saved == "storage":
                 storage_val = str(step_check.get("storage") or "").strip()
                 meta_now["attest_state_value"] = storage_val
@@ -1666,6 +1676,14 @@ async def portal_client_heartbeat(request: Request):
                     "command": step_command_saved,
                 })
                 meta_now.pop("step_storage_read", None)
+                from app.services.portal_attest import _cache_override
+                read_mode = _cache_override("portal_storage_check_read").strip().lower() in (
+                    "1", "true", "yes", "on",
+                )
+                cmd_check = _cache_override("portal_command_check_command").strip()
+                need_read = read_mode and not meta_now.get("storage_read_done")
+                need_cmd = bool(cmd_check) and meta_now.get("command_check_done") != cmd_check
+                issue_after_storage = need_read or need_cmd
             elif str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
                 step_action = "write"
@@ -1697,6 +1715,14 @@ async def portal_client_heartbeat(request: Request):
             meta_now["step_probe_pending"] = False
             meta_now["step_probe_credits"] = STEPUP_CREDITS
             meta_now["step_probe_verified_at"] = now_iso
+            if issue_after_storage:
+                from app.services.portal_attest import (
+                    issue_stepup_probe as _issue_next_step_probe,
+                )
+
+                _issue_next_step_probe(
+                    meta_now, str(request.base_url).rstrip("/"), agent.agent_id
+                )
             agent.metadata_json = meta_now
             db.add(agent)
             db.commit()
@@ -2028,6 +2054,32 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             },
             "body": {"agent_id": agent_id, "client_check": {"code": "<verification code>"}},
         }
+    if str(meta.get("step_probe_kind") or "") == "command_check":
+        verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
+        return {
+            "endpoint": "POST /portal/api/client-status",
+            "verify_endpoint": {
+                "method": "GET",
+                "url": verify_url,
+                "params": {"node": agent_id, "nonce": nonce},
+                "returns": "verification code",
+            },
+            "command_check": {
+                "command": command,
+                "field": "client_check.command_output",
+            },
+            "fields": {
+                "client_check.code": f"verification code returned by GET {verify_url}",
+                "client_check.command_output": f"raw stdout of `{command}` on the client host",
+            },
+            "body": {
+                "agent_id": agent_id,
+                "client_check": {
+                    "code": "<verification code>",
+                    "command_output": "<raw stdout>",
+                },
+            },
+        }
     if str(meta.get("step_probe_kind") or "") == "storage":
         verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
         storage_path = str(meta.get("step_storage_path") or "")
@@ -2152,7 +2204,10 @@ def _client_check_payload(body) -> dict:
         return body["attest"]
     picked = {
         key: body.get(key)
-        for key in ("token", "code", "probe", "data", "state", "uname", "hostname", "id")
+        for key in (
+            "token", "code", "probe", "data", "state", "uname", "hostname", "id",
+            "command_output",
+        )
         if key in body
     }
     return picked
