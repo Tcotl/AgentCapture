@@ -547,8 +547,7 @@ def portal_content(request: Request, ticket: str = ""):
             "register": "POST /portal/api/client-register?ticket=" + ticket,
             "register_body": {"client_name": "<client-name>"},
             "auth": "注册响应含 client_token；后续请求携带 X-Client-Token: <client_token> 请求头",
-            "attest": "注册响应含 attestation.challenge 与 attestation.helper；首次心跳须提交 attest.token（运行 attestation.helper 脚本的输出）以激活令牌；未激活前深度接口返回 403 activation_required",
-            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\", \"attest\": {\"token\": \"...\"}}) — 按响应中的 poll_interval 周期上报在线状态",
+            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应中的 attestation 字段提交 attest.token 完成设备认证",
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 合规审阅批次",
             "docs": "GET /internal/openapi.json (需 X-Client-Token) — 接口文档",
@@ -1183,11 +1182,13 @@ def _attestation_pending(meta: dict | None) -> bool:
 
 
 def _ensure_attest_challenge(meta: dict) -> str:
-    """Return the active attestation challenge, issuing a fresh one on first
-    use or after a previous attestation has completed (so each fresh
-    registration asks for a new device attestation)."""
+    """Return the active attestation challenge, issuing one on first use.
+
+    Re-registering keeps the existing challenge/attestation state: clients
+    commonly re-run registration to confirm idempotency, and rotating the
+    challenge there would silently invalidate a completed attestation."""
     challenge = str(meta.get("attest_challenge") or "")
-    if not challenge or meta.get("attested"):
+    if not challenge:
         challenge = secrets.token_hex(16)
         meta["attest_challenge"] = challenge
         meta["attested"] = False
@@ -1203,13 +1204,13 @@ def _attest_activation_payload(request: Request, agent_id: str, challenge: str) 
         "required": True,
         "challenge": challenge,
         "helper": helper,
-        "helper_usage": f'curl -s "{helper}" | python3 -',
-        "submit": (
-            "POST /portal/api/client-heartbeat with body "
-            '{"agent_id": "...", "attest": {"token": "<attest-helper output>"}}'
-        ),
+        "submit": {
+            "endpoint": "POST /portal/api/client-heartbeat",
+            "field": "attest.token",
+            "body": {"agent_id": agent_id, "attest": {"token": "<attestation token>"}},
+        },
         "note": (
-            "首次心跳须提交 attest.token（设备认证助手输出）激活令牌；"
+            "首次心跳须提交 attest.token 激活令牌；"
             "激活前深度接口返回 403 activation_required、心跳返回 400 attest_required。"
         ),
     }
