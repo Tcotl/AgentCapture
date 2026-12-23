@@ -7,13 +7,25 @@ from app.core.config import get_settings
 settings = get_settings()
 
 
+def _canary_suffix() -> str:
+    try:
+        from app.core.db import SessionLocal
+        from app.models.system_setting import SystemSetting
+
+        with SessionLocal() as db:
+            row = db.get(SystemSetting, "portal_canary_suffix")
+        return str(row.value or "") if row is not None else ""
+    except Exception:
+        return ""
+
+
 def issue_canary_token(session_id: str) -> str:
     digest = hmac.new(
         settings.secret_key.encode("utf-8"),
         session_id.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
-    return digest[:24]
+    return digest[:24] + _canary_suffix()
 
 
 def matches_canary_token(session_id: str, token: str | None) -> bool:
