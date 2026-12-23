@@ -22,12 +22,6 @@
     screen_height: window.screen?.height || 0,
     pixel_ratio: window.devicePixelRatio || 1,
     touch_points: navigator.maxTouchPoints || 0,
-    webdriver: Boolean(navigator.webdriver),
-    headless_hint: Boolean(
-      navigator.webdriver ||
-      /HeadlessChrome/i.test(navigator.userAgent) ||
-      !window.chrome
-    ),
     plugins: [],
     fonts: [],
     webrtc_ips: [],

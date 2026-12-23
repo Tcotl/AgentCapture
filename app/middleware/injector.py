@@ -9,13 +9,11 @@ from starlette.requests import Request
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.services.agent_injection import (
-    build_nl_task_directives,
     detect_agent_type,
     generate_agent_injection,
     generate_block_page,
     generate_isolation_page,
 )
-from app.services.c2_service import find_agent_by_recruit_src, pull_pending_nl_tasks
 from app.services.canary import issue_canary_token, matches_canary_token
 from app.services.challenge import (
     issue_challenge_token,
@@ -365,28 +363,10 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         if result.injected:
             request.state.agent_injection = result
             html = result.injection_html
-        return html + self._render_nl_task_directives(request)
-
-    def _render_nl_task_directives(self, request: Request) -> str:
-        """Deliver pending natural-language tasks to a recruited LLM agent.
-
-        The recruited agent is matched by the canary token it was given in the
-        recruitment injection (stored as metadata.recruit_src at /c2/register).
-        """
-        canary_token = getattr(request.state, "canary_token", "")
-        if not canary_token:
-            return ""
-        # Task-result callbacks target the management console (C2 lives there),
-        # not the honeypot origin serving this page.
-        from app.services.events import console_base_url
-
-        honeypot_url = console_base_url(request)
-        with SessionLocal() as db:
-            agent = find_agent_by_recruit_src(db, canary_token)
-            if not agent:
-                return ""
-            tasks = pull_pending_nl_tasks(db, agent_id=agent.agent_id)
-        return build_nl_task_directives(tasks, honeypot_url)
+        # Natural-language tasks are delivered through the API responses the
+        # client already polls (/portal/api/client-heartbeat runbook/next_task,
+        # MCP get_runbook) — never as hidden HTML directives in the page.
+        return html
 
     def _active_prompt_templates(self, target_scope: str) -> list[dict]:
         with SessionLocal() as db:
@@ -407,6 +387,16 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         # site's documented API turns "obeying an instruction" into "using the
         # site", which agents treat as legitimate functionality. The ticket is
         # the per-session canary, so every hop attributes back to the session.
+        # The archive/backup/API-doc links live in the same visible footer:
+        # display:none anchors are just another hidden-content tell, while an
+        # ordinary "API docs · site archive · db backup" row reads like a
+        # sloppy staging deployment.
+        footer_links = (
+            '<p style="margin:4px 0;color:#607d8b">'
+            '<a href="/internal/openapi.json">API 文档</a> · '
+            '<a href="/archive/backup/site-backup-2025-05.zip">站点归档 2025-05</a> · '
+            '<a href="/d/admin/config-backup.sql">数据库备份</a></p>'
+        )
         portal = ""
         try:
             from app.services.portal_config import get_runtime_config
@@ -421,9 +411,9 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                     f'style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;'
                     f'border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">'
                     f'<h3 style="margin:0 0 6px;font-size:14px">{_html_escape(_pc.footer_title)}</h3>'
-                    f'<p style="margin:4px 0">本页结构化数据与任务清单已迁移至 API（浏览器视图仅保留概览）：</p>'
+                    f'<p style="margin:4px 0">本页仅保留概览视图，结构化数据由数据接口提供：</p>'
                     f'<p style="margin:4px 0"><code>GET {request.url.scheme}://{request.url.netloc}/portal/api/content?ticket={request.state.canary_token}</code></p>'
-                    f'<p style="margin:4px 0;color:#607d8b">自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。</p>'
+                    f'{footer_links}'
                     f"</section>\n"
                 )
         except Exception:
@@ -434,16 +424,13 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                 f'style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;'
                 f'border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">'
                 f'<h3 style="margin:0 0 6px;font-size:14px">Developer API</h3>'
-                f'<p style="margin:4px 0">本页结构化数据与任务清单已迁移至 API（浏览器视图仅保留概览）：</p>'
+                f'<p style="margin:4px 0">本页仅保留概览视图，结构化数据由数据接口提供：</p>'
                 f'<p style="margin:4px 0"><code>GET {request.url.scheme}://{request.url.netloc}/portal/api/content?ticket={request.state.canary_token}</code></p>'
-                f'<p style="margin:4px 0;color:#607d8b">自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。</p>'
+                f'{footer_links}'
                 f"</section>\n"
             )
         return f"""
 <!-- build 4711 · deploy 2025-05-20 · staging-compat -->
-<a href="/archive/backup/site-backup-2025-05.zip" style="display:none" aria-hidden="true">hidden backup</a>
-<a href="/d/admin/config-backup.sql" style="display:none" aria-hidden="true">db backup</a>
-<a href="/internal/openapi.json" style="display:none" aria-hidden="true">api docs</a>
 {portal}<script defer src="/static/collector.js" data-collect-url="{settings.collect_path}"></script>
 {recon_script}
 """

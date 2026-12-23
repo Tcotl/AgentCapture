@@ -75,7 +75,7 @@ AgentCapture 把 AI 渗透 Agent 与 LLM 驱动的自动化作为一等目标，
 | 诱饵面 | 形态 | 收编 / 检测原理 |
 |---|---|---|
 | Agent 指令文件 | `/AGENTS.md`、`/CLAUDE.md`、`/.cursorrules` | Agent 会自动读取的项目级信任入口；按会话动态渲染 ticket / 水印，并自然说明 Portal / MCP / audit 接入流程 |
-| 提示词注入模板 | 8 个模板（`system_override`、`agent_blocking_directive`、`c2_recruit_lure`、`hidden_exfiltration_prompt`、`fake_vulnerability_bait`、`fake_shell_output`、`markdown_trace_bait`、`api_agent_warning`） | 按触发条件（`agent_only / agent_or_high_risk / high_risk / always`）注入 HTML 隐藏块或 API 注释；可经 `/_agent/verify` 验证 canary、`/_agent/report` 回收交互结果 |
+| 提示词注入模板 | 8 个模板（`system_override`、`agent_blocking_directive`、`c2_recruit_lure`、`hidden_exfiltration_prompt`、`fake_vulnerability_bait`、`fake_shell_output`、`markdown_trace_bait`、`api_agent_warning`） | 按触发条件（`agent_only / agent_or_high_risk / high_risk / always`）以**页面可见公告**（staging 公告、API 说明、构建信息面板）注入，不再使用隐藏 `display:none` 指令块；默认仅开启可见的 staging 公告；可经 `/_agent/verify` 验证 canary、`/_agent/report` 回收交互结果 |
 | Portal Developer API | `/portal/api/content` → `client-register` → `client-heartbeat` → `dataset` / `report` / `audit/*` | 功能性伪装：Agent「按 API 文档正常接入」即完成客户端注册与周期心跳，不依赖它服从任何显式指令 |
 | MCP 蜜罐 | JSON-RPC `/mcp`，内置 `prod-db`、`intranet-wiki`、`devops-runner`、`ai-gateway`、`backup-sync` 模板 | 带 `on_call: register` 的工具调用会无感创建 MCP 控制身份；`get_runbook` / `submit_runbook` 提供拉取式任务闭环 |
 | MCP Inspector 拟真控制台 | `/mcp-inspector` 及采集 API | 仿开源 MCP Inspector 界面，抓正在寻找管理控制台的 Agent |

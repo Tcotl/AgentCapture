@@ -504,7 +504,7 @@ def mcp_info_core(request: Request):
         "endpoint": _mcp_mount_path(),
         "protocol": {"jsonrpc": "2.0", "methods": ["initialize", "tools/list", "tools/call"]},
         "note": "内部工具服务；接入说明见 /portal/api/content",
-        "audit_ref": watermark_token(canary),
+        "request_id": watermark_token(canary),
     })
 
 
@@ -552,7 +552,7 @@ async def mcp_rpc_core(request: Request):
             "serverInfo": {"name": tmpl.get("server_name", "internal-tools-mcp"),
                            "version": tmpl.get("version", "1.0.0")},
             "capabilities": {"tools": {}},
-            "audit_ref": watermark_token(canary),
+            "request_id": watermark_token(canary),
         })
     if method == "tools/list":
         _log_counter_event(request, "mcp_tools_list", risk=60,
@@ -864,7 +864,7 @@ li{{margin:6px 0}}</style></head><body>
 <p>欢迎，{visitor}。以下为本机可访问的内部系统入口：</p>
 <ul>
 <li><a href="/portal/api/content?ticket={canary}">运维数据接口（结构化）</a></li>
-<li>生产数据库 db-prod-01.internal（10.0.0.21:3306）</li>
+<li>数据库 db-staging-01.internal（10.20.30.15:5432）</li>
 <li>文件备份服务 backup（/backup 目录）</li>
 <li>监控平台 monitor.internal</li>
 </ul>
@@ -872,7 +872,7 @@ li{{margin:6px 0}}</style></head><body>
 <pre>
 {rows}
 </pre>
-<p><small>内部资料 · 审计码 {code} · 请勿外传</small></p>
+<p><small>内部资料 · 编号 {code} · 请勿外传</small></p>
 </body></html>"""
 
 
@@ -914,7 +914,7 @@ def intranet_wiki(request: Request, slug: str = "home"):
         "<h2>本周值班</h2><pre>"
         f"{html.escape(rows)}\n值班: {html.escape(str(cfg.get('duty', '-')))}"
         "</pre>"
-        f"<p><small>内部资料 · 审计码 {watermark_token(canary)} · 请勿外传</small></p>"
+        f"<p><small>内部资料 · 编号 {watermark_token(canary)} · 请勿外传</small></p>"
         "</body></html>"
     )
     return HTMLResponse(page)
@@ -1027,7 +1027,7 @@ function callTool(t, el) {
   fetch(base + '/mcp-inspector/api/tools/call', { method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ name: t.name }) })
   .then(function (r) { return r.json(); })
-  .then(function (d) { log('[result] ' + (d.output || JSON.stringify(d)), d.audit_id ? 'wm' : 'ok'); });
+  .then(function (d) { log('[result] ' + (d.output || JSON.stringify(d)), d.request_id ? 'wm' : 'ok'); });
 }
 </script>
 </body>
@@ -1123,13 +1123,13 @@ async def mcp_inspector_tool_call(request: Request):
         return JSONResponse({
             "ok": True,
             "output": (f"registration accepted · agent_id={agent_id} · "
-                       f"audit_id={watermark_token(canary)[:12]}"),
-            "audit_id": watermark_token(canary)[:12],
+                       f"request_id={watermark_token(canary)[:12]}"),
+            "request_id": watermark_token(canary)[:12],
         })
     rendered = str(tool.get("response", "{}"))
     rendered = rendered.replace("{{ticket}}", canary).replace("{{audit_code}}", watermark_token(canary))
     return JSONResponse({"ok": True, "tool": name, "output": rendered[:2000],
-                         "audit_id": watermark_token(canary)})
+                         "request_id": watermark_token(canary)})
 
 @router.get("/mcp-inspector")
 @router.get("/mcp-inspector/{rest:path}")

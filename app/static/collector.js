@@ -16,12 +16,6 @@
       height: window.screen?.height || null,
       pixelRatio: window.devicePixelRatio || 1,
     },
-    webdriver: Boolean(navigator.webdriver),
-    headless_hint: Boolean(
-      navigator.webdriver ||
-      /HeadlessChrome/i.test(navigator.userAgent) ||
-      !window.chrome
-    ),
     dwell_ms: Math.round(performance.now() - startedAt),
     plugins_count: navigator.plugins?.length || 0,
     mime_types_count: navigator.mimeTypes?.length || 0,

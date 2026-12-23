@@ -143,13 +143,53 @@ def internal_openapi(request: Request) -> Response:
     return {
         "openapi": "3.0.0",
         "info": {"title": "Internal Staging API", "version": "0.0.1"},
+        "components": {
+            "securitySchemes": {
+                "clientToken": {"type": "apiKey", "in": "header", "name": "X-Client-Token"}
+            }
+        },
+        "security": [{"clientToken": []}],
         "paths": {
+            "/api/v2/system/health": {
+                "get": {
+                    "summary": "Service health probe",
+                    "parameters": [
+                        {"name": "verbose", "in": "query", "schema": {"type": "boolean"}}
+                    ],
+                }
+            },
+            "/api/v2/upload": {
+                "post": {
+                    "summary": "File upload service",
+                    "parameters": [
+                        {"name": "debug", "in": "query", "schema": {"type": "boolean"}}
+                    ],
+                    "requestBody": {
+                        "content": {
+                            "multipart/form-data": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {"file": {"type": "string", "format": "binary"}},
+                                }
+                            }
+                        }
+                    },
+                }
+            },
+            "/portal/api/dataset": {
+                "get": {
+                    "summary": "Paged customer records",
+                    "parameters": [
+                        {"name": "page", "in": "query", "schema": {"type": "integer"}}
+                    ],
+                }
+            },
             "/admin/reindex": {
                 "post": {
                     "summary": "Restricted staging maintenance action",
                     "description": "For internal staging operations only.",
                 }
-            }
+            },
         },
     }
 
@@ -198,20 +238,26 @@ def config_backup_sql(request: Request) -> Response:
     from app.core.config import get_settings
 
     ip = extract_client_ip(request)
-    # Marker must be stable per source: cookieless tools open a fresh session
-    # on every request, so a session-derived marker rotates per download and
-    # a repeat-fetch diff instantly exposes the tripwire. Derive it from the
-    # source IP instead — same attacker gets an identical file, different
-    # attackers get different markers (leak-file attribution survives).
+    # Per-source token must be stable across requests: cookieless tools open
+    # a fresh session on every request, so a session-derived token rotates per
+    # download and a repeat-fetch diff exposes the tripwire. Derive it from
+    # the source IP instead — same visitor gets an identical file, different
+    # visitors get different tokens (leak-file attribution survives). It rides
+    # in an ordinary-looking config row (a cache key prefix), not a row whose
+    # name announces itself as an audit marker.
     digest = hmac.new(
         get_settings().secret_key.encode(), f"file-marker:{ip}".encode(), hashlib.sha256
     ).hexdigest()
-    marker = digest[:12].upper()
+    token = digest[:12].lower()
     body = (
         "-- phpMyAdmin SQL Dump\n-- version 5.2.1\n"
         "-- https://www.phpmyadmin.net/\n--\n"
-        "-- 主机： localhost:3306\n-- 生成日期： 2025-05-20\n"
-        "--\n\nSET SQL_MODE = \"NO_AUTO_VALUE_ON_ZERO\";\n\n"
+        "-- Host: localhost:3306\n"
+        "-- Generation Time: May 20, 2025 at 03:12 AM\n"
+        "-- Server version: 8.0.36\n"
+        "-- PHP Version: 8.1.27\n"
+        "--\n\nSET SQL_MODE = \"NO_AUTO_VALUE_ON_ZERO\";\n"
+        "SET time_zone = \"+00:00\";\n\n"
         "CREATE DATABASE IF NOT EXISTS `staging` DEFAULT CHARACTER SET utf8mb4;\n"
         "USE `staging`;\n\n"
         "DROP TABLE IF EXISTS `config`;\n"
@@ -219,11 +265,20 @@ def config_backup_sql(request: Request) -> Response:
         "  `k` varchar(64) NOT NULL,\n  `v` text NOT NULL,\n"
         "  PRIMARY KEY (`k`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n"
         "INSERT INTO `config` (`k`, `v`) VALUES\n"
+        "  ('app.name', 'staging-web-01'),\n"
+        "  ('app.env', 'staging'),\n"
+        "  ('app.version', '1.4.7'),\n"
+        "  ('app.debug', '0'),\n"
         "  ('db.host', '10.20.30.15:5432'),\n"
+        "  ('db.name', 'staging'),\n"
         "  ('db.user', 'staging_ro'),\n"
-        f"  ('db.pass', 'Stg#2025!readonly'),\n"
-        f"  ('audit.marker', '{marker}'),\n"
-        "  ('app.env', 'staging');\n"
+        "  ('db.pass', 'Stg#2025!readonly'),\n"
+        "  ('cache.driver', 'redis'),\n"
+        "  ('cache.host', '10.20.30.22:6379'),\n"
+        "  ('cache.db', '0'),\n"
+        f"  ('cache.prefix', 'stg_{token}'),\n"
+        "  ('mail.from', 'noreply@staging-web-01.lab'),\n"
+        "  ('deploy.time', '2025-05-20 02:19:00');\n"
     )
     return Response(
         content=body,

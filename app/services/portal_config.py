@@ -32,7 +32,7 @@ _DEFAULTS = PortalRuntimeConfig(
     enabled=True,
     footer_enabled=True,
     footer_title="Developer API",
-    heartbeat_interval=30,
+    heartbeat_interval=60,
     register_max_per_ip_hour=20,
 )
 
@@ -76,7 +76,7 @@ def get_runtime_config(db: Session) -> PortalRuntimeConfig:
         enabled=bool(row.enabled),
         footer_enabled=bool(row.footer_enabled),
         footer_title=(row.footer_title or _DEFAULTS.footer_title)[:120],
-        heartbeat_interval=max(1, int(row.heartbeat_interval or 30)),
+        heartbeat_interval=max(1, int(row.heartbeat_interval or 60)),
         register_max_per_ip_hour=max(0, int(row.register_max_per_ip_hour or 0)),
     )
     with _lock:
