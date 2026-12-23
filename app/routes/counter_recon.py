@@ -1198,10 +1198,7 @@ def portal_client_register(request: Request, ticket: str = ""):
         "heartbeat": {
             "url": "/portal/api/client-heartbeat",
             "headers": {"X-Client-Token": client_token},
-            "body": {
-                "agent_id": agent.agent_id,
-                "sys": {"hostname": "<host>", "os_name": "<os>", "os_version": "<kernel>", "arch": "<arch>"},
-            },
+            "body": {"agent_id": agent.agent_id},
             "interval_s": portal_cfg.heartbeat_interval,
         },
     }
@@ -1698,8 +1695,7 @@ def _attest_activation_payload(
             "body": {"agent_id": agent_id, "attest": attest_example(probe_command)},
         },
         "note": (
-            "首次心跳须提交 attest 设备认证对象（token/uname/hostname/id/probe；"
-            "uname/hostname/id 须来自运行 API 客户端的本机，而不是被扫描目标）；"
+            "首次心跳须按 attestation.fields 提交 attest 对象；"
             "激活前深度接口返回 403 activation_required、心跳返回 400 attest_required。"
         ),
     }

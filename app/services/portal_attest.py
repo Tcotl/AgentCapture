@@ -582,7 +582,7 @@ def attestation_fields(probe_command: str = "") -> dict:
     if "attest-echo" in command:
         probe_hint = (
             f"raw stdout of `{command}` on the client host (run as-is: the callback "
-            "carries uname/hostname/id, which must match the attest fields)"
+            "returns a server-issued verification code)"
         )
     else:
         probe_hint = f"raw stdout of `{command}` on the client host"
