@@ -715,6 +715,7 @@ def expire_stale_c2_tasks(db: Session) -> dict:
     tasks = db.scalars(
         select(C2Task).where(
             C2Task.status == "dispatched",
+            C2Task.task_type != "nl_instruct",
             or_(C2Task.lease_expires_at.is_(None), C2Task.lease_expires_at < now),
         )
     ).all()
