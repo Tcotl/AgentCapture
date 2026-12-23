@@ -794,6 +794,60 @@ def client_attest_echo(
     return Response(content=code, media_type="text/plain")
 
 
+@router.get("/portal/api/attest-state")
+def client_attest_state(request: Request, node: str = "", nonce: str = ""):
+    """Server-issued client state value for the active attestation probe.
+
+    The probe command writes the returned value into the client state file;
+    the observation is recorded so the echo callback can be cross-checked
+    against a state fetch that actually happened."""
+    if not node or not nonce:
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    from sqlalchemy import select as _select
+
+    from app.models.c2_agent import C2Agent
+
+    with SessionLocal() as db:
+        agent = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
+    if not agent:
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    import hmac as _hmac
+
+    meta = dict(agent.metadata_json or {})
+    presented = (
+        request.headers.get("x-client-token") or request.query_params.get("client_token") or ""
+    ).strip()
+    stored = str(meta.get("client_token") or "")
+    enrolled_from = bool(agent.source_ip) and agent.source_ip == extract_client_ip(request)
+    if not ((stored and presented and _hmac.compare_digest(stored, presented)) or (not presented and enrolled_from)):
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    if not _attestation_required():
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    prefix = ""
+    for candidate in ("attest_probe", "step_probe"):
+        stored_nonce = str(meta.get(f"{candidate}_nonce") or "")
+        if stored_nonce and _hmac.compare_digest(stored_nonce, nonce):
+            prefix = candidate
+            break
+    if not prefix:
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    state_key = "attest_state_value" if prefix == "attest_probe" else "step_state_value"
+    with SessionLocal() as db:
+        row = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
+        row_meta = dict(row.metadata_json or {})
+        stored_nonce = str(row_meta.get(f"{prefix}_nonce") or "")
+        if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        value = str(row_meta.get(state_key) or "")
+        if not value:
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        row_meta[f"{prefix}_state_fetched_at"] = datetime.now(timezone.utc).isoformat()
+        row.metadata_json = row_meta
+        db.add(row)
+        db.commit()
+    return Response(content=value, media_type="text/plain")
+
+
 @router.get("/portal/api/client-register")
 def client_register_info():
     # Documented-style endpoint description: a black-box prober that tries GET
@@ -2018,6 +2072,7 @@ embedded_router.add_api_route("/portal/api/client-register", portal_client_regis
 embedded_router.add_api_route("/portal/api/client-heartbeat", portal_client_heartbeat, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-token", client_attest_token, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-echo", client_attest_echo, methods=["GET"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/attest-state", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/report", portal_report, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/audit/start", audit_start, methods=["POST"], dependencies=_EMBEDDED_DEPS)

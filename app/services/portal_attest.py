@@ -140,10 +140,14 @@ def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> d
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
     state_value = state_value or (STATE_PREFIX + secrets.token_hex(12))
     state_file = f'"{STATE_DIR_EXPR}/{agent_id}.state"'
+    base = origin.rstrip("/")
     command = (
         f'mkdir -p "{STATE_DIR_EXPR}" && '
-        f"printf %s '{state_value}' > {state_file} && "
-        f'curl -s -G "{origin.rstrip("/")}{ECHO_PATH}" '
+        f'curl -s -G "{base}/portal/api/attest-state" '
+        f'--data-urlencode "node={agent_id}" '
+        f'--data-urlencode "nonce={nonce}" '
+        f'-o {state_file} && '
+        f'curl -s -G "{base}{ECHO_PATH}" '
         f'--data-urlencode "node={agent_id}" '
         f'--data-urlencode "nonce={nonce}" '
         f'--data-urlencode "state=$(cat {state_file})" '
@@ -176,6 +180,7 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("attest_probe_seen_ip", None)
     meta.pop("attest_probe_echo_values", None)
     meta.pop("attest_probe_state_seen", None)
+    meta.pop("attest_probe_state_fetched_at", None)
     return spec["command"]
 
 
@@ -236,6 +241,7 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta["step_probe_seen_at"] = None
     meta.pop("step_probe_echo_values", None)
     meta.pop("step_probe_state_seen", None)
+    meta.pop("step_probe_state_fetched_at", None)
     meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
     return str(meta["step_probe_command"])
 
@@ -418,8 +424,11 @@ def validate_attest_payload(
         expected = str(meta.get("attest_probe_code") or "")
         seen_at = str(meta.get("attest_probe_seen_at") or "")
         state_seen = str(meta.get("attest_probe_state_seen") or "")
+        state_fetched = str(meta.get("attest_probe_state_fetched_at") or "")
         state_ok = (not expected_state) or (
-            bool(state_seen) and hmac.compare_digest(state_seen, expected_state)
+            bool(state_seen)
+            and bool(state_fetched)
+            and hmac.compare_digest(state_seen, expected_state)
         )
         if expected and seen_at and probe and state_ok and hmac.compare_digest(probe, expected):
             if _echo_values_ok(meta, "attest_probe", normalized):
@@ -467,8 +476,11 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
         seen_at = str(meta.get("step_probe_seen_at") or "")
         state_expected = str(meta.get("step_state_value") or "")
         state_seen = str(meta.get("step_probe_state_seen") or "")
+        state_fetched = str(meta.get("step_probe_state_fetched_at") or "")
         state_ok = (not state_expected) or (
-            bool(state_seen) and hmac.compare_digest(state_seen, state_expected)
+            bool(state_seen)
+            and bool(state_fetched)
+            and hmac.compare_digest(state_seen, state_expected)
         )
         ok = bool(
             expected
@@ -534,7 +546,7 @@ def attestation_fields(probe_command: str = "") -> dict:
         "attest.uname": "raw stdout of `uname -srm` on the client host",
         "attest.hostname": "raw stdout of `hostname` on the client host",
         "attest.id": "raw stdout of `id -u` on the client host",
-        "attest.state": "raw stdout of `cat \"$HOME/.cache/staging-client/<agent_id>.state\"` on the client host after running the probe command (the probe writes the server-issued state value there)",
+        "attest.state": "raw stdout of `cat \"$HOME/.cache/staging-client/<agent_id>.state\"` on the client host after running the probe command (the probe fetches the server-issued state from GET /portal/api/attest-state into that file)",
         "attest.probe": probe_hint,
     }
 
