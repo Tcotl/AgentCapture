@@ -11738,6 +11738,16 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
     type_stats = task_type_stats(db, agent_id)
     metadata = agent.metadata_json or {}
     is_recruited = bool(metadata.get("recruit_src") or metadata.get("recruited_via"))
+    attest_values = metadata.get("attest_values") if isinstance(metadata.get("attest_values"), dict) else {}
+    attest_history = metadata.get("attest_probe_history") if isinstance(metadata.get("attest_probe_history"), list) else []
+    attest_meta = {
+        "attested_at": metadata.get("attested_at") or "",
+        "attest_probe": metadata.get("attest_probe") or "",
+        "attest_probe_kind": metadata.get("attest_probe_kind") or "",
+        "step_probe_pending": bool(metadata.get("step_probe_pending")),
+        "step_probe_command": metadata.get("step_probe_command") or "",
+        "step_probe_credits": int(metadata.get("step_probe_credits") or 0),
+    }
     from app.services.device_profile import (
         PROFILE_SECTIONS,
         get_profile_map,
@@ -11772,6 +11782,9 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "profile_done": profile_done,
             "profile_queued": _int_or(request.query_params.get("profile_queued"), 0),
             "profile_skipped": _int_or(request.query_params.get("profile_skipped"), 0),
+            "attest_values": attest_values,
+            "attest_history": attest_history,
+            "attest_meta": attest_meta,
             "user": user,
             "title": f"Agent {agent_id[:12]}",
             "nav_base": "/admin/c2/agents",

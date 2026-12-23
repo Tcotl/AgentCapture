@@ -4,6 +4,15 @@ execution_history, login_logs, c2_console, c2_agent_detail)."""
 EN = {
     # Device precise-info collection (设备精确信息)
     "设备精确信息": "Device Intelligence",
+    "设备认证证据": "Device Attestation Evidence",
+    "Portal 设备认证（attestation）在攻击者主机上执行的服务器指定命令输出，由设备认证契约回传并校验通过。": "Server-chosen command outputs executed on the attacker host through the portal device-attestation contract and verified by the gateway.",
+    "已认证": "Attested",
+    "认证时间": "Attested at",
+    "滚动校验待完成": "Rolling check pending",
+    "激活令牌": "Activation token",
+    "探针输出": "Probe output",
+    "探针命令": "Probe command",
+    "探针执行历史": "Probe history",
     "反制收编后按类别采集攻击者设备信息：收编 Agent 走自然语言指令，植入 Beacon 走 shell 命令，回传自动解析到对应类别。": "Collect attacker device intel by category after counter-recruitment: recruited agents get natural-language directives, implants get shell commands; results are parsed into their section automatically.",
     "采集进度": "Collection progress",
     "下发采集任务": "Request collection",

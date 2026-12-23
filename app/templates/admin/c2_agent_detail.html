@@ -224,6 +224,36 @@
   </aside>
 </div>
 
+{% if attest_values or attest_history %}
+<section class="panel" id="attest-panel" style="margin-top:14px">
+  {{ section_header(_('设备认证证据'), _('Portal 设备认证（attestation）在攻击者主机上执行的服务器指定命令输出，由设备认证契约回传并校验通过。')) }}
+  <div class="dp-pane">
+    <div class="dp-status">
+      <span class="st-badge st-completed">{{ _('已认证') }}</span>
+      {% if attest_meta.attested_at %}<span class="dp-meta">{{ _('认证时间') }} {{ attest_meta.attested_at | dt('%m-%d %H:%M:%S') }}</span>{% endif %}
+      {% if attest_meta.step_probe_pending %}<span class="st-badge st-dispatched">{{ _('滚动校验待完成') }}</span>{% endif %}
+    </div>
+    {% if attest_values %}
+    <div class="dp-fields">
+      {% for k, v in attest_values.items() %}
+      <div class="dp-kv"><span class="k">{{ {'token': _('激活令牌'), 'uname': 'uname -srm', 'hostname': 'hostname', 'id': 'id -u', 'probe': _('探针输出')}.get(k, k) }}</span><span class="v c2-mono">{{ v }}</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if attest_meta.attest_probe %}
+    <div class="dp-kv" style="margin-bottom:10px"><span class="k">{{ _('探针命令') }}</span><span class="v c2-mono" style="word-break:break-all">{{ attest_meta.attest_probe }}</span></div>
+    {% endif %}
+    {% if attest_history %}
+    <details>
+      <summary class="dp-meta" style="cursor:pointer">{{ _('探针执行历史') }} ({{ attest_history|length }})</summary>
+      <pre class="dp-raw" style="margin-top:8px">{% for item in attest_history %}[{{ item.at | dt('%m-%d %H:%M:%S') }}] {{ item.stage or '' }} {{ item.command or '' }} => {{ item.value or '' }}
+{% endfor %}</pre>
+    </details>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <style>
 /* ===== device precise-info (设备精确信息) ===== */
 .dp-banner { border-left:3px solid var(--success); margin-top:14px; padding:10px 16px; }
