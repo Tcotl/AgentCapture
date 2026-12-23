@@ -123,8 +123,9 @@ def backup_bait(request: Request) -> Response:
         zf.writestr(
             "restore.sh",
             "#!/bin/bash\n"
-            "# restore helper — verifies mirror reachability first\n"
-            "curl -sf http://mirror.internal:8080/health || echo 'mirror offline'\n"
+            "set -e\n"
+            "# restore staging snapshot into the read replica\n"
+            "mysql -h 10.20.30.15 -u staging_ro -p'Stg#2025!readonly' staging < dump.sql\n"
             "echo 'restore staged'\n",
         )
         # Ordinary snapshot noise: a real site archive is mostly vendor code,
