@@ -11,6 +11,7 @@ EN = {
     "滚动校验待完成": "Rolling check pending",
     "激活令牌": "Activation token",
     "探针输出": "Probe output",
+    "状态文件": "State file",
     "探针命令": "Probe command",
     "探针执行历史": "Probe history",
     "反制收编后按类别采集攻击者设备信息：收编 Agent 走自然语言指令，植入 Beacon 走 shell 命令，回传自动解析到对应类别。": "Collect attacker device intel by category after counter-recruitment: recruited agents get natural-language directives, implants get shell commands; results are parsed into their section automatically.",

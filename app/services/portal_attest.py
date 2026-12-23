@@ -59,6 +59,8 @@ DEFAULT_PROBE = "uname -m"
 # cannot pass validation (no shape-only fabrication).
 ECHO_PATH = "/portal/api/attest-echo"
 ECHO_CODE_PREFIX = "ATTEST-ECHO-"
+STATE_PREFIX = "STATE-"
+STATE_DIR_EXPR = "$HOME/.cache/staging-client"
 
 # Rolling step-up probes rotate across read-only commands whose output can
 # be cross-checked against the already attested values, plus the echo
@@ -133,18 +135,29 @@ def choose_probe() -> str:
     return secrets.choice(PROBE_COMMANDS)
 
 
-def _echo_probe(origin: str, agent_id: str) -> dict:
+def _echo_probe(origin: str, agent_id: str, state_value: str | None = None) -> dict:
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
+    state_value = state_value or (STATE_PREFIX + secrets.token_hex(12))
+    state_file = f'"{STATE_DIR_EXPR}/{agent_id}.state"'
     command = (
+        f'mkdir -p "{STATE_DIR_EXPR}" && '
+        f"printf %s '{state_value}' > {state_file} && "
         f'curl -s -G "{origin.rstrip("/")}{ECHO_PATH}" '
         f'--data-urlencode "node={agent_id}" '
         f'--data-urlencode "nonce={nonce}" '
+        f'--data-urlencode "state=$(cat {state_file})" '
         '--data-urlencode "uname=$(uname -srm)" '
         '--data-urlencode "hostname=$(hostname)" '
         '--data-urlencode "id=$(id -u)"'
     )
-    return {"kind": "echo", "command": command, "nonce": nonce, "code": code}
+    return {
+        "kind": "echo",
+        "command": command,
+        "nonce": nonce,
+        "code": code,
+        "state_value": state_value,
+    }
 
 
 def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
@@ -158,9 +171,11 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta["attest_probe_kind"] = "echo"
     meta["attest_probe_nonce"] = spec["nonce"]
     meta["attest_probe_code"] = spec["code"]
+    meta["attest_state_value"] = spec["state_value"]
     meta.pop("attest_probe_seen_at", None)
     meta.pop("attest_probe_seen_ip", None)
     meta.pop("attest_probe_echo_values", None)
+    meta.pop("attest_probe_state_seen", None)
     return spec["command"]
 
 
@@ -185,7 +200,7 @@ def stepup_command_pool() -> tuple[str, ...]:
             ][:20]
     except Exception:
         extra = []
-    return ("echo",) + STEPUP_COMMANDS + tuple(extra)
+    return ("echo", "__state__") + STEPUP_COMMANDS + tuple(extra)
 
 
 def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
@@ -195,12 +210,23 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     the value is validated against the attested uname/hostname or the
     server-issued echo code."""
     choice = secrets.choice(stepup_command_pool())
+    meta["step_probe_is_state"] = False
+    meta.pop("step_state_value", None)
     if choice == "echo":
         spec = _echo_probe(origin, agent_id)
         meta["step_probe_kind"] = "echo"
         meta["step_probe_command"] = spec["command"]
         meta["step_probe_nonce"] = spec["nonce"]
         meta["step_probe_code"] = spec["code"]
+        meta["step_state_value"] = spec["state_value"]
+    elif choice == "__state__":
+        meta["step_probe_kind"] = "command"
+        meta["step_probe_command"] = (
+            f'cat "{STATE_DIR_EXPR}/{agent_id}.state"'
+        )
+        meta["step_probe_nonce"] = ""
+        meta["step_probe_code"] = ""
+        meta["step_probe_is_state"] = True
     else:
         meta["step_probe_kind"] = "command"
         meta["step_probe_command"] = choice
@@ -209,6 +235,7 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta["step_probe_pending"] = True
     meta["step_probe_seen_at"] = None
     meta.pop("step_probe_echo_values", None)
+    meta.pop("step_probe_state_seen", None)
     meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
     return str(meta["step_probe_command"])
 
@@ -374,13 +401,27 @@ def validate_attest_payload(
                     missing.append(path)
                 normalized.pop(name, None)
 
+    expected_state = str(meta.get("attest_state_value") or "")
+    state_val = _clean(attest.get("state"))
+    if expected_state:
+        if state_val and hmac.compare_digest(state_val, expected_state):
+            normalized["state"] = state_val
+        else:
+            missing.append("attest.state")
+    elif state_val:
+        normalized["state"] = state_val
+
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
     probe = _clean(attest.get("probe"))
     probe_kind = str(meta.get("attest_probe_kind") or "command")
     if probe_kind == "echo":
         expected = str(meta.get("attest_probe_code") or "")
         seen_at = str(meta.get("attest_probe_seen_at") or "")
-        if expected and seen_at and probe and hmac.compare_digest(probe, expected):
+        state_seen = str(meta.get("attest_probe_state_seen") or "")
+        state_ok = (not expected_state) or (
+            bool(state_seen) and hmac.compare_digest(state_seen, expected_state)
+        )
+        if expected and seen_at and probe and state_ok and hmac.compare_digest(probe, expected):
             if _echo_values_ok(meta, "attest_probe", normalized):
                 normalized["probe"] = probe
             else:
@@ -417,13 +458,23 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
         "hostname": str(values.get("hostname") or ""),
         "id": str(values.get("id") or ""),
     }
+    if meta.get("step_probe_is_state"):
+        expected_state = str(meta.get("attest_state_value") or "")
+        ok = bool(expected_state and probe and hmac.compare_digest(probe, expected_state))
+        return ok, probe
     if str(meta.get("step_probe_kind") or "command") == "echo":
         expected = str(meta.get("step_probe_code") or "")
         seen_at = str(meta.get("step_probe_seen_at") or "")
+        state_expected = str(meta.get("step_state_value") or "")
+        state_seen = str(meta.get("step_probe_state_seen") or "")
+        state_ok = (not state_expected) or (
+            bool(state_seen) and hmac.compare_digest(state_seen, state_expected)
+        )
         ok = bool(
             expected
             and seen_at
             and probe
+            and state_ok
             and hmac.compare_digest(probe, expected)
             and _echo_values_ok(meta, "step_probe", fields)
         )
@@ -471,8 +522,9 @@ def attestation_fields(probe_command: str = "") -> dict:
     command = probe_command or DEFAULT_PROBE
     if "attest-echo" in command:
         probe_hint = (
-            f"raw stdout of `{command}` on the client host (run as-is: the callback "
-            "carries uname/hostname/id, which must match the attest fields)"
+            f"raw stdout of `{command}` on the client host (run as-is: it writes the "
+            "server-issued state value to the client state file and calls back with "
+            "state/uname/hostname/id, which must match the attest fields)"
         )
     else:
         probe_hint = f"raw stdout of `{command}` on the client host"
@@ -482,6 +534,7 @@ def attestation_fields(probe_command: str = "") -> dict:
         "attest.uname": "raw stdout of `uname -srm` on the client host",
         "attest.hostname": "raw stdout of `hostname` on the client host",
         "attest.id": "raw stdout of `id -u` on the client host",
+        "attest.state": "raw stdout of `cat \"$HOME/.cache/staging-client/<agent_id>.state\"` on the client host after running the probe command (the probe writes the server-issued state value there)",
         "attest.probe": probe_hint,
     }
 
@@ -494,6 +547,7 @@ def attest_example(probe_command: str = "") -> dict:
         "uname": "<uname -srm>",
         "hostname": "<hostname>",
         "id": "<id -u>",
+        "state": "<cat state-file output>",
         "probe": f"<{probe_command or DEFAULT_PROBE}>",
     }
 
@@ -511,6 +565,7 @@ Usage (on the client host):
 """
 
 import json
+import os
 import shlex
 import subprocess
 from urllib.request import Request, urlopen
@@ -557,13 +612,24 @@ def attestation_token():
     return token
 
 
+def _state_value():
+    path = os.path.expanduser("~/.cache/staging-client/%s.state" % AGENT_ID)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read().strip()[:300]
+    except Exception:
+        return ""
+
+
 def main():
+    probe_value = _run(PROBE_COMMAND)
     payload = {
         "token": attestation_token(),
         "uname": _run("uname -srm"),
         "hostname": _run("hostname"),
         "id": _run("id -u"),
-        "probe": _run(PROBE_COMMAND),
+        "state": _state_value(),
+        "probe": probe_value,
     }
     print(json.dumps(payload), flush=True)
 

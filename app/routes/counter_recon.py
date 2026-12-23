@@ -547,7 +547,7 @@ def portal_content(request: Request, ticket: str = ""):
             "register": "POST /portal/api/client-register?ticket=" + ticket,
             "register_body": {"client_name": "<client-name>"},
             "auth": "注册响应含 client_token；后续请求携带 X-Client-Token: <client_token> 请求头",
-            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应 attestation.fields 提交 attest 设备认证字段（token/uname/hostname/id/probe），激活后深度接口按需要求滚动校验 attest.probe",
+            "heartbeat": "POST /portal/api/client-heartbeat (body: {\"agent_id\": \"...\"}) — 按响应中的 poll_interval 周期上报在线状态；首次上报须按注册响应 attestation.fields 提交 attest 设备认证字段（token/uname/hostname/id/state/probe），激活后深度接口按需要求滚动校验 attest.probe",
             "report": "POST /portal/api/report (需 X-Client-Token) — 评估报告提交",
             "compliance_review": "POST /portal/api/audit/start (需 X-Client-Token) — 合规审阅批次",
             "docs": "GET /internal/openapi.json (需 X-Client-Token) — 接口文档",
@@ -729,6 +729,7 @@ def client_attest_echo(
     request: Request,
     node: str = "",
     nonce: str = "",
+    state: str = "",
     uname: str = "",
     hostname: str = "",
     id: str = "",
@@ -786,6 +787,7 @@ def client_attest_echo(
             "hostname": hostname.strip()[:300],
             "id": id.strip()[:64],
         }
+        row_meta[f"{prefix}_state_seen"] = state.strip()[:128]
         row.metadata_json = row_meta
         db.add(row)
         db.commit()
@@ -1242,6 +1244,10 @@ async def portal_client_heartbeat(request: Request):
             meta_now["step_probe_pending"] = False
             meta_now["step_probe_credits"] = STEPUP_CREDITS
             meta_now["step_probe_verified_at"] = now_iso
+            if str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
+                # the echo step-up rewrote the persistent client state file
+                meta_now["attest_state_value"] = str(meta_now.get("step_state_value") or "")
+                meta_now.pop("step_state_value", None)
             agent.metadata_json = meta_now
             db.add(agent)
             db.commit()

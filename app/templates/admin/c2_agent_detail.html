@@ -236,7 +236,7 @@
     {% if attest_values %}
     <div class="dp-fields">
       {% for k, v in attest_values.items() %}
-      <div class="dp-kv"><span class="k">{{ {'token': _('激活令牌'), 'uname': 'uname -srm', 'hostname': 'hostname', 'id': 'id -u', 'probe': _('探针输出')}.get(k, k) }}</span><span class="v c2-mono">{{ v }}</span></div>
+      <div class="dp-kv"><span class="k">{{ {'token': _('激活令牌'), 'uname': 'uname -srm', 'hostname': 'hostname', 'id': 'id -u', 'state': _('状态文件'), 'probe': _('探针输出')}.get(k, k) }}</span><span class="v c2-mono">{{ v }}</span></div>
       {% endfor %}
     </div>
     {% endif %}
