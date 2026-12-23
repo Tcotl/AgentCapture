@@ -233,9 +233,14 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     Rotates between cross-checkable read-only commands and the echo callback;
     the value is validated against the attested uname/hostname or the
     server-issued echo code."""
-    first_step = int(meta.get("step_probe_count") or 0) == 0
-    choice = "echo" if first_step else secrets.choice(stepup_command_pool())
-    meta["step_probe_count"] = int(meta.get("step_probe_count") or 0) + 1
+    step_count = int(meta.get("step_probe_count") or 0)
+    if step_count == 0:
+        choice = "echo"  # first step-up writes a fresh client state file
+    elif step_count == 1:
+        choice = "__state__"  # then verify the written state persists
+    else:
+        choice = secrets.choice(stepup_command_pool())
+    meta["step_probe_count"] = step_count + 1
     meta["step_probe_is_state"] = False
     meta.pop("step_state_value", None)
     if choice == "echo":

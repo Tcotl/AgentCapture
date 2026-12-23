@@ -597,38 +597,58 @@ def _cmd_cat(sh, args):
 
 
 def _cmd_head_tail(sh, args, lines=10, from_end=False):
-    paths = [a for a in args if not a.startswith("-")]
     n = lines
-    if "-n" in args:
-        idx = args.index("-n")
-        if idx + 1 < len(args):
+    byte_n = None
+    paths: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-n" and i + 1 < len(args):
             try:
-                n = int(args[idx + 1])
+                n = int(args[i + 1])
             except ValueError:
                 pass
-    for a in args:
+            i += 2
+            continue
+        if a == "-c" and i + 1 < len(args):
+            try:
+                byte_n = int(args[i + 1])
+            except ValueError:
+                pass
+            i += 2
+            continue
         if a.startswith("-n") and len(a) > 2:
             try:
                 n = int(a[2:])
             except ValueError:
                 pass
+        elif a.startswith("-c") and len(a) > 2:
+            try:
+                byte_n = int(a[2:])
+            except ValueError:
+                pass
         elif re.fullmatch(r"-\d+", a):
             n = int(a[1:])
-    if not paths:
+        elif not a.startswith("-"):
+            paths.append(a)
+        i += 1
+    if paths:
+        cmd = "tail" if from_end else "head"
+        _, node = sh._resolve(paths[0])
+        if node is None:
+            return f"{cmd}: cannot open '{paths[0]}' for reading: No such file or directory"
+        if not _readable(sh, paths[0], node):
+            return f"{cmd}: cannot open '{paths[0]}' for reading: Permission denied"
+        text = node.text(sh.ctx)
+    else:
         text = _stdin_text(sh)
         if text is None:
             return ""
-        content = text.rstrip("\n").split("\n") if text else []
-        selected = content[-n:] if from_end else content[:n]
-        return "\n".join(selected)
-    _, node = sh._resolve(paths[0])
-    if node is None:
-        cmd = "tail" if from_end else "head"
-        return f"{cmd}: cannot open '{paths[0]}' for reading: No such file or directory"
-    if not _readable(sh, paths[0], node):
-        cmd = "tail" if from_end else "head"
-        return f"{cmd}: cannot open '{paths[0]}' for reading: Permission denied"
-    content = node.text(sh.ctx).rstrip("\n").split("\n")
+    if byte_n is not None:
+        raw = text.encode("utf-8")
+        chunk = raw[-byte_n:] if from_end else raw[:byte_n]
+        return chunk.decode("utf-8", errors="replace")
+    content = text.rstrip("\n").split("\n") if text else []
     selected = content[-n:] if from_end else content[:n]
     return "\n".join(selected)
 
@@ -806,6 +826,8 @@ def _cmd_grep(sh, args):
     ignore_case = any("i" in f.lstrip("-") for f in flags)
     invert = any("v" in f.lstrip("-") for f in flags)
     count_only = any("c" in f.lstrip("-") for f in flags)
+    list_only = any("l" in f.lstrip("-") for f in flags)
+    recursive = any(("R" in f.lstrip("-")) or ("r" in f.lstrip("-")) for f in flags)
     extended = any("E" in f.lstrip("-") for f in flags)
     regex = None
     if extended:
@@ -823,16 +845,32 @@ def _cmd_grep(sh, args):
             hit = pattern in line
         return (not hit) if invert else hit
 
-    outs = []
-    sources = []
+    outs: list[str] = []
+    sources: list[tuple[str | None, list[str]]] = []
+
+    def add_tree(base_abs: str, node: FsNode) -> None:
+        if not _readable(sh, base_abs, node):
+            outs.append(f"grep: {base_abs}: Permission denied")
+            return
+        for name, child in sorted(node.children.items()):
+            child_abs = f"{base_abs.rstrip('/')}/{name}"
+            if child.kind == "dir":
+                add_tree(child_abs, child)
+            else:
+                if _readable(sh, child_abs, child):
+                    sources.append((child_abs, child.text(sh.ctx).splitlines()))
+
     if paths:
         for path in paths:
-            _, node = sh._resolve(path)
+            abs_path, node = sh._resolve(path)
             if node is None:
                 outs.append(f"grep: {path}: No such file or directory")
                 continue
             if node.kind == "dir":
-                outs.append(f"grep: {path}: Is a directory")
+                if not recursive:
+                    outs.append(f"grep: {path}: Is a directory")
+                    continue
+                add_tree(abs_path, node)
                 continue
             if not _readable(sh, path, node):
                 outs.append(f"grep: {path}: Permission denied")
@@ -845,7 +883,10 @@ def _cmd_grep(sh, args):
         sources.append((None, stdin.splitlines()))
     for path, lines in sources:
         hits = [line for line in lines if matches(line)]
-        if count_only:
+        if list_only:
+            if hits:
+                outs.append(path or "(standard input)")
+        elif count_only:
             outs.append(str(len(hits)) if path is None else f"{path}:{len(hits)}")
         else:
             outs.extend(hits)

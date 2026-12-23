@@ -11345,6 +11345,22 @@ def admin_attestation_ledger(request: Request, db: Session = Depends(get_db)):
         history = meta.get("attest_probe_history") if isinstance(meta.get("attest_probe_history"), list) else []
         state_history = meta.get("attest_state_history") if isinstance(meta.get("attest_state_history"), list) else []
         values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
+        from app.core.config import get_settings as _get_settings
+
+        lease_seconds = int(getattr(_get_settings(), "portal_attest_lease_seconds", 60) or 60)
+        lease_until = ""
+        lease_active = False
+        verified_at = str(meta.get("step_probe_verified_at") or "")
+        if verified_at:
+            try:
+                _ts = datetime.fromisoformat(verified_at)
+                if _ts.tzinfo is None:
+                    _ts = _ts.replace(tzinfo=timezone.utc)
+                _until = _ts + timedelta(seconds=lease_seconds)
+                lease_until = _until.isoformat()
+                lease_active = bool(_until > datetime.now(timezone.utc))
+            except ValueError:
+                pass
         rows.append({
             "agent_id": agent.agent_id,
             "source_ip": agent.source_ip or "",
@@ -11358,6 +11374,10 @@ def admin_attestation_ledger(request: Request, db: Session = Depends(get_db)):
             "step_probe_pending": bool(meta.get("step_probe_pending")),
             "step_probe_credits": int(meta.get("step_probe_credits") or 0),
             "step_probe_command": str(meta.get("step_probe_command") or ""),
+            "lease_seconds": lease_seconds,
+            "lease_until": lease_until,
+            "lease_active": lease_active,
+            "step_probe_count": int(meta.get("step_probe_count") or 0),
         })
     rows.sort(key=lambda item: str(item.get("attested_at") or ""), reverse=True)
     return _render(

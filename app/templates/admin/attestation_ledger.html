@@ -33,8 +33,9 @@
             {% endif %}
           </td>
           <td style="font-size:11.5px">
-            {% if r.step_probe_pending %}<span class="badge badge-warning">{{ _('待完成 step-up') }}</span>{% else %}<span class="badge badge-success">{{ _('已认证') }}</span>{% endif %}
-            <div class="muted">{{ _('credits') }} {{ r.step_probe_credits }}</div>
+            {% if r.step_probe_pending %}<span class="badge badge-warning">{{ _('待完成 step-up') }}</span>{% elif r.lease_active %}<span class="badge badge-success">{{ _('租约有效') }}</span>{% else %}<span class="badge">{{ _('租约过期') }}</span>{% endif %}
+            <div class="muted">{{ _('credits') }} {{ r.step_probe_credits }} · {{ _('步骤') }} {{ r.step_probe_count }}</div>
+            {% if r.lease_until %}<div class="muted">{{ _('租约至') }} {{ r.lease_until | dt('%H:%M:%S') }} ({{ r.lease_seconds }}s)</div>{% endif %}
             {% if r.step_probe_command %}<div class="att-mono" style="font-size:10.5px" title="{{ r.step_probe_command }}">{{ r.step_probe_command[:32] }}…</div>{% endif %}
           </td>
         </tr>
