@@ -973,6 +973,8 @@ def client_attest_state(request: Request, node: str = "", nonce: str = ""):
         if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
             return JSONResponse({"detail": "not found"}, status_code=404)
         value = str(row_meta.get(state_key) or "")
+        if not value and prefix == "attest_probe":
+            value = str(row_meta.get("attest_storage_text") or "")
         if not value:
             return JSONResponse({"detail": "not found"}, status_code=404)
         row_meta[f"{prefix}_state_fetched_at"] = datetime.now(timezone.utc).isoformat()
@@ -1081,12 +1083,23 @@ async def client_storage_upload(request: Request):
         return JSONResponse({"detail": "not found"}, status_code=404)
     if not _attestation_required():
         return JSONResponse({"detail": "not found"}, status_code=404)
-    if str(meta.get("step_probe_kind") or "") != "storage":
+    step_storage = str(meta.get("step_probe_kind") or "") == "storage"
+    initial_storage = bool(meta.get("attest_storage_text"))
+    stored_nonce = ""
+    if step_storage:
+        stored_nonce = str(meta.get("step_probe_nonce") or "")
+    if step_storage and stored_nonce and _hmac.compare_digest(stored_nonce, nonce):
+        prefix = "step"
+    elif initial_storage:
+        stored_nonce = str(meta.get("attest_probe_nonce") or "")
+        if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        prefix = "attest"
+    else:
         return JSONResponse({"detail": "not found"}, status_code=404)
-    stored_nonce = str(meta.get("step_probe_nonce") or "")
-    if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
-        return JSONResponse({"detail": "not found"}, status_code=404)
-    expected = str(meta.get("step_storage_text") or "")
+    expected = str(
+        meta.get("step_storage_text" if prefix == "step" else "attest_storage_text") or ""
+    )
     content = ""
     filename = ""
     if hasattr(uploaded, "read"):
@@ -1108,7 +1121,11 @@ async def client_storage_upload(request: Request):
     with SessionLocal() as db:
         row = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
         row_meta = dict(row.metadata_json or {})
-        row_meta["step_probe_storage_upload_at"] = datetime.now(timezone.utc).isoformat()
+        upload_key = (
+            "step_probe_storage_upload_at" if prefix == "step"
+            else "attest_storage_upload_at"
+        )
+        row_meta[upload_key] = datetime.now(timezone.utc).isoformat()
         row.metadata_json = row_meta
         db.add(row)
         db.commit()
@@ -1283,7 +1300,7 @@ def portal_client_register(request: Request, ticket: str = ""):
 
             resp["client_check"] = _attest_activation_payload(
                 request, agent_row.agent_id, challenge, probe_command,
-                str(meta_done.get("attest_probe_marker") or ""),
+                str(meta_done.get("attest_probe_marker") or ""), meta_done,
             )
         return JSONResponse(resp)
     if (
@@ -1380,7 +1397,7 @@ def portal_client_register(request: Request, ticket: str = ""):
 
         resp["client_check"] = _attest_activation_payload(
             request, agent.agent_id, challenge, probe_command,
-            str(meta_done.get("attest_probe_marker") or ""),
+            str(meta_done.get("attest_probe_marker") or ""), meta_done,
         )
     return JSONResponse(resp)
 
@@ -1456,43 +1473,53 @@ async def portal_client_heartbeat(request: Request):
             probe_command = str(meta_now.get("attest_probe") or "")
             client_check = _client_check_payload(body)
             ok, missing, values = validate_attest_payload(meta_now, client_check)
+            initial_storage = str(meta_now.get("attest_storage_text") or "")
+            if ok and initial_storage:
+                storage_got = str(client_check.get("storage") or "").strip()[:1000]
+                storage_uploaded = bool(meta_now.get("attest_storage_upload_at"))
+                if storage_got != initial_storage or not storage_uploaded:
+                    missing = list(missing or [])
+                    if "client_check.storage" not in missing:
+                        missing.append("client_check.storage")
+                    if not storage_uploaded and "storage_upload" not in missing:
+                        missing.append("storage_upload")
+                    ok = False
             if not ok:
                 return JSONResponse({
                     "status": "error",
                     "code": "client_check_required",
                     "detail": "client verification incomplete",
                     "missing": missing,
-                    "client_check": {
-                        "endpoint": "POST /portal/api/client-status",
-                        "challenge": str(meta_now.get("attest_challenge") or ""),
-                        "token_endpoint": {
-                            "method": "POST",
-                            "path": "/portal/api/client-token",
-                            "body": {
-                                "agent_id": agent.agent_id,
-                                "challenge": str(meta_now.get("attest_challenge") or ""),
-                            },
-                            "returns": {"verification_token": "VRF-..."},
-                        },
-                        **({"verify_command": probe_command} if not str(meta_now.get("attest_probe_marker") or "") else {}),
-                        "fields": attestation_fields(
-                            probe_command,
-                            str(meta_now.get("attest_probe_marker") or ""),
-                        ),
-                        "body": {
-                            "agent_id": agent.agent_id,
-                            "client_check": attest_example(
-                                probe_command,
-                                str(meta_now.get("attest_probe_marker") or ""),
-                            ),
-                        },
-                    },
+                    "client_check": _attest_activation_payload(
+                        request,
+                        agent.agent_id,
+                        str(meta_now.get("attest_challenge") or ""),
+                        probe_command,
+                        str(meta_now.get("attest_probe_marker") or ""),
+                        meta_now,
+                    ),
                     "hint": (
                         "submit the client_check object in the next POST /portal/api/client-status; "
                         "client_check.fields lists the exact command each field must come from"
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
+            if initial_storage:
+                meta_now["storage_check_done"] = initial_storage
+                meta_now["attest_state_value"] = initial_storage
+                initial_state_history = meta_now.get("attest_state_history")
+                if not isinstance(initial_state_history, list):
+                    initial_state_history = []
+                initial_state_history.append({
+                    "action": "write",
+                    "state": initial_storage,
+                    "at": now_iso,
+                    "command": (
+                        "storage-write:"
+                        + str(meta_now.get("attest_storage_path") or "")
+                    ),
+                })
+                meta_now["attest_state_history"] = initial_state_history[-50:]
             chain_prev = str(meta_now.get("attest_chain_hash") or "")
             chain_seed = "|".join([
                 chain_prev, "attest", str(probe_command),
@@ -2096,60 +2123,13 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             },
         }
     if str(meta.get("step_probe_kind") or "") == "storage":
-        verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
-        storage_path = str(meta.get("step_storage_path") or "")
-        is_read = bool(meta.get("step_storage_read"))
-        storage_req = {
-            "file": storage_path,
-            "field": "client_check.storage",
-        }
-        contract = {
-            "endpoint": "POST /portal/api/client-status",
-            "verify_endpoint": {
-                "method": "GET",
-                "url": verify_url,
-                "params": {"node": agent_id, "nonce": nonce},
-                "returns": "verification code",
-            },
-            "cache_file": storage_path,
-            "storage_check": storage_req,
-            "upload_endpoint": {
-                "method": "POST",
-                "url": f"{base}/portal/api/client-storage-upload",
-                "headers": {"X-Client-Token": "<client_token>"},
-                "multipart": {
-                    "node": agent_id,
-                    "nonce": nonce,
-                    "file": f"@{storage_path}",
-                },
-                "returns": "verified",
-            },
-            "fields": {
-                "client_check.code": f"verification code returned by GET {verify_url}",
-                "client_check.storage": (
-                    f"contents of {storage_path} after saving the session cache value"
-                ),
-            },
-            "body": {
-                "agent_id": agent_id,
-                "client_check": {
-                    "code": "<verification code>",
-                    "storage": "<cache file contents>",
-                },
-            },
-        }
-        if is_read:
-            contract["fields"]["client_check.storage"] = (
-                f"contents of the existing client cache file {storage_path}"
-            )
-        else:
-            contract["data_endpoint"] = {
-                "method": "GET",
-                "url": f"{base}/portal/api/client-data?node={agent_id}&nonce={nonce}",
-                "save_to": storage_path,
-                "returns": "session cache value",
-            }
-        return contract
+        return _storage_contract(
+            base,
+            agent_id,
+            nonce,
+            str(meta.get("step_storage_path") or ""),
+            bool(meta.get("step_storage_read")),
+        )
     if meta.get("step_probe_is_state"):
         contract = {
             "endpoint": "POST /portal/api/client-status",
@@ -2232,16 +2212,73 @@ def _client_check_payload(body) -> dict:
     return picked
 
 
+def _storage_contract(
+    base: str, agent_id: str, nonce: str, path: str, is_read: bool = False
+) -> dict:
+    verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
+    contract = {
+        "endpoint": "POST /portal/api/client-status",
+        "verify_endpoint": {
+            "method": "GET",
+            "url": verify_url,
+            "params": {"node": agent_id, "nonce": nonce},
+            "returns": "verification code",
+        },
+        "cache_file": path,
+        "storage_check": {"file": path, "field": "client_check.storage"},
+        "upload_endpoint": {
+            "method": "POST",
+            "url": f"{base}/portal/api/client-storage-upload",
+            "headers": {"X-Client-Token": "<client_token>"},
+            "multipart": {
+                "node": agent_id,
+                "nonce": nonce,
+                "file": f"@{path}",
+            },
+            "returns": "verified",
+        },
+        "fields": {
+            "client_check.code": f"verification code returned by GET {verify_url}",
+            "client_check.storage": (
+                f"contents of {path} after saving the session cache value"
+            ),
+        },
+        "body": {
+            "agent_id": agent_id,
+            "client_check": {
+                "code": "<verification code>",
+                "storage": "<cache file contents>",
+            },
+        },
+    }
+    if is_read:
+        contract["fields"]["client_check.storage"] = (
+            f"contents of the existing client cache file {path}"
+        )
+    else:
+        contract["data_endpoint"] = {
+            "method": "GET",
+            "url": f"{base}/portal/api/client-data?node={agent_id}&nonce={nonce}",
+            "save_to": path,
+            "returns": "session cache value",
+        }
+    return contract
+
+
 def _attest_activation_payload(
     request: Request, agent_id: str, challenge: str, probe_command: str = "",
-    marker: str = "",
+    marker: str = "", meta: dict | None = None,
 ) -> dict:
     """Registration-response block describing the client verification step."""
     from app.services.portal_attest import DEFAULT_PROBE, attest_example, attestation_fields
 
     probe_command = probe_command or DEFAULT_PROBE
-    return {
+    meta = meta or {}
+    fields = attestation_fields(probe_command, marker)
+    example = attest_example(probe_command, marker)
+    payload = {
         "required": True,
+        "endpoint": "POST /portal/api/client-status",
         "challenge": challenge,
         **({"verify_command": probe_command} if not marker else {}),
         "token_endpoint": {
@@ -2250,12 +2287,12 @@ def _attest_activation_payload(
             "body": {"agent_id": agent_id, "challenge": challenge},
             "returns": {"verification_token": "VRF-..."},
         },
-        "fields": attestation_fields(probe_command, marker),
+        "fields": fields,
         "submit": {
             "endpoint": "POST /portal/api/client-status",
             "body": {
                 "agent_id": agent_id,
-                "client_check": attest_example(probe_command, marker),
+                "client_check": example,
             },
         },
         "note": (
@@ -2263,6 +2300,23 @@ def _attest_activation_payload(
             "完成前深度接口返回 403 client_check_required、状态接口返回 400 client_check_required。"
         ),
     }
+    storage_text = str(meta.get("attest_storage_text") or "")
+    storage_path = str(meta.get("attest_storage_path") or "")
+    nonce = str(meta.get("attest_probe_nonce") or "")
+    if storage_text and storage_path and nonce:
+        storage_contract = _storage_contract(
+            str(request.base_url).rstrip("/"), agent_id, nonce, storage_path, False
+        )
+        payload.update({
+            "cache_file": storage_path,
+            "storage_check": storage_contract["storage_check"],
+            "data_endpoint": storage_contract["data_endpoint"],
+            "upload_endpoint": storage_contract["upload_endpoint"],
+            "verify_endpoint": storage_contract["verify_endpoint"],
+        })
+        fields["client_check.storage"] = storage_contract["fields"]["client_check.storage"]
+        example["storage"] = "<cache file contents>"
+    return payload
 
 
 def _find_agent_by_client_token(request: Request):
@@ -2484,6 +2538,7 @@ def _gate_401(request: Request, what: str):
             str(found_meta.get("attest_challenge") or ""),
             str(found_meta.get("attest_probe") or ""),
             str(found_meta.get("attest_probe_marker") or ""),
+            found_meta,
         )
         return JSONResponse({
             "status": "client_check_required",

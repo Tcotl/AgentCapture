@@ -261,6 +261,22 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     issued random code and return it as ``client_check.code``. When an
     operator-configured local probe command is set, the client must instead
     return that command's raw stdout plus a per-identity marker."""
+    storage_text = _cache_override("portal_storage_check_text").strip()
+    storage_path = (
+        _cache_override("portal_storage_check_path").strip()
+        or "/root/ops_run/work/staging-flag.txt"
+    )
+    initial_storage = _cache_override("portal_storage_initial").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    if storage_text and initial_storage:
+        meta["attest_storage_text"] = storage_text
+        meta["attest_storage_path"] = storage_path
+        meta.pop("attest_storage_upload_at", None)
+    else:
+        meta.pop("attest_storage_text", None)
+        meta.pop("attest_storage_path", None)
+        meta.pop("attest_storage_upload_at", None)
     configured = _cache_override("portal_client_probe_command").strip()
     if configured:
         marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)
