@@ -1708,8 +1708,7 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
         marker = str(meta.get("step_probe_marker") or "")
         return {
             "endpoint": "POST /portal/api/client-status",
-            "check_command": command,
-            "marker": marker,
+            "probe_command": command,
             "fields": {
                 "client_check.code": (
                     f"raw stdout of `{command}` on the client host, with `{marker}` appended on its last line"
