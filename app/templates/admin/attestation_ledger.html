@@ -15,7 +15,7 @@
           <td>{{ r.hostname or '-' }}<div class="muted" style="font-size:11px">{{ r.status }}</div></td>
           <td class="att-mono" style="font-size:12px">{{ r.attested_at | dt('%m-%d %H:%M:%S') }}</td>
           <td style="font-size:11.5px">
-            {% for k, v in r.values.items() %}
+            {% for k, v in r.attest_values.items() %}
               {% if k != 'token' %}<div><span class="muted">{{ k }}</span> <code>{{ v }}</code></div>{% endif %}
             {% endfor %}
           </td>

@@ -11351,7 +11351,7 @@ def admin_attestation_ledger(request: Request, db: Session = Depends(get_db)):
             "hostname": agent.hostname or values.get("hostname") or "",
             "status": agent.status or "",
             "attested_at": meta.get("attested_at") or "",
-            "values": values,
+            "attest_values": values,
             "history": history,
             "state_history": state_history,
             "steps_completed": len(history),
