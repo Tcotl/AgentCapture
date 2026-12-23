@@ -357,6 +357,7 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta["step_storage_path"] = storage_path
         meta["step_storage_text"] = storage_text
         meta["step_storage_read"] = storage_op == "read"
+        meta["step_state_value"] = storage_text
         meta["step_probe_pending"] = True
         meta["step_probe_seen_at"] = None
         meta.pop("step_probe_echo_values", None)

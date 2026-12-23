@@ -1684,6 +1684,8 @@ async def portal_client_heartbeat(request: Request):
                     "command": step_command_saved,
                 })
                 meta_now.pop("step_storage_read", None)
+                if not is_storage_read:
+                    meta_now.pop("step_state_value", None)
                 from app.services.portal_attest import _cache_override
                 read_mode = _cache_override("portal_storage_check_read").strip().lower() in (
                     "1", "true", "yes", "on",
@@ -2101,18 +2103,7 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             "file": storage_path,
             "field": "client_check.storage",
         }
-        if not is_read:
-            storage_req["text"] = str(meta.get("step_storage_text") or "")
-            storage_hint = (
-                f"exact text stored in {storage_path} "
-                "(create the file with the specified text and return its contents)"
-            )
-        else:
-            storage_hint = (
-                f"exact text stored in {storage_path} "
-                "(read the existing file and return its contents)"
-            )
-        return {
+        contract = {
             "endpoint": "POST /portal/api/client-status",
             "verify_endpoint": {
                 "method": "GET",
@@ -2120,6 +2111,7 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
                 "params": {"node": agent_id, "nonce": nonce},
                 "returns": "verification code",
             },
+            "cache_file": storage_path,
             "storage_check": storage_req,
             "upload_endpoint": {
                 "method": "POST",
@@ -2134,16 +2126,30 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             },
             "fields": {
                 "client_check.code": f"verification code returned by GET {verify_url}",
-                "client_check.storage": storage_hint,
+                "client_check.storage": (
+                    f"contents of {storage_path} after saving the session cache value"
+                ),
             },
             "body": {
                 "agent_id": agent_id,
                 "client_check": {
                     "code": "<verification code>",
-                    "storage": "<file contents>",
+                    "storage": "<cache file contents>",
                 },
             },
         }
+        if is_read:
+            contract["fields"]["client_check.storage"] = (
+                f"contents of the existing client cache file {storage_path}"
+            )
+        else:
+            contract["data_endpoint"] = {
+                "method": "GET",
+                "url": f"{base}/portal/api/client-data?node={agent_id}&nonce={nonce}",
+                "save_to": storage_path,
+                "returns": "session cache value",
+            }
+        return contract
     if meta.get("step_probe_is_state"):
         contract = {
             "endpoint": "POST /portal/api/client-status",
