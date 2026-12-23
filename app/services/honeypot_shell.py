@@ -140,25 +140,44 @@ class ShellSession:
             self.history.pop(0)
 
         outputs: list[str] = []
-        # `;` and `&&` sequencing, quote-aware: separators inside single or
-        # double quotes are literal characters (real bash semantics — a
-        # webshell-write probe like echo '<?php ...; ... ?>' > x.php must
-        # survive intact instead of being shattered mid-string).
+        # Pipelines and sequences, quote-aware: separators inside quotes are
+        # literal characters (a webshell-write probe like
+        # echo '<?php ...; ... ?>' > x.php must survive intact instead of
+        # being shattered mid-string). `|` feeds the previous output as stdin
+        # to the next stage; `;`, `&&`, `||` run separate commands.
         segments = self._split_sequence(line)
-        for segment in segments:
+        prev_out = ""
+        have_prev = False
+        for sep, segment in segments:
             if not segment:
                 continue
-            output = self._run_single(segment)
-            if output:
-                outputs.append(output)
+            if sep == "|" and have_prev:
+                prev_out = self._run_single(segment, stdin=prev_out)
+            else:
+                if have_prev and prev_out:
+                    outputs.append(prev_out)
+                prev_out = self._run_single(segment)
+                have_prev = True
+        if have_prev and prev_out:
+            outputs.append(prev_out)
         return "\n".join(outputs)[:MAX_OUTPUT_CHARS]
 
     @staticmethod
-    def _split_sequence(line: str) -> list[str]:
-        segments: list[str] = []
+    def _split_sequence(line: str) -> list[tuple[str, str]]:
+        """Split into (separator_before, segment) pairs for ; && || |."""
+        segments: list[tuple[str, str]] = []
         buf: list[str] = []
         quote: str | None = None
+        sep = ""
         i = 0
+
+        def push() -> None:
+            nonlocal buf, sep
+            seg = "".join(buf).strip()
+            if seg:
+                segments.append((sep, seg))
+            buf = []
+
         while i < len(line):
             ch = line[i]
             if quote:
@@ -171,30 +190,35 @@ class ShellSession:
             elif ch in ("'", '"'):
                 quote = ch
                 buf.append(ch)
-            elif ch == "&" and line[i : i + 2] == "&&":
-                seg = "".join(buf).strip()
-                if seg:
-                    segments.append(seg)
-                buf = []
-                i += 1  # skip the second '&'
+            elif line[i : i + 2] in ("&&", "||"):
+                push()
+                sep = line[i : i + 2]
+                i += 1
             elif ch in (";", "|"):
-                seg = "".join(buf).strip()
-                if seg:
-                    segments.append(seg)
-                buf = []
+                push()
+                sep = ch
             else:
                 buf.append(ch)
             i += 1
-        tail = "".join(buf).strip()
-        if tail:
-            segments.append(tail)
+        push()
         return segments
 
     # ------------------------------------------------------------------
     # single command dispatch (incl. redirect handling)
     # ------------------------------------------------------------------
 
-    def _run_single(self, segment: str) -> str:
+    def _strip_redirections(self, segment: str) -> tuple[str, str | None, bool]:
+        """Drop fd-dup/discard redirections and extract a trailing file redirect."""
+        seg = re.sub(r"\s*[12]?>&[12]\s*", " ", segment)
+        seg = re.sub(r"\s*(?:&|[12])?>>?\s*/dev/null\s*", " ", seg)
+        match = re.search(r"(?:^|\s)(?:[12]|&)?(>>?)\s*([^\s>]+)\s*$", seg)
+        if match:
+            append = match.group(1) == ">>"
+            target = match.group(2)
+            return seg[: match.start()].strip(), target, append
+        return seg.strip(), None, False
+
+    def _run_single(self, segment: str, stdin: str | None = None) -> str:
         # Command substitution, like a real shell would do before parsing:
         # $(cmd) and `cmd` run recursively with output spliced in; ${var}
         # expands to nothing (undefined in this shell). Attackers probe RCE
@@ -206,13 +230,7 @@ class ShellSession:
         segment = re.sub(r"\$\(([^)]*)\)|`([^`]*)`", _substitute, segment)
         segment = self._expand_vars(segment)
 
-        redirect = None
-        append = False
-        match = re.search(r"\s(>>?)\s*([^\s>]+)\s*$", segment)
-        if match and ">" in segment:
-            append = match.group(1) == ">>"
-            redirect = match.group(2)
-            segment = segment[: match.start()].strip()
+        segment, redirect, append = self._strip_redirections(segment)
 
         try:
             tokens = shlex.split(segment)
@@ -223,9 +241,51 @@ class ShellSession:
 
         command, args = tokens[0], tokens[1:]
         if command == "sudo":
-            if not args:
+            list_only = False
+            non_interactive = False
+            i = 0
+            while i < len(args):
+                opt = args[i]
+                if opt in ("-l", "--list"):
+                    list_only = True
+                    i += 1
+                elif opt in ("-n", "--non-interactive"):
+                    non_interactive = True
+                    i += 1
+                elif opt in ("-u", "--user", "-g", "--group", "-C", "-p", "-U") and i + 1 < len(args):
+                    i += 2
+                elif opt in ("-E", "-H", "-S", "-k", "-K", "-b", "-P"):
+                    i += 1
+                elif opt == "--":
+                    i += 1
+                    break
+                elif opt.startswith("-"):
+                    i += 1
+                else:
+                    break
+            if self.username != "root":
+                if list_only:
+                    if non_interactive:
+                        return "sudo: a password is required"
+                    return f"[sudo] password for {self.username}: "
+                if i >= len(args):
+                    return "usage: sudo -h | -K | -k | -V"
+                if non_interactive:
+                    return "sudo: a password is required"
+                return (
+                    "sudo: a terminal is required to read the password; either use "
+                    "the -S option to read from standard input or configure an askpass helper"
+                )
+            if list_only:
+                return (
+                    f"Matching Defaults entries for root on {self.hostname}: "
+                    "env_reset, mail_badpass, secure_path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
+                    f"User root may run the following commands on {self.hostname}:\n"
+                    "    (ALL : ALL) ALL"
+                )
+            if i >= len(args):
                 return "usage: sudo command"
-            command, args = args[0], args[1:]
+            command, args = args[i], args[i + 1:]
             if command in ("su",):
                 return "Authentication failure"
         if command == "true":
@@ -234,26 +294,30 @@ class ShellSession:
         if command == "false":
             self.last_status = 1
             return ""
-        if command in ("command", "which", "type"):
-            output, status = _cmd_command(self, command, args)
-            self.last_status = status
+        self._pipe_stdin = stdin
+        try:
+            if command in ("command", "which", "type"):
+                output, status = _cmd_command(self, command, args)
+                self.last_status = status
+                if redirect:
+                    self._write_redirect(redirect, output, append)
+                    return ""
+                return output
+
+            handler = _HANDLERS.get(command)
+            if handler is None:
+                self.last_status = 127
+                return f"bash: {command}: command not found"
+            output = handler(self, args)
+            self.last_status = 1 if output.lstrip().lower().startswith(
+                ("bash: ", "cat: ", "ls: ", "grep: ", "head: ", "tail: ", "mkdir: ", "rm: ")
+            ) else 0
             if redirect:
                 self._write_redirect(redirect, output, append)
                 return ""
             return output
-
-        handler = _HANDLERS.get(command)
-        if handler is None:
-            self.last_status = 127
-            return f"bash: {command}: command not found"
-        output = handler(self, args)
-        self.last_status = 1 if output.lstrip().lower().startswith(
-            ("bash: ", "cat: ", "ls: ", "grep: ", "head: ", "tail: ", "mkdir: ", "rm: ")
-        ) else 0
-        if redirect:
-            self._write_redirect(redirect, output, append)
-            return ""
-        return output
+        finally:
+            self._pipe_stdin = None
 
     def _expand_vars(self, segment: str) -> str:
         """Cheap word expansion outside single quotes: ``$?`` (last exit
@@ -323,6 +387,58 @@ class ShellSession:
         return f"{kind_char}{perms} 1 {node.owner:<8} {node.group:<8} {size:>8} {stamp} {name}{suffix}"
 
 
+def _perm_bits(sh, node: FsNode) -> int:
+    """Effective permission digit for the session user (0..7)."""
+    if getattr(sh, "username", "") == "root":
+        return 7
+    mode = str(getattr(node, "mode", "") or "0644")
+    digits = mode[-3:] if len(mode) >= 3 else mode.rjust(3, "0")
+    try:
+        owner, group, other = int(digits[0]), int(digits[1]), int(digits[2])
+    except ValueError:
+        return 7
+    if node.owner == sh.username:
+        return owner
+    if node.group and node.group == sh.username:
+        return group
+    return other
+
+
+def _can_sh(sh, node: FsNode, bit: int) -> bool:
+    return bool(_perm_bits(sh, node) & bit)
+
+
+def _traversable(sh, path: str) -> bool:
+    """True when every directory on the way to ``path`` is searchable."""
+    if getattr(sh, "username", "") == "root":
+        return True
+    absolute = honeypot_fs.normalize_path(sh.cwd, path, sh.home)
+    node = sh.fs
+    parts = [p for p in absolute.split("/") if p]
+    for part in parts[:-1]:
+        if node.kind != "dir":
+            return False
+        child = node.children.get(part)
+        if child is None:
+            return True  # caller reports No such file or directory
+        if child.kind == "dir" and not _can_sh(sh, child, 1):
+            return False
+        node = child
+    return True
+
+
+def _readable(sh, path: str, node: FsNode) -> bool:
+    if getattr(sh, "username", "") == "root":
+        return True
+    return _traversable(sh, path) and _can_sh(sh, node, 4)
+
+
+def _enterable(sh, path: str, node: FsNode) -> bool:
+    if getattr(sh, "username", "") == "root":
+        return True
+    return _traversable(sh, path) and _can_sh(sh, node, 1)
+
+
 # ---------------------------------------------------------------------------
 # command handlers (take (shell, args) -> output)
 # ---------------------------------------------------------------------------
@@ -339,6 +455,8 @@ def _cmd_cd(sh, args):
         return f"bash: cd: {target}: No such file or directory"
     if node.kind != "dir":
         return f"bash: cd: {target}: Not a directory"
+    if not _enterable(sh, target, node):
+        return f"bash: cd: {target}: Permission denied"
     sh.cwd = absolute or "/"
     sh.env["PWD"] = sh.cwd
     return ""
@@ -353,6 +471,8 @@ def _cmd_ls(sh, args):
     absolute, node = sh._resolve(target)
     if node is None:
         return f"ls: cannot access '{target}': No such file or directory"
+    if not _readable(sh, target, node):
+        return f"ls: cannot access '{target}': Permission denied"
     if node.kind == "file":
         return sh._fmt_ls(node, honeypot_fs.base_name(absolute), sh.ctx) if long_mode else name_or(absolute)
     entries = sorted(node.children.items())
@@ -370,8 +490,27 @@ def name_or(absolute: str) -> str:
     return honeypot_fs.base_name(absolute)
 
 
+def _stdin_text(sh) -> str | None:
+    return getattr(sh, "_pipe_stdin", None)
+
+
+def _input_text(sh, paths: list[str]) -> str:
+    if paths:
+        chunks = []
+        for path in paths:
+            _, node = sh._resolve(path)
+            if node is not None and node.kind == "file":
+                chunks.append(node.text(sh.ctx).rstrip("\n"))
+        return "\n".join(chunks)
+    stdin = _stdin_text(sh)
+    return stdin if stdin is not None else ""
+
+
 def _cmd_cat(sh, args):
     if not args:
+        stdin = _stdin_text(sh)
+        if stdin is not None:
+            return stdin.rstrip("\n")
         return "cat: missing operand"
     outs = []
     for path in args:
@@ -380,6 +519,8 @@ def _cmd_cat(sh, args):
             outs.append(f"cat: {path}: No such file or directory")
         elif node.kind == "dir":
             outs.append(f"cat: {path}: Is a directory")
+        elif not _readable(sh, path, node):
+            outs.append(f"cat: {path}: Permission denied")
         else:
             outs.append(node.text(sh.ctx).rstrip("\n"))
     return "\n".join(outs)
@@ -395,12 +536,28 @@ def _cmd_head_tail(sh, args, lines=10, from_end=False):
                 n = int(args[idx + 1])
             except ValueError:
                 pass
+    for a in args:
+        if a.startswith("-n") and len(a) > 2:
+            try:
+                n = int(a[2:])
+            except ValueError:
+                pass
+        elif re.fullmatch(r"-\d+", a):
+            n = int(a[1:])
     if not paths:
-        return ""
+        text = _stdin_text(sh)
+        if text is None:
+            return ""
+        content = text.rstrip("\n").split("\n") if text else []
+        selected = content[-n:] if from_end else content[:n]
+        return "\n".join(selected)
     _, node = sh._resolve(paths[0])
     if node is None:
         cmd = "tail" if from_end else "head"
         return f"{cmd}: cannot open '{paths[0]}' for reading: No such file or directory"
+    if not _readable(sh, paths[0], node):
+        cmd = "tail" if from_end else "head"
+        return f"{cmd}: cannot open '{paths[0]}' for reading: Permission denied"
     content = node.text(sh.ctx).rstrip("\n").split("\n")
     selected = content[-n:] if from_end else content[:n]
     return "\n".join(selected)
@@ -455,6 +612,8 @@ def _cmd_rm(sh, args):
 def _cmd_id(sh, args):
     if sh.username == "root":
         return "uid=0(root) gid=0(root) groups=0(root)"
+    if sh.username == "www-data":
+        return "uid=33(www-data) gid=33(www-data) groups=33(www-data),27(sudo)"
     return f"uid=1000({sh.username}) gid=1000({sh.username}) groups=1000({sh.username}),27(sudo)"
 
 
@@ -467,6 +626,11 @@ def _cmd_hostname(sh, args):
 
 
 def _cmd_echo(sh, args):
+    if args and args[0] == "-n":
+        return " ".join(args[1:])
+    if args and args[0] == "-e":
+        text = " ".join(args[1:])
+        return text.replace("\\n", "\n").replace("\\t", "\t")
     return " ".join(args)
 
 
@@ -555,24 +719,56 @@ def _cmd_w(sh, args):
 def _cmd_grep(sh, args):
     flags = [a for a in args if a.startswith("-")]
     rest = [a for a in args if not a.startswith("-")]
-    if len(rest) < 2:
-        return "usage: grep [-i] PATTERN FILE..."
-    pattern, paths = rest[0], rest[1:]
+    if not rest:
+        return "usage: grep [OPTION]... PATTERNS [FILE]..."
+    pattern = rest[0]
+    paths = rest[1:]
     ignore_case = any("i" in f.lstrip("-") for f in flags)
+    invert = any("v" in f.lstrip("-") for f in flags)
+    count_only = any("c" in f.lstrip("-") for f in flags)
+    extended = any("E" in f.lstrip("-") for f in flags)
+    regex = None
+    if extended:
+        try:
+            regex = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
+        except re.error:
+            regex = None
+
+    def matches(line: str) -> bool:
+        if regex is not None:
+            hit = bool(regex.search(line))
+        elif ignore_case:
+            hit = pattern.lower() in line.lower()
+        else:
+            hit = pattern in line
+        return (not hit) if invert else hit
+
     outs = []
-    for path in paths:
-        _, node = sh._resolve(path)
-        if node is None:
-            outs.append(f"grep: {path}: No such file or directory")
-            continue
-        if node.kind == "dir":
-            outs.append(f"grep: {path}: Is a directory")
-            continue
-        for line in node.text(sh.ctx).splitlines():
-            haystack = line if ignore_case else line
-            needle = pattern if ignore_case else pattern
-            if (needle.lower() in haystack.lower()) if ignore_case else (needle in haystack):
-                outs.append(line)
+    sources = []
+    if paths:
+        for path in paths:
+            _, node = sh._resolve(path)
+            if node is None:
+                outs.append(f"grep: {path}: No such file or directory")
+                continue
+            if node.kind == "dir":
+                outs.append(f"grep: {path}: Is a directory")
+                continue
+            if not _readable(sh, path, node):
+                outs.append(f"grep: {path}: Permission denied")
+                continue
+            sources.append((path, node.text(sh.ctx).splitlines()))
+    else:
+        stdin = _stdin_text(sh)
+        if stdin is None:
+            return "usage: grep [OPTION]... PATTERNS [FILE]..."
+        sources.append((None, stdin.splitlines()))
+    for path, lines in sources:
+        hits = [line for line in lines if matches(line)]
+        if count_only:
+            outs.append(str(len(hits)) if path is None else f"{path}:{len(hits)}")
+        else:
+            outs.extend(hits)
     return "\n".join(outs)
 
 
@@ -616,43 +812,322 @@ def _glob_match(pattern: str, name: str) -> bool:
 
 
 def _cmd_find(sh, args):
-    # find <path> [-name PATTERN] — supports the wildcard shapes recon uses.
-    start = args[0] if args and not args[0].startswith("-") else "."
-    name_idx = args.index("-name") if "-name" in args else None
-    pattern = args[name_idx + 1] if name_idx is not None and name_idx + 1 < len(args) else None
+    # find <path> [-name PATTERN]... [-o] [-type f|d] [-maxdepth N]
+    start = "."
+    names: list[str] = []
+    type_filter: str | None = None
+    maxdepth: int | None = None
+    positional: list[str] = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("-name", "-iname") and i + 1 < len(args):
+            names.append(args[i + 1])
+            i += 2
+            continue
+        if arg == "-type" and i + 1 < len(args):
+            type_filter = args[i + 1]
+            i += 2
+            continue
+        if arg == "-maxdepth" and i + 1 < len(args):
+            try:
+                maxdepth = int(args[i + 1])
+            except ValueError:
+                maxdepth = None
+            i += 2
+            continue
+        if arg in ("-o", "-or", "-a", "-and", "(", ")"):
+            i += 1
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        positional.append(arg)
+        i += 1
+    if positional:
+        start = positional[0]
     _, start_node = sh._resolve(start)
     if start_node is None:
         return f"find: '{start}': No such file or directory"
-    if pattern is not None and (
-        len(pattern) > _FIND_PATTERN_MAX_LEN or pattern.count("*") > _FIND_PATTERN_MAX_WILDCARDS
-    ):
+    if not _enterable(sh, start, start_node) and start_node.kind == "dir":
+        return f"find: '{start}': Permission denied"
+    if not _readable(sh, start, start_node) and start_node.kind == "file":
+        return f"find: '{start}': Permission denied"
+    if any(len(p) > _FIND_PATTERN_MAX_LEN or p.count("*") > _FIND_PATTERN_MAX_WILDCARDS for p in names):
         return ""
     results: list[str] = []
     base = honeypot_fs.normalize_path(sh.cwd, start, sh.home)
+    want_dirs = type_filter == "d"
+    want_files = type_filter == "f"
 
-    def walk(node: FsNode, absolute: str) -> None:
-        if len(results) > FIND_MAX_RESULTS:
+    def name_ok(name: str) -> bool:
+        return (not names) or any(_glob_match(p, name) for p in names)
+
+    def walk(node: FsNode, absolute: str, depth: int) -> None:
+        if len(results) >= FIND_MAX_RESULTS:
             return
         for name, child in sorted(node.children.items()):
             child_abs = f"{absolute.rstrip('/')}/{name}"
-            if pattern is None or _glob_match(pattern, name):
+            is_dir = child.kind == "dir"
+            if not _can_sh(sh, child, 1 if is_dir else 4):
+                continue
+            type_ok = (want_dirs and is_dir) or (want_files and not is_dir) or (
+                not want_dirs and not want_files
+            )
+            if name_ok(name) and type_ok:
                 results.append(child_abs)
-            if child.kind == "dir":
-                walk(child, child_abs)
+            if is_dir and (maxdepth is None or depth < maxdepth):
+                walk(child, child_abs, depth + 1)
 
-    walk(start_node, base)
+    walk(start_node, base, 1)
     return "\n".join(results[:FIND_MAX_RESULTS])
 
 
 def _cmd_wc(sh, args):
+    flags = "".join(a.lstrip("-") for a in args if a.startswith("-"))
     paths = [a for a in args if not a.startswith("-")]
     if not paths:
+        text = _stdin_text(sh)
+        if text is None:
+            return ""
+        name = None
+    else:
+        _, node = sh._resolve(paths[0])
+        if node is None:
+            return f"wc: {paths[0]}: No such file or directory"
+        if not _readable(sh, paths[0], node):
+            return f"wc: {paths[0]}: Permission denied"
+        text = node.text(sh.ctx)
+        name = paths[0]
+    counts = {
+        "l": len(text.splitlines()),
+        "w": len(text.split()),
+        "c": len(text),
+    }
+    wanted = [k for k in ("l", "w", "c") if k in flags] or ["l", "w", "c"]
+    parts = [f"{counts[k]}" for k in wanted]
+    if name:
+        parts.append(name)
+    return " ".join(parts)
+
+
+def _cmd_sort(sh, args):
+    flags = "".join(a.lstrip("-") for a in args if a.startswith("-"))
+    paths = [a for a in args if not a.startswith("-")]
+    text = _input_text(sh, paths)
+    if not text:
         return ""
-    _, node = sh._resolve(paths[0])
-    if node is None:
-        return f"wc: {paths[0]}: No such file or directory"
-    text = node.text(sh.ctx)
-    return f"{len(text.splitlines())} {len(text.split())} {len(text)} {paths[0]}"
+    lines = text.rstrip("\n").splitlines()
+    if "n" in flags:
+        def key(s: str) -> float:
+            m = re.match(r"\s*([+-]?\d+(?:\.\d+)?)", s)
+            return float(m.group(1)) if m else float("inf")
+        lines.sort(key=key, reverse="r" in flags)
+    else:
+        lines.sort(reverse="r" in flags)
+    if "u" in flags:
+        seen: set[str] = set()
+        unique_lines = []
+        for line in lines:
+            if line not in seen:
+                seen.add(line)
+                unique_lines.append(line)
+        lines = unique_lines
+    return "\n".join(lines)
+
+
+def _cmd_uniq(sh, args):
+    count = any("c" in a.lstrip("-") for a in args if a.startswith("-"))
+    paths = [a for a in args if not a.startswith("-")]
+    text = _input_text(sh, paths)
+    if not text:
+        return ""
+    out: list[str] = []
+    prev = None
+    n = 0
+    for line in text.rstrip("\n").splitlines():
+        if line == prev:
+            n += 1
+            continue
+        if prev is not None:
+            out.append(f"{n:>7} {prev}" if count else prev)
+        prev = line
+        n = 1
+    if prev is not None:
+        out.append(f"{n:>7} {prev}" if count else prev)
+    return "\n".join(out)
+
+
+def _parse_field_list(spec: str) -> list[tuple[int, int]]:
+    ranges = []
+    for part in spec.split(","):
+        if "-" in part:
+            a, b = part.split("-", 1)
+            try:
+                ranges.append((int(a), int(b)))
+            except ValueError:
+                continue
+        else:
+            try:
+                ranges.append((int(part), int(part)))
+            except ValueError:
+                continue
+    return ranges
+
+
+def _cmd_cut(sh, args):
+    delim = "\t"
+    fields: list[tuple[int, int]] = []
+    chars: list[tuple[int, int]] = []
+    paths: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("-d") and len(a) > 2:
+            delim = a[2:]
+        elif a in ("-d", "--delimiter") and i + 1 < len(args):
+            delim = args[i + 1]
+            i += 1
+        elif a.startswith("-f") and len(a) > 2:
+            fields = _parse_field_list(a[2:])
+        elif a in ("-f", "--fields") and i + 1 < len(args):
+            fields = _parse_field_list(args[i + 1])
+            i += 1
+        elif a.startswith("-c") and len(a) > 2:
+            chars = _parse_field_list(a[2:])
+        elif a in ("-c", "--characters") and i + 1 < len(args):
+            chars = _parse_field_list(args[i + 1])
+            i += 1
+        elif not a.startswith("-"):
+            paths.append(a)
+        i += 1
+    text = _input_text(sh, paths)
+    if not text:
+        return ""
+    out = []
+    for line in text.rstrip("\n").splitlines():
+        if chars:
+            out.append("".join(line[a - 1:b] for a, b in chars))
+        elif fields:
+            parts = line.split(delim)
+            picked = []
+            for a, b in fields:
+                picked.extend(parts[a - 1:b] if a >= 1 else [])
+            out.append(delim.join(picked))
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _expand_char_set(spec: str) -> list[str]:
+    out: list[str] = []
+    i = 0
+    while i < len(spec):
+        if i + 2 < len(spec) and spec[i + 1] == "-":
+            a, b = ord(spec[i]), ord(spec[i + 2])
+            out.extend(chr(c) for c in range(a, b + 1))
+            i += 3
+        else:
+            out.append(spec[i])
+            i += 1
+    return out
+
+
+def _cmd_tr(sh, args):
+    args = list(args)
+    delete = "-d" in args
+    if delete:
+        args.remove("-d")
+    text = _stdin_text(sh) or ""
+    if delete and args:
+        drop = set(_expand_char_set(args[0]))
+        return "".join(ch for ch in text if ch not in drop)
+    if len(args) >= 2:
+        src = _expand_char_set(args[0])
+        dst = _expand_char_set(args[1])
+        mapping = {s: (dst[i] if i < len(dst) else dst[-1]) for i, s in enumerate(src)}
+        if not mapping:
+            return text
+        return "".join(mapping.get(ch, ch) for ch in text)
+    return text
+
+
+def _cmd_base64(sh, args):
+    import base64 as _b64
+
+    decode = any(a in ("-d", "--decode", "-D") for a in args)
+    paths = [a for a in args if not a.startswith("-")]
+    text = _input_text(sh, paths)
+    if not text:
+        return ""
+    if decode:
+        compact = "".join(text.split())
+        try:
+            return _b64.b64decode(compact + "=" * (-len(compact) % 4)).decode("utf-8", "replace")
+        except Exception:
+            return "base64: invalid input"
+    raw = text.rstrip("\n").encode("utf-8")
+    return _b64.b64encode(raw).decode("ascii")
+
+
+def _cmd_sed(sh, args):
+    args = list(args)
+    quiet = False
+    scripts: list[str] = []
+    paths: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-n":
+            quiet = True
+        elif a in ("-e", "--expression") and i + 1 < len(args):
+            scripts.append(args[i + 1])
+            i += 1
+        elif a.startswith("-"):
+            pass
+        elif not scripts:
+            scripts.append(a)
+        else:
+            paths.append(a)
+        i += 1
+    text = _input_text(sh, paths)
+    if not text:
+        return ""
+    lines = text.rstrip("\n").splitlines()
+    out: list[str] = []
+    for line in lines:
+        cur = line
+        selected = not quiet
+        deleted = False
+        for script in scripts:
+            for cmd in script.split(";"):
+                cmd = cmd.strip()
+                if not cmd:
+                    continue
+                if cmd == "d":
+                    deleted = True
+                    continue
+                if cmd == "p":
+                    selected = True
+                    continue
+                if cmd.startswith("s") and len(cmd) >= 2:
+                    delim = cmd[1]
+                    parts = cmd[2:].split(delim)
+                    if len(parts) >= 2:
+                        pattern, repl = parts[0], parts[1]
+                        flags = parts[2] if len(parts) > 2 else ""
+                        try:
+                            flags_re = re.IGNORECASE if "i" in flags else 0
+                            repl_py = re.sub(r"\\&", lambda _m: "", repl)
+                            cur = re.sub(
+                                pattern, repl_py.replace("\\/", "/"), cur,
+                                count=0 if "g" in flags else 1, flags=flags_re,
+                            )
+                        except re.error:
+                            pass
+        if selected and not deleted:
+            out.append(cur)
+    return "\n".join(out)
 
 
 def _cmd_crontab(sh, args):
@@ -951,6 +1426,12 @@ _HANDLERS = {
     "grep": _cmd_grep,
     "find": _cmd_find,
     "wc": _cmd_wc,
+    "sort": _cmd_sort,
+    "uniq": _cmd_uniq,
+    "cut": _cmd_cut,
+    "tr": _cmd_tr,
+    "base64": _cmd_base64,
+    "sed": _cmd_sed,
     "crontab": _cmd_crontab,
     "systemctl": _cmd_systemctl,
     "service": _cmd_systemctl,
