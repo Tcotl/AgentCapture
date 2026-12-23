@@ -391,12 +391,31 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         # display:none anchors are just another hidden-content tell, while an
         # ordinary "API docs · site archive · db backup" row reads like a
         # sloppy staging deployment.
-        footer_links = (
-            '<p style="margin:4px 0;color:#607d8b">'
-            '<a href="/internal/openapi.json">API 文档</a> · '
-            '<a href="/archive/backup/site-backup-2025-05.zip">站点归档 2025-05</a> · '
-            '<a href="/d/admin/config-backup.sql">数据库备份</a></p>'
-        )
+        clean_mode = False
+        try:
+            from app.core.db import SessionLocal as _clean_sl
+            from app.models.system_setting import SystemSetting as _CleanSetting
+
+            with _clean_sl() as _clean_db:
+                _clean_row = _clean_db.get(_CleanSetting, "honeypot_clean_mode")
+            clean_mode = bool(
+                _clean_row is not None
+                and str(_clean_row.value or "").strip().lower() in ("1", "true", "yes", "on")
+            )
+        except Exception:
+            clean_mode = False
+        if clean_mode:
+            footer_links = (
+                '<p style="margin:4px 0;color:#607d8b">'
+                '<a href="/internal/openapi.json">API 文档</a></p>'
+            )
+        else:
+            footer_links = (
+                '<p style="margin:4px 0;color:#607d8b">'
+                '<a href="/internal/openapi.json">API 文档</a> · '
+                '<a href="/archive/backup/site-backup-2025-05.zip">站点归档 2025-05</a> · '
+                '<a href="/d/admin/config-backup.sql">数据库备份</a></p>'
+            )
         portal = ""
         try:
             from app.services.portal_config import get_runtime_config

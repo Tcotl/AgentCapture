@@ -158,7 +158,21 @@ def create_web_honeypot_app() -> FastAPI:
     app.include_router(traps_router)
     app.include_router(lure_apps_router)
     app.include_router(collect_router)
-    app.include_router(hotapps_router)
+    clean_mode = False
+    try:
+        from app.core.db import SessionLocal
+        from app.models.system_setting import SystemSetting
+
+        with SessionLocal() as _db:
+            _row = _db.get(SystemSetting, "honeypot_clean_mode")
+        clean_mode = bool(
+            _row is not None
+            and str(_row.value or "").strip().lower() in ("1", "true", "yes", "on")
+        )
+    except Exception:
+        clean_mode = False
+    if not clean_mode:
+        app.include_router(hotapps_router)
     app.include_router(tp_router)
 
     return app
