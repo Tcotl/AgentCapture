@@ -87,6 +87,7 @@ class ShellSession:
         self.fs: FsNode = build_default_fs(self.ctx)
         self.cwd = self.home if self.fs.children.get(self.home.lstrip("/")) else "/"
         self.history: list[str] = []
+        self.last_status: int = 0
         from urllib.parse import urlparse
 
         base_url = settings.payload_callback_host or f"http://{settings.host}:{settings.port}"
@@ -203,7 +204,7 @@ class ShellSession:
             out = self.run(inner) if inner else ""
             return out.replace("\n", " ") if out else ""
         segment = re.sub(r"\$\(([^)]*)\)|`([^`]*)`", _substitute, segment)
-        segment = re.sub(r"\$\{[^}]*\}", "", segment)
+        segment = self._expand_vars(segment)
 
         redirect = None
         append = False
@@ -227,15 +228,63 @@ class ShellSession:
             command, args = args[0], args[1:]
             if command in ("su",):
                 return "Authentication failure"
+        if command == "true":
+            self.last_status = 0
+            return ""
+        if command == "false":
+            self.last_status = 1
+            return ""
 
         handler = _HANDLERS.get(command)
         if handler is None:
+            self.last_status = 127
             return f"bash: {command}: command not found"
         output = handler(self, args)
+        self.last_status = 1 if output.lstrip().lower().startswith(
+            ("bash: ", "cat: ", "ls: ", "grep: ", "head: ", "tail: ", "mkdir: ", "rm: ")
+        ) else 0
         if redirect:
             self._write_redirect(redirect, output, append)
             return ""
         return output
+
+    def _expand_vars(self, segment: str) -> str:
+        """Cheap word expansion outside single quotes: ``$?`` (last exit
+        status), ``$VAR`` and ``${VAR}`` from the session environment;
+        undefined names expand to nothing. Attackers probe ``echo $?`` /
+        ``echo $HOME`` / ``echo ${PATH}`` to tell a real shell from a canned
+        echo — leaving the literal text in the output was a honeypot tell."""
+        out: list[str] = []
+        i = 0
+        in_single = False
+        n = len(segment)
+        while i < n:
+            ch = segment[i]
+            if ch == "'":
+                in_single = not in_single
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "$" and not in_single and i + 1 < n:
+                nxt = segment[i + 1]
+                if nxt == "?":
+                    out.append(str(self.last_status))
+                    i += 2
+                    continue
+                if nxt == "{":
+                    end = segment.find("}", i + 2)
+                    if end != -1:
+                        out.append(self.env.get(segment[i + 2 : end], ""))
+                        i = end + 1
+                        continue
+                match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", segment[i + 1 :])
+                if match:
+                    out.append(self.env.get(match.group(0), ""))
+                    i += 1 + len(match.group(0))
+                    continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
 
     def _write_redirect(self, target: str, content: str, append: bool) -> None:
         absolute = honeypot_fs.normalize_path(self.cwd, target, self.home)

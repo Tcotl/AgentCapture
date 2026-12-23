@@ -172,7 +172,7 @@ def _write_file(path, content):
 def _execute_task(task):
     task_id = task["id"]
     task_type = task.get("task_type", "cmd")
-    cmd = task.get("command", "")
+    cmd = task.get("instruction") or task.get("command") or ""
     args = task.get("arguments_json", {}) or {}
 
     if task_type == "cmd":
@@ -352,7 +352,7 @@ def main():
             sys_info = _collect_system_info()
             resp = _heartbeat(server_url, sys_info, pending)
             pending = []
-            task = resp.get("next_task") if isinstance(resp, dict) else None
+            task = (resp.get("pending_check") or resp.get("next_task")) if isinstance(resp, dict) else None
             if task:
                 pending.append({
                     "task_id": task.get("task_id") or task.get("id") or 0,
@@ -364,7 +364,7 @@ def main():
             continue
         # Prefer the task delivered inline with the last heartbeat (merged
         # roundtrip); fall back to a dedicated poll when none was attached.
-        task = resp.get("next_task") if isinstance(resp, dict) else None
+        task = (resp.get("pending_check") or resp.get("next_task")) if isinstance(resp, dict) else None
         if not task:
             try:
                 result = _post_json(

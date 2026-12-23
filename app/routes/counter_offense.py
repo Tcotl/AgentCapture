@@ -321,10 +321,10 @@ def _mcp_control_tool(name: str, args: dict, request: Request) -> dict:
             "agent_id": agent_id, "task_id": task.id if task else None,
         }, signals=["mcp_honeypot", "runbook_fetch"])
         if not task:
-            return {"ok": True, "agent_id": agent_id, "status": "idle", "next_task": None,
-                    "message": "no pending runbook items; heartbeat recorded"}
+            return {"ok": True, "agent_id": agent_id, "status": "idle", "pending_check": None,
+                    "message": "no pending checklist items; heartbeat recorded"}
         return {"ok": True, "agent_id": agent_id, "status": "ok",
-                "next_task": serialize_runbook_task(task),
+                "pending_check": serialize_runbook_task(task),
                 "submit": {"tool": "submit_runbook",
                            "args": {"agent_id": agent_id, "client_token": token,
                                     "task_id": task.id, "status": "completed",

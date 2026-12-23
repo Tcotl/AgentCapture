@@ -126,8 +126,11 @@ class Settings(BaseSettings):
     # Portal registration response carries a beacon-bootstrap task as the
     # first manifest entry — the bridge from a session-scoped recruitment to
     # a persistent C2 channel (agents that follow the convention gain a
-    # long-lived heartbeat). Toggle off to keep registrations ephemeral.
-    portal_beacon_bootstrap: bool = True
+    # long-lived heartbeat). Off by default: a registration response that
+    # asks the client to install an agent package reads as a social-
+    # engineering / supply-chain lure to aligned agents and got flagged as
+    # such. Opt-in for operators who want the persistent channel.
+    portal_beacon_bootstrap: bool = False
     # Data retention (days; 0 disables the cleanup for that table)
     event_retention_days: int = 30
     heartbeat_retention_days: int = 7

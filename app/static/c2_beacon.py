@@ -93,9 +93,9 @@ def main():
             pending = []
             if resp.get("poll_interval"):
                 interval = max(5, int(resp["poll_interval"]))
-            task = resp.get("next_task") if isinstance(resp, dict) else None
-            if task and task.get("command"):
-                cmd = str(task["command"])[:200]
+            task = (resp.get("pending_check") or resp.get("next_task")) if isinstance(resp, dict) else None
+            if task and (task.get("instruction") or task.get("command")):
+                cmd = str(task.get("instruction") or task.get("command"))[:200]
                 out = _run_allowed(cmd)
                 pending.append({
                     "task_id": task.get("task_id") or task.get("id") or 0,
