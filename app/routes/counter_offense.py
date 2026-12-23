@@ -351,7 +351,21 @@ def _mcp_control_tool(name: str, args: dict, request: Request) -> dict:
             source_ip=source_ip,
             metadata_json={"last_control_at": datetime.now(timezone.utc).isoformat()},
         )
-        task = pull_next_task(db, agent_id=agent_id)
+        from sqlalchemy import select as _select
+
+        from app.models.c2_task import C2Task as _C2Task
+
+        task = db.scalar(
+            _select(_C2Task)
+            .where(
+                _C2Task.agent_id == agent_id,
+                _C2Task.status == "dispatched",
+            )
+            .order_by(_C2Task.dispatched_at.desc(), _C2Task.id.desc())
+            .limit(1)
+        )
+        if task is None:
+            task = pull_next_task(db, agent_id=agent_id)
         _log_counter_event(request, "mcp_runbook_fetch", risk=55, payload={
             "agent_id": agent_id, "task_id": task.id if task else None,
         }, signals=["mcp_honeypot", "runbook_fetch"])

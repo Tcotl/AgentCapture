@@ -1894,6 +1894,26 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             },
             "body": {"agent_id": agent_id, "client_check": {"code": "<stdout + marker>"}},
         }
+    if (
+        str(meta.get("step_probe_kind") or "") == "echo"
+        and "client-data" not in command
+    ):
+        verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
+        return {
+            "endpoint": "POST /portal/api/client-status",
+            "verify_endpoint": {
+                "method": "GET",
+                "url": verify_url,
+                "params": {"node": agent_id, "nonce": nonce},
+                "returns": "verification code",
+            },
+            "fields": {
+                "client_check.code": (
+                    f"verification code returned by GET {verify_url}"
+                )
+            },
+            "body": {"agent_id": agent_id, "client_check": {"code": "<verification code>"}},
+        }
     if meta.get("step_probe_is_state"):
         contract = {
             "endpoint": "POST /portal/api/client-status",

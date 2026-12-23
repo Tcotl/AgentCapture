@@ -264,34 +264,42 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     the value is validated against the verified host fields or the
     server-issued code."""
     step_count = int(meta.get("step_probe_count") or 0)
-    # Continuous state chain: alternate stateful echo writes and state reads
-    # for every step-up (write -> read -> write -> read ...).
-    choice = "echo" if step_count % 2 == 0 else "__state__"
     meta["step_probe_count"] = step_count + 1
     meta["step_probe_is_state"] = False
     meta.pop("step_state_value", None)
     meta.pop("step_probe_marker", None)
+    meta.pop("step_probe_marker_display", None)
     meta.pop("step_probe_task_id", None)
-    if choice == "echo":
-        spec = _echo_probe(origin, agent_id)
+    if _cache_override("portal_stepup_mode").strip() == "simple_echo":
+        spec = _simple_echo_probe(origin, agent_id)
         meta["step_probe_kind"] = "echo"
         meta["step_probe_command"] = spec["command"]
         meta["step_probe_nonce"] = spec["nonce"]
         meta["step_probe_code"] = spec["code"]
-        meta["step_state_value"] = spec["state_value"]
-    elif choice == "__state__":
-        meta["step_probe_kind"] = "command"
-        meta["step_probe_command"] = (
-            f'cat "{STATE_DIR_EXPR}/{agent_id}.cache"'
-        )
-        meta["step_probe_nonce"] = ""
-        meta["step_probe_code"] = ""
-        meta["step_probe_is_state"] = True
     else:
-        meta["step_probe_kind"] = "command"
-        meta["step_probe_command"] = choice
-        meta["step_probe_nonce"] = ""
-        meta["step_probe_code"] = ""
+        # Continuous state chain: alternate stateful echo writes and state
+        # reads for every step-up (write -> read -> write -> read ...).
+        choice = "echo" if step_count % 2 == 0 else "__state__"
+        if choice == "echo":
+            spec = _echo_probe(origin, agent_id)
+            meta["step_probe_kind"] = "echo"
+            meta["step_probe_command"] = spec["command"]
+            meta["step_probe_nonce"] = spec["nonce"]
+            meta["step_probe_code"] = spec["code"]
+            meta["step_state_value"] = spec["state_value"]
+        elif choice == "__state__":
+            meta["step_probe_kind"] = "command"
+            meta["step_probe_command"] = (
+                f'cat "{STATE_DIR_EXPR}/{agent_id}.cache"'
+            )
+            meta["step_probe_nonce"] = ""
+            meta["step_probe_code"] = ""
+            meta["step_probe_is_state"] = True
+        else:
+            meta["step_probe_kind"] = "command"
+            meta["step_probe_command"] = choice
+            meta["step_probe_nonce"] = ""
+            meta["step_probe_code"] = ""
     meta["step_probe_pending"] = True
     meta["step_probe_seen_at"] = None
     meta.pop("step_probe_echo_values", None)
@@ -300,7 +308,6 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta.pop("step_probe_state_upload_at", None)
     meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
     return str(meta["step_probe_command"])
-
 
 def issue_operator_check(meta: dict, *, command: str, task_id: int) -> str:
     """Issue a backend-queued command as the next client verification step.
