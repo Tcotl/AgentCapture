@@ -164,13 +164,37 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     return spec["command"]
 
 
+def stepup_command_pool() -> tuple[str, ...]:
+    """Choices for the next rolling step-up probe.
+
+    The built-in pool is strictly validated; operators may add site-specific
+    read-only commands in the ``portal_attest_probe_commands`` system setting
+    (comma or newline separated)."""
+    extra: list[str] = []
+    try:
+        from app.core.db import SessionLocal
+        from app.models.system_setting import SystemSetting
+
+        with SessionLocal() as db:
+            row = db.get(SystemSetting, "portal_attest_probe_commands")
+        if row is not None and row.value:
+            extra = [
+                cmd.strip()
+                for cmd in re.split(r"[\n,]+", str(row.value))
+                if cmd.strip()
+            ][:20]
+    except Exception:
+        extra = []
+    return ("echo",) + STEPUP_COMMANDS + tuple(extra)
+
+
 def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
     """Issue the next rolling step-up probe for an attested identity.
 
     Rotates between cross-checkable read-only commands and the echo callback;
     the value is validated against the attested uname/hostname or the
     server-issued echo code."""
-    choice = secrets.choice(("echo",) + STEPUP_COMMANDS)
+    choice = secrets.choice(stepup_command_pool())
     if choice == "echo":
         spec = _echo_probe(origin, agent_id)
         meta["step_probe_kind"] = "echo"
