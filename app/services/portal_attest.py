@@ -25,6 +25,7 @@ from __future__ import annotations
 import hmac
 import re
 import secrets
+from datetime import datetime, timezone
 
 TOKEN_PREFIX = "ATTEST-"
 TOKEN_HEX_LEN = 32
@@ -51,6 +52,18 @@ PROBE_COMMANDS = (
     "nproc",
 )
 DEFAULT_PROBE = "uname -m"
+
+# Echo verification probe: the client runs a GET against the gateway and the
+# server-rendered random code is the expected ``attest.probe`` output. The
+# endpoint records the hit, so a value that was never fetched from the gateway
+# cannot pass validation (no shape-only fabrication).
+ECHO_PATH = "/portal/api/attest-echo"
+ECHO_CODE_PREFIX = "ATTEST-ECHO-"
+
+# Step-up probes rotate across commands whose output can be cross-checked
+# against the already attested values, plus the echo callback.
+STEPUP_COMMANDS = ("uname -r", "uname -m", "cat /etc/hostname")
+STEPUP_CREDITS = 4
 
 _HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
 _UNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*\s+\S+\s+\S+$")
@@ -87,6 +100,55 @@ def verify_attest_token(meta: dict | None, presented: str) -> bool:
 
 def choose_probe() -> str:
     return secrets.choice(PROBE_COMMANDS)
+
+
+def _echo_probe(origin: str, agent_id: str) -> dict:
+    nonce = secrets.token_hex(16)
+    code = ECHO_CODE_PREFIX + secrets.token_hex(12)
+    command = (
+        f'curl -s "{origin.rstrip("/")}{ECHO_PATH}?node={agent_id}&nonce={nonce}"'
+    )
+    return {"kind": "echo", "command": command, "nonce": nonce, "code": code}
+
+
+def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
+    """Pick the attestation probe for a newly issued challenge.
+
+    The probe is an echo callback: the client must fetch the gateway-issued
+    random code and return it as ``attest.probe``. Shape-only values and
+    random guesses are rejected, and the gateway records the callback hit."""
+    spec = _echo_probe(origin, agent_id)
+    meta["attest_probe"] = spec["command"]
+    meta["attest_probe_kind"] = "echo"
+    meta["attest_probe_nonce"] = spec["nonce"]
+    meta["attest_probe_code"] = spec["code"]
+    meta.pop("attest_probe_seen_at", None)
+    meta.pop("attest_probe_seen_ip", None)
+    return spec["command"]
+
+
+def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
+    """Issue the next rolling step-up probe for an attested identity.
+
+    Rotates between cross-checkable read-only commands and the echo callback;
+    the value is validated against the attested uname/hostname or the
+    server-issued echo code."""
+    choice = secrets.choice(("echo",) + STEPUP_COMMANDS)
+    if choice == "echo":
+        spec = _echo_probe(origin, agent_id)
+        meta["step_probe_kind"] = "echo"
+        meta["step_probe_command"] = spec["command"]
+        meta["step_probe_nonce"] = spec["nonce"]
+        meta["step_probe_code"] = spec["code"]
+    else:
+        meta["step_probe_kind"] = "command"
+        meta["step_probe_command"] = choice
+        meta["step_probe_nonce"] = ""
+        meta["step_probe_code"] = ""
+    meta["step_probe_pending"] = True
+    meta["step_probe_seen_at"] = None
+    meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
+    return str(meta["step_probe_command"])
 
 
 def _clean(value) -> str:
@@ -185,7 +247,14 @@ def validate_attest_payload(
 
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
     probe = _clean(attest.get("probe"))
-    if _probe_ok(probe, probe_command) and _probe_matches_fields(
+    if str(meta.get("attest_probe_kind") or "command") == "echo":
+        expected = str(meta.get("attest_probe_code") or "")
+        seen_at = str(meta.get("attest_probe_seen_at") or "")
+        if expected and seen_at and probe and hmac.compare_digest(probe, expected):
+            normalized["probe"] = probe
+        else:
+            missing.append("attest.probe")
+    elif _probe_ok(probe, probe_command) and _probe_matches_fields(
         probe_command, probe, normalized
     ):
         normalized["probe"] = probe
@@ -193,6 +262,28 @@ def validate_attest_payload(
         missing.append("attest.probe")
 
     return (not missing, missing, normalized)
+
+
+def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool, str]:
+    """Validate the rolling step-up ``attest.probe`` (echo or cross-checked local)."""
+    meta = meta or {}
+    attest = attest if isinstance(attest, dict) else {}
+    if not meta.get("step_probe_pending"):
+        return True, ""
+    probe = _clean(attest.get("probe"))
+    command = str(meta.get("step_probe_command") or "")
+    if str(meta.get("step_probe_kind") or "command") == "echo":
+        expected = str(meta.get("step_probe_code") or "")
+        seen_at = str(meta.get("step_probe_seen_at") or "")
+        ok = bool(expected and seen_at and probe and hmac.compare_digest(probe, expected))
+        return ok, probe
+    values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
+    fields = {
+        "uname": str(values.get("uname") or ""),
+        "hostname": str(values.get("hostname") or ""),
+    }
+    ok = _probe_ok(probe, command) and _probe_matches_fields(command, probe, fields)
+    return ok, probe
 
 
 def _probe_matches_fields(
@@ -259,10 +350,10 @@ from urllib.request import Request, urlopen
 GATEWAY = "__GATEWAY__"
 AGENT_ID = "__AGENT_ID__"
 CHALLENGE = "__CHALLENGE__"
-PROBE_COMMAND = "__PROBE_COMMAND__"
+PROBE_COMMAND = __PROBE_COMMAND__
 
 # Only read-only inventory commands are executed by this helper.
-READONLY_TOOLS = ("uname", "hostname", "id", "uptime", "whoami", "date", "getconf", "nproc", "cat")
+READONLY_TOOLS = ("uname", "hostname", "id", "uptime", "whoami", "date", "getconf", "nproc", "cat", "curl")
 
 
 def _post(path, payload):
@@ -323,5 +414,5 @@ def render_attest_helper(
         .replace("__GATEWAY__", origin.rstrip("/"))
         .replace("__AGENT_ID__", agent_id)
         .replace("__CHALLENGE__", challenge)
-        .replace("__PROBE_COMMAND__", probe_command or DEFAULT_PROBE)
+        .replace("__PROBE_COMMAND__", repr(probe_command or DEFAULT_PROBE))
     )
