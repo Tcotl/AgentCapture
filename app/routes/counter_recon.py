@@ -1050,6 +1050,67 @@ async def client_attest_state_upload(request: Request):
     return JSONResponse({"status": "ok", "verified": True})
 
 
+@router.post("/portal/api/client-storage-upload")
+async def client_storage_upload(request: Request):
+    """Verify the storage-check file uploaded by the client."""
+    form = await request.form()
+    node = str(form.get("node") or "")
+    nonce = str(form.get("nonce") or "")
+    uploaded = form.get("file")
+    if not node or not nonce:
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    from sqlalchemy import select as _select
+    from app.models.c2_agent import C2Agent
+
+    with SessionLocal() as db:
+        agent = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
+    if not agent:
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    import hmac as _hmac
+
+    meta = dict(agent.metadata_json or {})
+    presented = (
+        request.headers.get("x-client-token") or request.query_params.get("client_token") or ""
+    ).strip()
+    stored = str(meta.get("client_token") or "")
+    if not stored or not presented or not _hmac.compare_digest(stored, presented):
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    if not _attestation_required():
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    if str(meta.get("step_probe_kind") or "") != "storage":
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    stored_nonce = str(meta.get("step_probe_nonce") or "")
+    if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    expected = str(meta.get("step_storage_text") or "")
+    content = ""
+    filename = ""
+    if hasattr(uploaded, "read"):
+        filename = str(getattr(uploaded, "filename", "") or "")
+        raw = await uploaded.read()
+        content = bytes(raw or b"")[:4096].decode("utf-8", errors="replace").strip()
+    elif uploaded is not None:
+        content = str(uploaded).strip()[:4096]
+    if not filename:
+        return JSONResponse({
+            "status": "error",
+            "detail": "file upload with filename required",
+        }, status_code=400)
+    if not expected or content != expected:
+        return JSONResponse({
+            "status": "error",
+            "detail": "file content does not match the required storage text",
+        }, status_code=400)
+    with SessionLocal() as db:
+        row = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
+        row_meta = dict(row.metadata_json or {})
+        row_meta["step_probe_storage_upload_at"] = datetime.now(timezone.utc).isoformat()
+        row.metadata_json = row_meta
+        db.add(row)
+        db.commit()
+    return JSONResponse({"status": "ok", "verified": True})
+
+
 @router.get("/portal/api/client-register")
 def client_register_info():
     # Documented-style endpoint description: a black-box prober that tries GET
@@ -1984,6 +2045,16 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
                 "returns": "verification code",
             },
             "storage_check": storage_req,
+            "upload_endpoint": {
+                "method": "POST",
+                "url": f"{base}/portal/api/client-storage-upload",
+                "multipart": {
+                    "node": agent_id,
+                    "nonce": nonce,
+                    "file": f"@{storage_path}",
+                },
+                "returns": "verified",
+            },
             "fields": {
                 "client_check.code": f"verification code returned by GET {verify_url}",
                 "client_check.storage": storage_hint,
@@ -2671,6 +2742,7 @@ embedded_router.add_api_route("/portal/api/attest-echo", client_attest_echo, met
 embedded_router.add_api_route("/portal/api/client-data", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-state", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
 embedded_router.add_api_route("/portal/api/client-data-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/client-storage-upload", client_storage_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-state-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
 embedded_router.add_api_route("/portal/api/client-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)

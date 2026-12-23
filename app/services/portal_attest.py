@@ -634,6 +634,7 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
             and probe.startswith(expected_code)
             and expected_storage
             and storage == expected_storage
+            and meta.get("step_probe_storage_upload_at")
         )
         return ok, probe
     marker = str(meta.get("step_probe_marker") or "")
