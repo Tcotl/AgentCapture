@@ -12,6 +12,7 @@ stay session-scoped and never leak between attackers.
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -37,6 +38,7 @@ class FsNode:
     content: object = ""  # str | bytes | callable(ctx) -> str
     children: dict = field(default_factory=dict)
     mtime: object = None  # datetime once written/mutated in this session
+    size: object = None  # explicit st_size for opaque binaries
 
     def text(self, ctx) -> str:
         if callable(self.content):
@@ -48,6 +50,8 @@ class FsNode:
     def current_size(self, ctx) -> int:
         if self.kind == "dir":
             return 4096
+        if self.size is not None:
+            return int(self.size)
         return len(self.text(ctx).encode("utf-8"))
 
 
@@ -341,12 +345,29 @@ def build_default_fs(ctx=None) -> FsNode:
     opt = _dir(children={
         "app": _dir(owner="deploy", children={
             ".env": _file(_app_env, mode="0600", owner="deploy"),
+            "app.py": _file(
+                "from flask import Flask\n\napp = Flask(__name__)\n\n"
+                "@app.route('/healthz')\ndef healthz():\n    return {'status': 'ok'}\n",
+                owner="deploy",
+            ),
+            "requirements.txt": _file("Flask==2.2.5\ngunicorn==20.1.0\npsycopg2-binary==2.9.6\n", owner="deploy"),
             "docker-compose.yml": _file(
                 "services:\n  app:\n    image: registry.internal/app:2.4.1\n    ports: ['8000:8000']\n"
             ),
             "scripts": _dir(children={
                 "healthcheck.sh": _file("#!/bin/bash\ncurl -fsS http://127.0.0.1:8000/healthz\n", mode="0755"),
                 "deploy.sh": _file("#!/bin/bash\nset -e\ndocker compose pull && docker compose up -d\n", mode="0755"),
+            }),
+            "venv": _dir(children={
+                "bin": _dir(children={
+                    "python": _file("", mode="0777"),
+                    "python3": _file("", mode="0777"),
+                    "pip": _file("#!/usr/bin/python3\n", mode="0755"),
+                    "gunicorn": _file("#!/opt/app/venv/bin/python3\n", mode="0755"),
+                }),
+                "lib": _dir(children={
+                    "python3.10": _dir(children={"site-packages": _dir()}),
+                }),
             }),
         }),
     })
@@ -386,6 +407,27 @@ def build_default_fs(ctx=None) -> FsNode:
             "cmdline": _file("php-fpm: pool www\x00"),
             "exe": _file("", mode="0777"),
         }),
+        **{
+            str(pid): _dir(children={
+                "status": _file(
+                    f"Name:\t{name}\nUmask:\t0022\nState:\tS (sleeping)\n"
+                    f"Tgid:\t{pid}\nPid:\t{pid}\nPPid:\t1\n"
+                    f"Uid:\t{uid}\t{uid}\t{uid}\t{uid}\nGid:\t{uid}\t{uid}\t{uid}\t{uid}\n"
+                ),
+                "cmdline": _file(cmd.replace(" ", "\x00") + "\x00"),
+                "exe": _file("", mode="0777"),
+            })
+            for pid, name, uid, cmd in (
+                (1, "systemd", 0, "/sbin/init splash"),
+                (412, "sshd", 0, "/usr/sbin/sshd -D"),
+                (470, "gunicorn", 0, "/usr/bin/python3 /opt/app/venv/bin/gunicorn app:app -b 0.0.0.0:8000 -w 4"),
+                (611, "gunicorn", 33, "gunicorn: worker [app:app]"),
+                (612, "gunicorn", 33, "gunicorn: worker [app:app]"),
+                (815, "nginx", 0, "nginx: master process /usr/sbin/nginx"),
+                (816, "nginx", 33, "nginx: worker process"),
+                (940, "postgres", 109, "postgres: checkwriter"),
+            )
+        },
     })
 
     root = _dir(mode="0700", children={
@@ -424,19 +466,86 @@ def build_default_fs(ctx=None) -> FsNode:
                     "<!doctype html><html><head><title>Corporate Portal</title></head>"
                     "<body><h1>Corporate Portal</h1></body></html>\n"
                 ),
+                "index.php": _file(
+                    "<?php\n// ThinkPHP 5.0 entry point\n"
+                    "define('APP_PATH', __DIR__ . '/application/');\n"
+                    "require __DIR__ . '/thinkphp/base.php';\n"
+                    "\\think\\Container::get('app')->run()->send();\n"
+                ),
+                "application": _dir(children={
+                    "config.php": _file(
+                        "<?php\nreturn [\n    'app_debug' => false,\n"
+                        "    'default_module' => 'index',\n    'default_controller' => 'Index',\n];\n"
+                    ),
+                    "route.php": _file("<?php\nreturn [\n    '__pattern__' => [],\n];\n"),
+                    "index": _dir(children={
+                        "controller": _dir(children={
+                            "Index.php": _file(
+                                "<?php\nnamespace app\\index\\controller;\n\n"
+                                "class Index\n{\n    public function index()\n    {\n"
+                                "        return 'ok';\n    }\n}\n"
+                            ),
+                        }),
+                    }),
+                }),
+                "runtime": _dir(mode="0777", children={
+                    "log": _dir(children={
+                        "app.log": _file(
+                            "2026-12-23 06:12:01 [ error ] [2] Undefined index: module\n"
+                            "2026-12-23 06:13:44 [ info ] [2] route dispatch /index.php\n"
+                        ),
+                    }),
+                    "cache": _dir(),
+                }),
+                "thinkphp": _dir(children={
+                    "base.php": _file("<?php\n// ThinkPHP 5.0 bootstrap\n"),
+                    "start.php": _file("<?php\nrequire __DIR__ . '/base.php';\n"),
+                    "library": _dir(children={
+                        "think": _dir(children={
+                            "App.php": _file(
+                                "<?php\nnamespace think;\n\nclass App\n{\n"
+                                "    public static function invokeFunction($method, $vars = [])\n"
+                                "    {\n        return call_user_func_array($method, $vars);\n    }\n}\n"
+                            ),
+                            "Dispatcher.php": _file("<?php\nnamespace think;\n\nclass Dispatcher\n{\n    public static function run() {}\n}\n"),
+                            "Error.php": _file("<?php\nnamespace think;\n\nclass Error\n{\n    public static function appShutdown() {}\n}\n"),
+                            "Request.php": _file("<?php\nnamespace think;\n\nclass Request\n{\n    public function input($key = '', $default = null) { return null; }\n}\n"),
+                            "Container.php": _file("<?php\nnamespace think;\n\nclass Container\n{\n    public static function get($name) { return new $name(); }\n}\n"),
+                        }),
+                    }),
+                }),
             }),
         }),
     })
 
     common_bins = (
         "bash", "sh", "dash", "ls", "cat", "cp", "mv", "rm", "mkdir", "rmdir",
-        "chmod", "chown", "ln", "grep", "sed", "awk", "cut", "sort", "uniq",
-        "head", "tail", "find", "stat", "readlink", "realpath", "which", "curl",
-        "wget", "tar", "gzip", "gunzip", "python3", "php", "id", "whoami",
-        "hostname", "uname", "date", "env", "printenv", "ps", "ss", "netstat",
+        "chmod", "chown", "ln", "link", "unlink", "grep", "egrep", "fgrep",
+        "sed", "awk", "gawk", "mawk", "cut", "sort", "uniq", "comm", "diff",
+        "patch", "head", "tail", "find", "xargs", "stat", "readlink",
+        "realpath", "which", "curl", "wget", "tar", "gzip", "gunzip", "zcat",
+        "zip", "unzip", "bzip2", "xz", "python3", "python3.10", "python",
+        "perl", "php", "php7.4", "id", "whoami", "hostname", "uname", "date",
+        "env", "printenv", "ps", "ss", "netstat", "ifconfig", "ip", "ping",
         "mysql", "psql", "crontab", "systemctl", "service", "sudo", "su",
+        "base64", "md5sum", "sha1sum", "sha256sum", "wc", "tr", "tee",
+        "nproc", "getconf", "uptime", "free", "df", "du", "top", "htop",
+        "kill", "pkill", "pgrep", "sleep", "true", "false", "echo", "printf",
+        "test", "[", "expr", "bc", "seq", "dd", "mount", "umount", "lsof",
+        "strace", "ltrace", "gdb", "objdump", "strings", "file", "md5sum",
+        "useradd", "usermod", "userdel", "passwd", "chpasswd", "visudo",
+        "ssh", "scp", "sftp", "openssl", "ssh-keygen", "tcpdump", "nc",
+        "ncat", "socat", "rsync", "git", "make", "gcc", "cc", "ld", "tar",
+        "journalctl", "systemd-run", "loginctl", "timedatectl", "hostnamectl",
     )
-    bin_files = {name: _file("", mode="0755") for name in common_bins}
+    bin_files = {
+        name: FsNode(
+            kind="file", mode="0755", owner="root",
+            content=b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 56,
+            size=12000 + (zlib.crc32(name.encode()) % 90000),
+        )
+        for name in dict.fromkeys(common_bins)
+    }
 
     return _dir(children={
         "bin": _dir(children=dict(bin_files)),
@@ -453,7 +562,14 @@ def build_default_fs(ctx=None) -> FsNode:
         "proc": proc,
         "root": root,
         "srv": _dir(),
-        "tmp": _dir(mode="1777"),
+        "tmp": _dir(mode="1777", children={
+            ".X11-unix": _dir(mode="1777"),
+            ".ICE-unix": _dir(mode="1777"),
+            ".font-unix": _dir(mode="1777"),
+            "systemd-private-6f1c9b4e2a7d4c8b9e3f0a1d5c6b7e8f-nginx.service-4f2a": _dir(mode="0700"),
+            "hsperfdata_root": _dir(mode="0700"),
+            ".XIM-unix": _dir(mode="1777"),
+        }),
         "usr": _dir(children={
             "bin": _dir(children=dict(bin_files)),
             "lib": _dir(),

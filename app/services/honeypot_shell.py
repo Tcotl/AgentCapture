@@ -268,6 +268,15 @@ class ShellSession:
 
         segment, redirect, append = self._strip_redirections(segment)
 
+        # plain variable assignments (A=value, export A=value B=value)
+        assign = re.match(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$", segment)
+        if assign and " " not in assign.group(1):
+            value = assign.group(2).strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                value = value[1:-1]
+            self.env[assign.group(1)] = value
+            return ""
+
         try:
             tokens = shlex.split(segment)
         except ValueError:
@@ -418,8 +427,10 @@ class ShellSession:
     # ------------------------------------------------------------------
 
     def _resolve(self, path: str) -> tuple[str, FsNode | None]:
-        absolute = honeypot_fs.normalize_path(self.cwd, path, self.home)
-        return absolute, honeypot_fs.resolve_node(self.fs, self.cwd, path, self.home)
+        # /proc/<pid>/root and /proc/self/root point at the filesystem root
+        mapped = re.sub(r"^/proc/(?:self|\d+)/root(?=/|$)", "", path) or "/"
+        absolute = honeypot_fs.normalize_path(self.cwd, mapped, self.home)
+        return absolute, honeypot_fs.resolve_node(self.fs, self.cwd, mapped, self.home)
 
     def _fmt_ls(self, node: FsNode, name: str, ctx) -> str:
         kind_char = "d" if node.kind == "dir" else "-"
@@ -1468,7 +1479,22 @@ def _mode_chars(node) -> str:
 
 
 def _cmd_stat(sh, args):
-    paths = [a for a in args if not a.startswith("-")]
+    fmt = None
+    paths = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-c", "--format", "--printf") and i + 1 < len(args):
+            fmt = args[i + 1]
+            i += 2
+            continue
+        if a.startswith("-c") and len(a) > 2:
+            fmt = a[2:]
+        elif a.startswith("--printf="):
+            fmt = a.split("=", 1)[1]
+        elif not a.startswith("-"):
+            paths.append(a)
+        i += 1
     if not paths:
         return "stat: missing operand\nTry 'stat --help' for more information."
     uids = {"root": 0, "daemon": 1, "bin": 2, "sys": 3, "www-data": 33, "backup": 34, "shadow": 42, "deploy": 1000, "svc_backup": 1001}
@@ -1482,13 +1508,25 @@ def _cmd_stat(sh, args):
             out.append(f"stat: cannot statx '{path}': Permission denied")
             continue
         size = node.current_size(sh.ctx)
-        mtime = _node_mtime(sh.ctx, abs_path, node).strftime("%Y-%m-%d %H:%M:%S.000000000 +0000")
+        dt = _node_mtime(sh.ctx, abs_path, node)
+        mtime = dt.strftime("%Y-%m-%d %H:%M:%S.000000000 +0000")
         mode4 = str(node.mode or "0644")
         if len(mode4) < 4:
             mode4 = mode4.rjust(4, "0")
         perm = ("d" if node.kind == "dir" else "-") + _mode_chars(node)
         typ = "directory" if node.kind == "dir" else "regular file"
         inode = 120000 + (zlib.crc32(abs_path.encode()) & 0xFFFF)
+        if fmt is not None:
+            line = fmt
+            line = line.replace("%n", abs_path).replace("%s", str(size)).replace("%F", typ)
+            line = line.replace("%a", format(int(str(node.mode or "644").lstrip("0") or "0"), "o"))
+            line = line.replace("%U", str(node.owner)).replace("%G", str(node.group))
+            line = line.replace("%u", str(uids.get(node.owner, 1000))).replace("%g", str(uids.get(node.group, 1000)))
+            line = line.replace("%y", dt.strftime("%Y-%m-%d %H:%M:%S.000000000 +0000")).replace("%Y", str(int(dt.timestamp())))
+            line = line.replace("%i", str(inode)).replace("%h", "1")
+            line = line.replace("%b", str(max(8, (size + 4095) // 4096 * 8))).replace("%B", "512")
+            out.append(line.replace("\\n", "\n"))
+            continue
         out.append(
             f"  File: {abs_path}\n"
             f"  Size: {size}\tBlocks: {max(8, (size + 4095) // 4096 * 8)}\tIO Block: 4096   {typ}\n"
@@ -1504,17 +1542,24 @@ def _cmd_readlink(sh, args):
     follow = any("-f" in a or "-e" in a or "-m" in a for a in args if a.startswith("-"))
     if not paths:
         return "readlink: missing operand"
+    exe_map = {"1": "/sbin/init", "412": "/usr/sbin/sshd", "470": "/usr/bin/python3",
+               "611": "/usr/bin/python3", "612": "/usr/bin/python3", "815": "/usr/sbin/nginx",
+               "816": "/usr/sbin/nginx", "940": "/usr/lib/postgresql/14/bin/postgres"}
     out = []
     for path in paths:
         bare = path.rstrip("/")
-        if bare in ("/proc/self/exe", "/proc/thread-self/exe") or bare.endswith("/exe") and bare.startswith("/proc/"):
-            out.append("/usr/sbin/php-fpm7.4")
-            continue
         if bare in ("/proc/self", "/proc/thread-self"):
             out.append("/proc/1842")
             continue
-        if bare.startswith("/proc/") and bare.count("/") == 3 and bare.rsplit("/", 1)[1].isdigit():
-            out.append("/usr/sbin/php-fpm7.4")
+        m = re.match(r"^/proc/(self|thread-self|\d+)/(exe|root)$", bare)
+        if m:
+            pid, what = m.group(1), m.group(2)
+            if what == "root":
+                out.append("/")
+            elif pid in ("self", "thread-self"):
+                out.append("/usr/sbin/php-fpm7.4")
+            else:
+                out.append(exe_map.get(pid, "/usr/sbin/php-fpm7.4"))
             continue
         _, node = sh._resolve(path)
         if node is None:
