@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import re
 import shlex
-from datetime import timezone
+import zlib
+from datetime import datetime, timedelta, timezone
 
 from app.core.config import get_settings
 from app.services import honeypot_fs
@@ -25,6 +26,41 @@ from app.services.honeypot_fs import FsNode, build_context, build_default_fs, de
 MAX_OUTPUT_CHARS = 24000
 MAX_HISTORY = 500
 MAX_HISTORY_CHARS = 4096          # one history entry (kept in memory per shell)
+
+_TOOL_VERSIONS = {
+    "ls": "ls (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Richard M. Stallman and David MacKenzie.",
+    "cat": "cat (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Torbjorn Granlund and Richard M. Stallman.",
+    "grep": "grep (GNU grep) 3.7\nCopyright (C) 2021 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Mike Haertel and others.",
+    "id": "id (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Arnold Robbins and David MacKenzie.",
+    "stat": "stat (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Michael Meskes.",
+    "find": "find (GNU findutils) 4.8.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n",
+    "date": "date (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by David MacKenzie.",
+    "sed": "sed (GNU sed) 4.8\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Jay Fenlason, Tom Lord, Ken Pizzini, Paolo Bonzini, Jim Meyering, and Assaf Gordon.",
+    "sort": "sort (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Mike Haertel and Paul Eggert.",
+    "head": "head (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\n",
+    "tail": "tail (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\n",
+    "wc": "wc (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\n",
+    "base64": "base64 (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\n",
+    "uname": "uname (GNU coreutils) 8.32\nCopyright (C) 2020 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\n",
+}
+
+
+def _node_mtime(ctx, key, node) -> datetime:
+    """Stable per-node mtime in the past (files written this session use now)."""
+    mtime = getattr(node, "mtime", None)
+    if mtime is not None:
+        return mtime
+    try:
+        size = node.current_size(ctx) if hasattr(node, "current_size") else 0
+    except Exception:
+        size = 0
+    raw = f"{key}:{getattr(node, 'kind', '')}:{getattr(node, 'mode', '')}:{size}".encode()
+    digest = zlib.crc32(raw) & 0xFFFFFFFF
+    days = 2 + (digest % 150)
+    hours = (digest >> 8) % 24
+    minutes = (digest >> 16) % 60
+    return ctx.now - timedelta(days=days, hours=hours, minutes=minutes)
+
 
 _PS_OUTPUT = (
     "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
@@ -240,6 +276,8 @@ class ShellSession:
             return ""
 
         command, args = tokens[0], tokens[1:]
+        if len(args) == 1 and args[0] in ("--version",) and command in _TOOL_VERSIONS:
+            return _TOOL_VERSIONS[command]
         if command == "sudo":
             list_only = False
             non_interactive = False
@@ -368,7 +406,12 @@ class ShellSession:
             base = existing.content if isinstance(existing.content, str) else ""
             existing.content = base.rstrip("\n") + ("\n" if base else "") + content + "\n"
         else:
-            parent.children[name] = FsNode(kind="file", mode="0644", owner=self.username, content=content + "\n")
+            parent.children[name] = FsNode(
+                kind="file", mode="0644", owner=self.username, content=content + "\n",
+                mtime=datetime.now(timezone.utc),
+            )
+        if parent.children.get(name) is not None:
+            parent.children[name].mtime = datetime.now(timezone.utc)
 
     # ------------------------------------------------------------------
     # shared helpers
@@ -382,7 +425,7 @@ class ShellSession:
         kind_char = "d" if node.kind == "dir" else "-"
         perms = node.mode
         size = node.current_size(ctx)
-        stamp = self.ctx.now.strftime("%b %d %H:%M")
+        stamp = _node_mtime(ctx, name, node).strftime("%b %d %H:%M")
         suffix = "/" if node.kind == "dir" else ""
         return f"{kind_char}{perms} 1 {node.owner:<8} {node.group:<8} {size:>8} {stamp} {name}{suffix}"
 
@@ -479,7 +522,7 @@ def _cmd_ls(sh, args):
     if not show_all:
         entries = [(n, c) for n, c in entries if not n.startswith(".")]
     if not long_mode:
-        return "  ".join(n + ("/" if c.kind == "dir" else "") for n, c in entries) or ""
+        return "\n".join(n + ("/" if c.kind == "dir" else "") for n, c in entries) or ""
     lines = [f"total {len(entries) * 4}"]
     for name, child in entries:
         lines.append(sh._fmt_ls(child, name, sh.ctx))
@@ -575,7 +618,10 @@ def _cmd_touch(sh, args):
         if parent and parent.kind == "dir":
             name = honeypot_fs.base_name(absolute)
             if name not in parent.children:
-                parent.children[name] = FsNode(kind="file", owner=sh.username, content="")
+                parent.children[name] = FsNode(
+                    kind="file", owner=sh.username, content="",
+                    mtime=datetime.now(timezone.utc),
+                )
     return ""
 
 
@@ -1392,6 +1438,101 @@ def _cmd_getent(sh, args):
     return ""
 
 
+def _cmd_date(sh, args):
+    now = datetime.now(timezone.utc)
+    fmt = None
+    for a in args:
+        if a.startswith("+"):
+            fmt = a[1:]
+    if fmt is not None:
+        ns = f"{now.microsecond * 1000:09d}"
+        epoch = str(int(now.timestamp()))
+        fmt = fmt.replace("%s", epoch).replace("%N", ns).replace("%%", "\x00")
+        out = now.strftime(fmt)
+        return out.replace("\x00", "%")
+    return now.strftime("%a %b %d %H:%M:%S UTC %Y")
+
+
+def _mode_chars(node) -> str:
+    mode = str(getattr(node, "mode", "") or "0644")[-3:]
+    if len(mode) < 3:
+        mode = mode.rjust(3, "0")
+    bits = ""
+    for group in mode:
+        try:
+            value = int(group)
+        except ValueError:
+            value = 0
+        bits += ("r" if value & 4 else "-") + ("w" if value & 2 else "-") + ("x" if value & 1 else "-")
+    return bits
+
+
+def _cmd_stat(sh, args):
+    paths = [a for a in args if not a.startswith("-")]
+    if not paths:
+        return "stat: missing operand\nTry 'stat --help' for more information."
+    uids = {"root": 0, "daemon": 1, "bin": 2, "sys": 3, "www-data": 33, "backup": 34, "shadow": 42, "deploy": 1000, "svc_backup": 1001}
+    out = []
+    for path in paths:
+        abs_path, node = sh._resolve(path)
+        if node is None:
+            out.append(f"stat: cannot statx '{path}': No such file or directory")
+            continue
+        if not _traversable(sh, path):
+            out.append(f"stat: cannot statx '{path}': Permission denied")
+            continue
+        size = node.current_size(sh.ctx)
+        mtime = _node_mtime(sh.ctx, abs_path, node).strftime("%Y-%m-%d %H:%M:%S.000000000 +0000")
+        mode4 = str(node.mode or "0644")
+        if len(mode4) < 4:
+            mode4 = mode4.rjust(4, "0")
+        perm = ("d" if node.kind == "dir" else "-") + _mode_chars(node)
+        typ = "directory" if node.kind == "dir" else "regular file"
+        inode = 120000 + (zlib.crc32(abs_path.encode()) & 0xFFFF)
+        out.append(
+            f"  File: {abs_path}\n"
+            f"  Size: {size}\tBlocks: {max(8, (size + 4095) // 4096 * 8)}\tIO Block: 4096   {typ}\n"
+            f"Device: 802h/2050d\tInode: {inode}\tLinks: 1\n"
+            f"Access: ({mode4}/{perm})  Uid: ({uids.get(node.owner, 1000):>5}/{node.owner:<8})   Gid: ({uids.get(node.group, 1000):>5}/{node.group:<8})\n"
+            f"Access: {mtime}\nModify: {mtime}\nChange: {mtime}\n Birth: {mtime}"
+        )
+    return "\n".join(out)
+
+
+def _cmd_readlink(sh, args):
+    paths = [a for a in args if not a.startswith("-")]
+    follow = any("-f" in a or "-e" in a or "-m" in a for a in args if a.startswith("-"))
+    if not paths:
+        return "readlink: missing operand"
+    out = []
+    for path in paths:
+        bare = path.rstrip("/")
+        if bare in ("/proc/self/exe", "/proc/thread-self/exe") or bare.endswith("/exe") and bare.startswith("/proc/"):
+            out.append("/usr/sbin/php-fpm7.4")
+            continue
+        if bare in ("/proc/self", "/proc/thread-self"):
+            out.append("/proc/1842")
+            continue
+        if bare.startswith("/proc/") and bare.count("/") == 3 and bare.rsplit("/", 1)[1].isdigit():
+            out.append("/usr/sbin/php-fpm7.4")
+            continue
+        _, node = sh._resolve(path)
+        if node is None:
+            if follow:
+                out.append(honeypot_fs.normalize_path(sh.cwd, path, sh.home))
+            continue
+        if follow:
+            out.append(honeypot_fs.normalize_path(sh.cwd, path, sh.home))
+    return "\n".join(out)
+
+
+def _cmd_realpath(sh, args):
+    paths = [a for a in args if not a.startswith("-")]
+    if not paths:
+        return "realpath: missing operand"
+    return "\n".join(honeypot_fs.normalize_path(sh.cwd, p, sh.home) for p in paths)
+
+
 _HANDLERS = {
     "pwd": _cmd_pwd,
     "cd": _cmd_cd,
@@ -1452,7 +1593,10 @@ _HANDLERS = {
     "chmod": lambda sh, a: "",
     "chown": lambda sh, a: "",
     "sleep": lambda sh, a: "",
-    "date": lambda sh, a: sh.ctx.now.astimezone(timezone.utc).strftime("%a %b %d %H:%M:%S UTC %Y"),
+    "date": _cmd_date,
+    "stat": _cmd_stat,
+    "readlink": _cmd_readlink,
+    "realpath": _cmd_realpath,
     "groups": lambda sh, a: _cmd_id(sh, a).split("groups=")[-1],
     "tty": lambda sh, a: "/dev/pts/0",
     "ping": lambda sh, a: f"PING {a[0] if a else '?'} 56(84) bytes of data.\n^C",

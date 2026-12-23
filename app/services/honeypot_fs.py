@@ -36,6 +36,7 @@ class FsNode:
     group: str = "root"
     content: object = ""  # str | bytes | callable(ctx) -> str
     children: dict = field(default_factory=dict)
+    mtime: object = None  # datetime once written/mutated in this session
 
     def text(self, ctx) -> str:
         if callable(self.content):
@@ -253,18 +254,68 @@ def build_default_fs(ctx=None) -> FsNode:
         "hostname": _file("web-prod-01\n"),
         "hosts": _file(
             "127.0.0.1 localhost\n"
+            "127.0.1.1 web-prod-01\n"
             "10.0.7.10 web-prod-01\n"
             "10.0.7.11 db-primary.internal\n"
             "10.0.7.12 intranet.corp.local wiki.corp.local\n"
             "10.0.7.13 git.corp.local\n"
             "10.0.7.20 backup.internal\n"
         ),
+        "hosts.allow": _file("# /etc/hosts.allow\n# See 'man 5 hosts_options'\n"),
+        "hosts.deny": _file("# /etc/hosts.deny\n# See 'man 5 hosts_access'\n"),
+        "group": _file(
+            "root:x:0:\n"
+            "daemon:x:1:\n"
+            "bin:x:2:\n"
+            "sys:x:3:\n"
+            "sudo:x:27:www-data\n"
+            "www-data:x:33:\n"
+            "shadow:x:42:\n"
+            "backup:x:34:\n"
+            "deploy:x:1000:\n"
+            "svc_backup:x:1001:\n"
+        ),
         "os-release": _file(FAKE_OS_RELEASE),
+        "lsb-release": _file(
+            'DISTRIB_ID=Ubuntu\nDISTRIB_RELEASE=22.04\nDISTRIB_CODENAME=jammy\n'
+            'DISTRIB_DESCRIPTION="Ubuntu 22.04.4 LTS"\n'
+        ),
         "issue": _file(FAKE_ISSUE),
+        "issue.net": _file("Ubuntu 22.04.4 LTS\n"),
         "passwd": _file(_etc_passwd),
         "shadow": _file(_etc_shadow, mode="0640", group="shadow"),
         "crontab": _file(_crontab),
         "resolv.conf": _file("nameserver 10.0.0.2\nnameserver 10.0.0.3\n"),
+        "machine-id": _file("6f1c9b4e2a7d4c8b9e3f0a1d5c6b7e8f\n"),
+        "timezone": _file("Etc/UTC\n"),
+        "nsswitch.conf": _file(
+            "passwd:         files\ngroup:          files\nshadow:         files\n"
+            "hosts:          files dns\nnetworks:       files\nprotocols:      db files\n"
+            "services:       db files\n"
+        ),
+        "login.defs": _file("MAIL_DIR\t/var/mail\nUMASK\t\t022\nHOME_MODE\t0700\n"),
+        "shells": _file("/bin/sh\n/bin/bash\n/usr/bin/bash\n/bin/dash\n"),
+        "protocols": _file("ip\t0\tIP\ntcp\t6\tTCP\nudp\t17\tUDP\nicmp\t1\tICMP\n"),
+        "services": _file("ssh\t\t22/tcp\nsmtp\t\t25/tcp\ndomain\t\t53/udp\nhttp\t\t80/tcp\nhttps\t\t443/tcp\nmysql\t\t3306/tcp\npostgresql\t5432/tcp\n"),
+        "ld.so.conf": _file("include /etc/ld.so.conf.d/*.conf\n"),
+        "profile": _file("# /etc/profile: system-wide .profile file for the Bourne shell\n"),
+        "sudoers": _file(
+            "Defaults\tenv_reset\n"
+            "Defaults\tmail_badpass\n"
+            "Defaults\tsecure_path=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n"
+            "root\tALL=(ALL:ALL) ALL\n"
+            "%sudo\tALL=(ALL:ALL) ALL\n"
+        ),
+        "pam.d": _dir(children={
+            "sshd": _file("auth       required     pam_env.so\nauth       requisite    pam_faildelay.so\n"),
+            "systemd-auth": _file("auth       sufficient   pam_unix.so\n"),
+        }),
+        "systemd": _dir(children={
+            "system": _dir(children={
+                "nginx.service": _file("[Unit]\nDescription=The NGINX HTTP and reverse proxy server\n"),
+                "ssh.service": _file("[Unit]\nDescription=OpenBSD Secure Shell server\n"),
+            }),
+        }),
         "ssh": _dir(children={"sshd_config": _file(_sshd_config, mode="0600")}),
         "nginx": _dir(children={
             "nginx.conf": _file(_nginx_conf),
@@ -304,8 +355,37 @@ def build_default_fs(ctx=None) -> FsNode:
         "cpuinfo": _file(_proc_cpuinfo),
         "meminfo": _file(
             "MemTotal:       16384000 kB\nMemFree:         4200000 kB\nMemAvailable:     9800000 kB\n"
+            "Buffers:          310000 kB\nCached:          6100000 kB\n"
         ),
         "uptime": _file("86400.25 320100.10\n"),
+        "version": _file(
+            "Linux version 5.15.0-91-generic (buildd@lcy02-amd64-044) "
+            "(gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38) "
+            "#101-Ubuntu SMP Thu Jul 24 12:12:23 UTC 2026\n"
+        ),
+        "self": _dir(children={
+            "status": _file(
+                "Name:\tphp-fpm7.4\nUmask:\t0022\nState:\tS (sleeping)\n"
+                "Tgid:\t1842\nNgid:\t0\nPid:\t1842\nPPid:\t815\n"
+                "Uid:\t33\t33\t33\t33\nGid:\t33\t33\t33\t33\n"
+                "Groups:\t33 27\nVmSize:\t 184320 kB\nVmRSS:\t 24576 kB\nThreads:\t1\n"
+            ),
+            "cmdline": _file("php-fpm: pool www\x00"),
+            "exe": _file("", mode="0777"),
+            "mountinfo": _file(
+                "28 1 0:26 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"
+                "29 28 0:5 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw\n"
+            ),
+        }),
+        "1842": _dir(children={
+            "status": _file(
+                "Name:\tphp-fpm7.4\nUmask:\t0022\nState:\tS (sleeping)\n"
+                "Tgid:\t1842\nPid:\t1842\nPPid:\t815\n"
+                "Uid:\t33\t33\t33\t33\nGid:\t33\t33\t33\t33\n"
+            ),
+            "cmdline": _file("php-fpm: pool www\x00"),
+            "exe": _file("", mode="0777"),
+        }),
     })
 
     root = _dir(mode="0700", children={
@@ -348,10 +428,25 @@ def build_default_fs(ctx=None) -> FsNode:
         }),
     })
 
+    common_bins = (
+        "bash", "sh", "dash", "ls", "cat", "cp", "mv", "rm", "mkdir", "rmdir",
+        "chmod", "chown", "ln", "grep", "sed", "awk", "cut", "sort", "uniq",
+        "head", "tail", "find", "stat", "readlink", "realpath", "which", "curl",
+        "wget", "tar", "gzip", "gunzip", "python3", "php", "id", "whoami",
+        "hostname", "uname", "date", "env", "printenv", "ps", "ss", "netstat",
+        "mysql", "psql", "crontab", "systemctl", "service", "sudo", "su",
+    )
+    bin_files = {name: _file("", mode="0755") for name in common_bins}
+
     return _dir(children={
-        "bin": _dir(),
+        "bin": _dir(children=dict(bin_files)),
         "boot": _dir(),
-        "dev": _dir(),
+        "dev": _dir(children={
+            "null": _file("", mode="0666"),
+            "zero": _file("", mode="0666"),
+            "random": _file("", mode="0666"),
+            "urandom": _file("", mode="0666"),
+        }),
         "etc": etc,
         "home": home,
         "opt": opt,
@@ -359,7 +454,16 @@ def build_default_fs(ctx=None) -> FsNode:
         "root": root,
         "srv": _dir(),
         "tmp": _dir(mode="1777"),
-        "usr": _dir(),
+        "usr": _dir(children={
+            "bin": _dir(children=dict(bin_files)),
+            "lib": _dir(),
+            "lib64": _dir(),
+            "local": _dir(children={"bin": _dir(), "lib": _dir()}),
+            "sbin": _dir(children={name: _file("", mode="0755") for name in (
+                "nginx", "sshd", "php-fpm7.4", "cron", "useradd", "visudo",
+            )}),
+            "share": _dir(children={"doc": _dir(), "man": _dir()}),
+        }),
         "var": var,
     })
 

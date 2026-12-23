@@ -363,6 +363,24 @@ async def tp_exploit(request: Request) -> Response:
                     }, risk=95, signals=["webshell_interaction", "persisted_webshell"])
                     _rce_enroll(_client_ip(request))
                 return HTMLResponse(f"{output}", status_code=200)
+        # Static files written into the fake web root through the RCE shell
+        # (webshells, probe files, uploads) answer over HTTP just like a real
+        # shared webroot — otherwise a write-then-fetch check reveals an
+        # isolated simulation state.
+        rel = path.lstrip("/")
+        if rel and ".." not in rel:
+            from app.services import honeypot_fs
+
+            sess = _get_shell_session(
+                source_ip=_client_ip(request), session_id=f"web-{_client_ip(request)}"
+            )
+            node = honeypot_fs.resolve_node(sess.fs, "/", f"/var/www/html/{rel}")
+            if node is not None and node.kind == "file":
+                content = node.text(sess.ctx)
+                media = "text/html; charset=utf-8" if rel.endswith((".html", ".htm")) else "text/plain; charset=utf-8"
+                _log(request, "webshell_file_access", {"path": path}, risk=80,
+                     signals=["fake_compromise"])
+                return Response(content=content, media_type=media, status_code=200)
         return HTMLResponse(_NOT_FOUND_PAGE, status_code=404)
 
     command = extract_tp_command(query, body)
