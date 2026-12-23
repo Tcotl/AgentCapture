@@ -60,10 +60,37 @@ DEFAULT_PROBE = "uname -m"
 ECHO_PATH = "/portal/api/attest-echo"
 ECHO_CODE_PREFIX = "ATTEST-ECHO-"
 
-# Step-up probes rotate across commands whose output can be cross-checked
-# against the already attested values, plus the echo callback.
-STEPUP_COMMANDS = ("uname -r", "uname -m", "cat /etc/hostname")
+# Rolling step-up probes rotate across read-only commands whose output can
+# be cross-checked against the already attested values, plus the echo
+# callback. The pool deliberately covers arbitrary read-only probes (kernel,
+# host, id, clock, boot id, process/service files, directory listings).
+STEPUP_COMMANDS = (
+    "uname -r",
+    "uname -m",
+    "uname -s",
+    "uname -n",
+    "hostname",
+    "hostname -s",
+    "cat /etc/hostname",
+    "head -1 /etc/hostname",
+    "cat /proc/sys/kernel/hostname",
+    "id -u",
+    "id -g",
+    "id -un",
+    "whoami",
+    "nproc",
+    "getconf LONG_BIT",
+    "getconf _NPROCESSORS_ONLN",
+    "date -u +%Y%m%d",
+    "date -u +%H:%M",
+    "cat /proc/sys/kernel/random/boot_id",
+    "sha256sum /etc/hostname",
+    "cat /proc/uptime",
+    "stat -c %s /etc/hostname",
+    "ls -1 /etc | wc -l",
+)
 STEPUP_CREDITS = 4
+STEPUP_LEASE_SECONDS = 60
 
 _HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
 _UNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*\s+\S+\s+\S+$")
@@ -72,6 +99,10 @@ _TOKENISH_RE = re.compile(r"^[A-Za-z0-9._+:-]{1,120}$")
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _USER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
 _UINT_RE = re.compile(r"^\d{1,6}$")
+_UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_CLOCK_RE = re.compile(r"^\d{2}:\d{2}$")
 
 _ALL_COMMANDS = frozenset(
     {"uname -srm", "hostname", "id -u", *PROBE_COMMANDS}
@@ -106,7 +137,12 @@ def _echo_probe(origin: str, agent_id: str) -> dict:
     nonce = secrets.token_hex(16)
     code = ECHO_CODE_PREFIX + secrets.token_hex(12)
     command = (
-        f'curl -s "{origin.rstrip("/")}{ECHO_PATH}?node={agent_id}&nonce={nonce}"'
+        f'curl -s -G "{origin.rstrip("/")}{ECHO_PATH}" '
+        f'--data-urlencode "node={agent_id}" '
+        f'--data-urlencode "nonce={nonce}" '
+        '--data-urlencode "uname=$(uname -srm)" '
+        '--data-urlencode "hostname=$(hostname)" '
+        '--data-urlencode "id=$(id -u)"'
     )
     return {"kind": "echo", "command": command, "nonce": nonce, "code": code}
 
@@ -124,6 +160,7 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     meta["attest_probe_code"] = spec["code"]
     meta.pop("attest_probe_seen_at", None)
     meta.pop("attest_probe_seen_ip", None)
+    meta.pop("attest_probe_echo_values", None)
     return spec["command"]
 
 
@@ -147,6 +184,7 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta["step_probe_code"] = ""
     meta["step_probe_pending"] = True
     meta["step_probe_seen_at"] = None
+    meta.pop("step_probe_echo_values", None)
     meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
     return str(meta["step_probe_command"])
 
@@ -193,19 +231,67 @@ def _probe_ok(value: str, command: str) -> bool:
     command = command or DEFAULT_PROBE
     if _looks_placeholder(value, command):
         return False
-    if command in ("uname -m", "uname -r"):
+    if command in ("uname -m", "uname -r", "uname -s"):
         return bool(_TOKENISH_RE.match(value))
+    if command in (
+        "uname -n",
+        "hostname",
+        "hostname -s",
+        "cat /etc/hostname",
+        "head -1 /etc/hostname",
+        "cat /proc/sys/kernel/hostname",
+    ):
+        return bool(_HOSTNAME_RE.match(value))
+    if command == "uname -v":
+        return 0 < len(value) <= 200 and "\n" not in value
+    if command in ("id -u", "id -g"):
+        return bool(_DIGITS_RE.match(value))
+    if command in ("id -un", "whoami"):
+        return bool(_USER_RE.match(value))
+    if command in ("getconf LONG_BIT", "getconf _NPROCESSORS_ONLN", "nproc", "stat -c %s /etc/hostname", "ls -1 /etc | wc -l"):
+        return bool(_UINT_RE.match(value))
+    if command == "date -u +%Y%m%d":
+        if not re.match(r"^\d{8}$", value):
+            return False
+        try:
+            got = datetime.strptime(value, "%Y%m%d").date()
+            today = datetime.now(timezone.utc).date()
+            return abs((today - got).days) <= 1
+        except ValueError:
+            return False
+    if command == "date -u +%H:%M":
+        return bool(_CLOCK_RE.match(value))
+    if command == "cat /proc/sys/kernel/random/boot_id":
+        return bool(_UUID_RE.match(value))
+    if command == "sha256sum /etc/hostname":
+        return bool(re.match(r"^[0-9a-f]{64}\s+/etc/hostname$", value))
+    if command == "cat /proc/uptime":
+        return bool(re.match(r"^\d+\.\d+\s+\d+\.\d+$", value))
     if command == "uptime -s":
         return bool(_DATE_RE.search(value))
-    if command == "cat /etc/hostname":
-        return bool(_HOSTNAME_RE.match(value))
-    if command == "whoami":
-        return bool(_USER_RE.match(value))
-    if command == "date -u +%Y%m%d":
-        return bool(re.match(r"^\d{8}$", value))
-    if command in ("getconf LONG_BIT", "nproc"):
-        return bool(_UINT_RE.match(value))
+    if command == "pwd":
+        return value.startswith("/") and len(value) <= 240
+    if command == "echo ok":
+        return value == "ok"
+    if command == "ls -1 /":
+        lines = [ln for ln in value.splitlines() if ln.strip()]
+        return 0 < len(lines) <= 80
+    if command == "cat /etc/os-release | head -1":
+        return value.startswith(("PRETTY_NAME=", "NAME=", "DISTRIB_", "VERSION="))
     return len(value) <= 400
+
+
+def _echo_values_ok(meta: dict, prefix: str, fields: dict[str, str]) -> bool:
+    """Echo callbacks must carry the same local fields the client attests."""
+    echo_values = meta.get(f"{prefix}_echo_values")
+    if not isinstance(echo_values, dict):
+        return False
+    for name in ("uname", "hostname", "id"):
+        carried = _clean(echo_values.get(name))
+        claimed = _clean((fields or {}).get(name))
+        if not carried or not claimed or carried != claimed:
+            return False
+    return True
 
 
 def validate_attest_payload(
@@ -247,11 +333,21 @@ def validate_attest_payload(
 
     probe_command = str(meta.get("attest_probe") or DEFAULT_PROBE)
     probe = _clean(attest.get("probe"))
-    if str(meta.get("attest_probe_kind") or "command") == "echo":
+    probe_kind = str(meta.get("attest_probe_kind") or "command")
+    if probe_kind == "echo":
         expected = str(meta.get("attest_probe_code") or "")
         seen_at = str(meta.get("attest_probe_seen_at") or "")
         if expected and seen_at and probe and hmac.compare_digest(probe, expected):
-            normalized["probe"] = probe
+            if _echo_values_ok(meta, "attest_probe", normalized):
+                normalized["probe"] = probe
+            else:
+                # the callback must carry the same uname/hostname/id that the
+                # heartbeat claims; mismatch means the fields were fabricated
+                for name in ("uname", "hostname", "id"):
+                    path = f"attest.{name}"
+                    if path not in missing:
+                        missing.append(path)
+                    normalized.pop(name, None)
         else:
             missing.append("attest.probe")
     elif _probe_ok(probe, probe_command) and _probe_matches_fields(
@@ -272,16 +368,23 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
         return True, ""
     probe = _clean(attest.get("probe"))
     command = str(meta.get("step_probe_command") or "")
-    if str(meta.get("step_probe_kind") or "command") == "echo":
-        expected = str(meta.get("step_probe_code") or "")
-        seen_at = str(meta.get("step_probe_seen_at") or "")
-        ok = bool(expected and seen_at and probe and hmac.compare_digest(probe, expected))
-        return ok, probe
     values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
     fields = {
         "uname": str(values.get("uname") or ""),
         "hostname": str(values.get("hostname") or ""),
+        "id": str(values.get("id") or ""),
     }
+    if str(meta.get("step_probe_kind") or "command") == "echo":
+        expected = str(meta.get("step_probe_code") or "")
+        seen_at = str(meta.get("step_probe_seen_at") or "")
+        ok = bool(
+            expected
+            and seen_at
+            and probe
+            and hmac.compare_digest(probe, expected)
+            and _echo_values_ok(meta, "step_probe", fields)
+        )
+        return ok, probe
     ok = _probe_ok(probe, command) and _probe_matches_fields(command, probe, fields)
     return ok, probe
 
@@ -292,29 +395,51 @@ def _probe_matches_fields(
     """Cross-check probe output against the other attested fields.
 
     Cheap consistency checks catch values that do not come from one host
-    (e.g. a probe output that contradicts the attested uname/hostname)."""
+    (e.g. a probe output that contradicts the attested uname/hostname/id)."""
+    uname = str(fields.get("uname") or "")
+    hostname = str(fields.get("hostname") or "")
+    uid = str(fields.get("id") or "")
+    parts = uname.split()
     if command == "uname -r":
-        uname = fields.get("uname") or ""
-        parts = uname.split()
         return len(parts) >= 2 and probe == parts[1]
     if command == "uname -m":
-        uname = fields.get("uname") or ""
-        parts = uname.split()
         return len(parts) >= 3 and probe == parts[-1]
-    if command == "cat /etc/hostname":
-        return probe == fields.get("hostname")
+    if command == "uname -s":
+        return bool(parts) and probe == parts[0]
+    if command in (
+        "uname -n",
+        "hostname",
+        "cat /etc/hostname",
+        "head -1 /etc/hostname",
+        "cat /proc/sys/kernel/hostname",
+    ):
+        return probe == hostname
+    if command == "hostname -s":
+        return probe == hostname.split(".")[0]
+    if command == "id -u":
+        return bool(uid) and probe == uid
+    if command in ("id -un", "whoami"):
+        return (probe == "root") if uid == "0" else bool(_USER_RE.match(probe))
     return True
 
 
 def attestation_fields(probe_command: str = "") -> dict:
     """Field -> expected value description, shown in registration/400."""
+    command = probe_command or DEFAULT_PROBE
+    if "attest-echo" in command:
+        probe_hint = (
+            f"raw stdout of `{command}` on the client host (run as-is: the callback "
+            "carries uname/hostname/id, which must match the attest fields)"
+        )
+    else:
+        probe_hint = f"raw stdout of `{command}` on the client host"
 
     return {
         "attest.token": "one-time activation token issued by POST /portal/api/attest-token",
         "attest.uname": "raw stdout of `uname -srm` on the client host",
         "attest.hostname": "raw stdout of `hostname` on the client host",
         "attest.id": "raw stdout of `id -u` on the client host",
-        "attest.probe": f"raw stdout of `{probe_command or DEFAULT_PROBE}` on the client host",
+        "attest.probe": probe_hint,
     }
 
 
@@ -370,6 +495,9 @@ def _post(path, payload):
 
 
 def _run(command):
+    if "attest-echo" in command:
+        proc = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True, timeout=15)
+        return ((proc.stdout or proc.stderr or "").strip())[:400]
     parts = shlex.split(command)
     if not parts or parts[0] not in READONLY_TOOLS:
         raise ValueError("not a read-only attestation command: %s" % command)

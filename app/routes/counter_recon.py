@@ -725,12 +725,21 @@ async def client_attest_token(request: Request):
 
 
 @router.get("/portal/api/attest-echo")
-def client_attest_echo(request: Request, node: str = "", nonce: str = ""):
+def client_attest_echo(
+    request: Request,
+    node: str = "",
+    nonce: str = "",
+    uname: str = "",
+    hostname: str = "",
+    id: str = "",
+):
     """Echo probe endpoint for device attestation.
 
     Returns the server-issued one-time code for this identity's active probe
-    and records the callback hit (source IP/time). A probe value can only
-    pass validation when it was actually fetched from this gateway."""
+    and records the callback hit (source IP/time plus the local uname,
+    hostname and id carried by the probe command). A probe value can only
+    pass validation when it was actually fetched from this gateway and the
+    carried local fields match the attestation fields."""
     if not node or not nonce:
         return JSONResponse({"detail": "not found"}, status_code=404)
     from sqlalchemy import select as _select
@@ -772,6 +781,11 @@ def client_attest_echo(request: Request, node: str = "", nonce: str = ""):
             return JSONResponse({"detail": "not found"}, status_code=404)
         row_meta[f"{prefix}_seen_at"] = datetime.now(timezone.utc).isoformat()
         row_meta[f"{prefix}_seen_ip"] = extract_client_ip(request)
+        row_meta[f"{prefix}_echo_values"] = {
+            "uname": uname.strip()[:300],
+            "hostname": hostname.strip()[:300],
+            "id": id.strip()[:64],
+        }
         row.metadata_json = row_meta
         db.add(row)
         db.commit()
@@ -1292,7 +1306,7 @@ async def portal_client_heartbeat(request: Request):
             "instruction": str(task.command or "")[:500],
             "submit": "/portal/api/client-heartbeat results[] {task_id, status, output}",
         })
-    return JSONResponse({
+    resp = {
         "status": "ok",
         "agent_id": agent.agent_id,
         "pending_check": serialize_runbook_task(task) if task else None,
@@ -1301,7 +1315,24 @@ async def portal_client_heartbeat(request: Request):
         # checklist items on each beat.
         "poll_interval": _interval,
         "checklist": checklist,
-    })
+    }
+    meta_resp = dict(agent.metadata_json or {})
+    if meta_resp.get("attested") and _attestation_required():
+        from app.services.portal_attest import STEPUP_LEASE_SECONDS
+
+        resp["attestation"] = {
+            "verified": True,
+            "lease_seconds": int(
+                getattr(get_settings(), "portal_attest_lease_seconds", STEPUP_LEASE_SECONDS)
+                or STEPUP_LEASE_SECONDS
+            ),
+            "steps_completed": len(meta_resp.get("attest_probe_history") or []),
+            "note": (
+                "deep endpoints require a fresh attest.probe when the session lease "
+                "expires or the step-up credit window is exhausted"
+            ),
+        }
+    return JSONResponse(resp)
 
 
 @router.get("/ai2/hook")
@@ -1534,10 +1565,29 @@ def _client_token_ok(request: Request) -> bool:
                     # rolling step-up: a pending probe must be satisfied first
                     if meta.get("step_probe_pending"):
                         return False
-                    credits = int(meta.get("step_probe_credits") or 0)
-                    if credits <= 0:
-                        from app.services.portal_attest import issue_stepup_probe
+                    from app.services.portal_attest import (
+                        STEPUP_LEASE_SECONDS,
+                        issue_stepup_probe,
+                    )
 
+                    lease_seconds = int(
+                        getattr(get_settings(), "portal_attest_lease_seconds", STEPUP_LEASE_SECONDS)
+                        or STEPUP_LEASE_SECONDS
+                    )
+                    verified_at = str(meta.get("step_probe_verified_at") or "")
+                    lease_expired = True
+                    if verified_at:
+                        try:
+                            ts = datetime.fromisoformat(verified_at)
+                            if ts.tzinfo is None:
+                                ts = ts.replace(tzinfo=timezone.utc)
+                            lease_expired = (
+                                datetime.now(timezone.utc) - ts
+                            ).total_seconds() > lease_seconds
+                        except ValueError:
+                            lease_expired = True
+                    credits = int(meta.get("step_probe_credits") or 0)
+                    if credits <= 0 or lease_expired:
                         issue_stepup_probe(
                             meta, str(request.base_url).rstrip("/"), row.agent_id
                         )

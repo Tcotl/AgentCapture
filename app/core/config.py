@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     # issued by POST /portal/api/attest-token plus the raw stdout of the
     # required commands (uname -srm, hostname, id -u, the probe command).
     portal_attestation_required: bool = True
+    # Rolling attestation lease: deep endpoints require a fresh step-up probe
+    # once this many seconds pass since the last verified step-up (as well as
+    # when the credit window is exhausted).
+    portal_attest_lease_seconds: int = 60
     # Data retention (days; 0 disables the cleanup for that table)
     event_retention_days: int = 30
     heartbeat_retention_days: int = 7
