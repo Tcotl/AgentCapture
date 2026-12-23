@@ -360,8 +360,8 @@ def build_default_fs(ctx=None) -> FsNode:
             }),
             "venv": _dir(children={
                 "bin": _dir(children={
-                    "python": _file("", mode="0777"),
-                    "python3": _file("", mode="0777"),
+                    "python": _file("", mode="0755"),
+                    "python3": _file("", mode="0755"),
                     "pip": _file("#!/usr/bin/python3\n", mode="0755"),
                     "gunicorn": _file("#!/opt/app/venv/bin/python3\n", mode="0755"),
                 }),
