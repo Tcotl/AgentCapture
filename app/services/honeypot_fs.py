@@ -538,9 +538,10 @@ def build_default_fs(ctx=None) -> FsNode:
         "ncat", "socat", "rsync", "git", "make", "gcc", "cc", "ld", "tar",
         "journalctl", "systemd-run", "loginctl", "timedatectl", "hostnamectl",
     )
+    setuid_bins = {"sudo", "su", "passwd", "chpasswd", "mount", "umount", "ping", "newuidmap", "newgidmap"}
     bin_files = {
         name: FsNode(
-            kind="file", mode="0755", owner="root",
+            kind="file", mode="4755" if name in setuid_bins else "0755", owner="root",
             content=b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 56,
             size=12000 + (zlib.crc32(name.encode()) % 90000),
         )

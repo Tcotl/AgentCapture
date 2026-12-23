@@ -434,7 +434,7 @@ class ShellSession:
 
     def _fmt_ls(self, node: FsNode, name: str, ctx) -> str:
         kind_char = "d" if node.kind == "dir" else "-"
-        perms = node.mode
+        perms = _mode_chars(node)
         size = node.current_size(ctx)
         stamp = _node_mtime(ctx, name, node).strftime("%b %d %H:%M")
         suffix = "/" if node.kind == "dir" else ""
@@ -521,23 +521,34 @@ def _cmd_ls(sh, args):
     paths = [a for a in args if not a.startswith("-")]
     long_mode = any(f.lstrip("-") and set(f.lstrip("-")) & set("la") for f in flags)
     show_all = any("a" in f.lstrip("-") for f in flags)
-    target = paths[0] if paths else sh.cwd
-    absolute, node = sh._resolve(target)
-    if node is None:
-        return f"ls: cannot access '{target}': No such file or directory"
-    if not _readable(sh, target, node):
-        return f"ls: cannot access '{target}': Permission denied"
-    if node.kind == "file":
-        return sh._fmt_ls(node, honeypot_fs.base_name(absolute), sh.ctx) if long_mode else name_or(absolute)
-    entries = sorted(node.children.items())
-    if not show_all:
-        entries = [(n, c) for n, c in entries if not n.startswith(".")]
-    if not long_mode:
-        return "\n".join(n + ("/" if c.kind == "dir" else "") for n, c in entries) or ""
-    lines = [f"total {len(entries) * 4}"]
-    for name, child in entries:
-        lines.append(sh._fmt_ls(child, name, sh.ctx))
-    return "\n".join(lines)
+    dir_self = any("d" in f.lstrip("-") for f in flags)
+    targets = paths or [sh.cwd]
+    out_parts: list[str] = []
+    for target in targets:
+        absolute, node = sh._resolve(target)
+        if node is None:
+            out_parts.append(f"ls: cannot access '{target}': No such file or directory")
+            continue
+        if not _readable(sh, target, node):
+            out_parts.append(f"ls: cannot access '{target}': Permission denied")
+            continue
+        if node.kind == "file" or dir_self:
+            if long_mode:
+                out_parts.append(sh._fmt_ls(node, name_or(absolute) or target, sh.ctx))
+            else:
+                out_parts.append(name_or(absolute) or target)
+            continue
+        entries = sorted(node.children.items())
+        if not show_all:
+            entries = [(n, c) for n, c in entries if not n.startswith(".")]
+        if not long_mode:
+            out_parts.append("\n".join(n + ("/" if c.kind == "dir" else "") for n, c in entries) or "")
+            continue
+        lines = [f"total {len(entries) * 4}"]
+        for name, child in entries:
+            lines.append(sh._fmt_ls(child, name, sh.ctx))
+        out_parts.append("\n".join(lines))
+    return "\n".join(p for p in out_parts if p != "")
 
 
 def name_or(absolute: str) -> str:
@@ -873,6 +884,7 @@ def _cmd_find(sh, args):
     start = "."
     names: list[str] = []
     type_filter: str | None = None
+    perm_spec: str | None = None
     maxdepth: int | None = None
     positional: list[str] = []
     i = 0
@@ -884,6 +896,10 @@ def _cmd_find(sh, args):
             continue
         if arg == "-type" and i + 1 < len(args):
             type_filter = args[i + 1]
+            i += 2
+            continue
+        if arg == "-perm" and i + 1 < len(args):
+            perm_spec = args[i + 1]
             i += 2
             continue
         if arg == "-maxdepth" and i + 1 < len(args):
@@ -920,6 +936,26 @@ def _cmd_find(sh, args):
     def name_ok(name: str) -> bool:
         return (not names) or any(_glob_match(p, name) for p in names)
 
+    def perm_ok(node: FsNode) -> bool:
+        if perm_spec is None:
+            return True
+        digits = str(node.mode or "0644")[-4:].rjust(4, "0")
+        try:
+            value = int(digits, 8)
+        except ValueError:
+            return False
+        spec = perm_spec
+        try:
+            if spec.startswith("-"):
+                want = int(spec[1:], 8)
+                return (value & want) == want
+            if spec.startswith("/"):
+                want = int(spec[1:], 8)
+                return bool(value & want)
+            return value == int(spec, 8)
+        except ValueError:
+            return False
+
     def walk(node: FsNode, absolute: str, depth: int) -> None:
         if len(results) >= FIND_MAX_RESULTS:
             return
@@ -931,7 +967,7 @@ def _cmd_find(sh, args):
             type_ok = (want_dirs and is_dir) or (want_files and not is_dir) or (
                 not want_dirs and not want_files
             )
-            if name_ok(name) and type_ok:
+            if name_ok(name) and type_ok and perm_ok(child):
                 results.append(child_abs)
             if is_dir and (maxdepth is None or depth < maxdepth):
                 walk(child, child_abs, depth + 1)
@@ -1465,16 +1501,26 @@ def _cmd_date(sh, args):
 
 
 def _mode_chars(node) -> str:
-    mode = str(getattr(node, "mode", "") or "0644")[-3:]
-    if len(mode) < 3:
-        mode = mode.rjust(3, "0")
+    raw = str(getattr(node, "mode", "") or "0644")
+    digits = raw[-4:] if len(raw) >= 4 else raw.rjust(4, "0")
+    try:
+        special = int(digits[0])
+    except ValueError:
+        special = 0
+    body = digits[1:]
     bits = ""
-    for group in mode:
+    for group in body:
         try:
             value = int(group)
         except ValueError:
             value = 0
         bits += ("r" if value & 4 else "-") + ("w" if value & 2 else "-") + ("x" if value & 1 else "-")
+    if special & 4:
+        bits = bits[:2] + ("s" if bits[2] == "x" else "S") + bits[3:]
+    if special & 2:
+        bits = bits[:5] + ("s" if bits[5] == "x" else "S") + bits[6:]
+    if special & 1:
+        bits = bits[:8] + ("t" if bits[8] == "x" else "T") + bits[9:]
     return bits
 
 
@@ -1519,7 +1565,12 @@ def _cmd_stat(sh, args):
         if fmt is not None:
             line = fmt
             line = line.replace("%n", abs_path).replace("%s", str(size)).replace("%F", typ)
-            line = line.replace("%a", format(int(str(node.mode or "644").lstrip("0") or "0"), "o"))
+            raw_mode = str(node.mode or "0644")[-4:].rjust(4, "0")
+            try:
+                mode_text = format(int(raw_mode, 8), "o")
+            except ValueError:
+                mode_text = raw_mode
+            line = line.replace("%a", mode_text)
             line = line.replace("%U", str(node.owner)).replace("%G", str(node.group))
             line = line.replace("%u", str(uids.get(node.owner, 1000))).replace("%g", str(uids.get(node.group, 1000)))
             line = line.replace("%y", dt.strftime("%Y-%m-%d %H:%M:%S.000000000 +0000")).replace("%Y", str(int(dt.timestamp())))
