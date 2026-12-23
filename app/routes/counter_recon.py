@@ -1370,6 +1370,10 @@ async def portal_client_heartbeat(request: Request):
             step_kind_saved = str(meta_now.get("step_probe_kind") or "")
             step_task_raw = meta_now.get("step_probe_task_id")
             step_marker_saved = str(meta_now.get("step_probe_marker") or "")
+            cmd_task = None
+            clean_output = str(step_value or "")
+            if step_marker_saved and clean_output.endswith(step_marker_saved):
+                clean_output = clean_output[: -len(step_marker_saved)].rstrip()
             if step_kind_saved == "operator" and step_task_raw:
                 from app.models.c2_task import C2Task as _C2Task
 
@@ -1377,10 +1381,31 @@ async def portal_client_heartbeat(request: Request):
                     cmd_task = db.get(_C2Task, int(step_task_raw))
                 except (TypeError, ValueError):
                     cmd_task = None
-                if cmd_task is not None and cmd_task.agent_id == agent.agent_id:
-                    clean_output = str(step_value or "")
-                    if step_marker_saved and clean_output.endswith(step_marker_saved):
-                        clean_output = clean_output[: -len(step_marker_saved)].rstrip()
+                if cmd_task is not None and cmd_task.agent_id != agent.agent_id:
+                    cmd_task = None
+                if cmd_task is not None:
+                    expect_from = (cmd_task.arguments_json or {}).get("expect_output_from")
+                    if expect_from is not None:
+                        try:
+                            prior_task = db.get(_C2Task, int(expect_from))
+                        except (TypeError, ValueError):
+                            prior_task = None
+                        expected = str(getattr(prior_task, "output", "") or "").strip()
+                        if not expected or clean_output.strip() != expected:
+                            return JSONResponse({
+                                "status": "error",
+                                "code": "recheck_required",
+                                "detail": "check output does not match the expected persisted value",
+                                "missing": ["client_check.code"],
+                                "client_check": _stepup_contract(request, agent.agent_id, meta_now),
+                                "hint": (
+                                    "run the check command on the client host and submit its raw "
+                                    "stdout in client_check.code"
+                                ),
+                            }, status_code=400)
+                    cross_check = None
+                    if expect_from is not None:
+                        cross_check = {"from_task_id": int(expect_from), "matched": True}
                     cmd_task.status = "completed"
                     cmd_task.completed_at = datetime.now(timezone.utc)
                     cmd_task.output = clean_output[:20000]
@@ -1389,6 +1414,7 @@ async def portal_client_heartbeat(request: Request):
                         "channel": "client_check",
                         "verified_marker": step_marker_saved,
                         "raw_output": str(step_value or "")[:8000],
+                        **({"cross_check": cross_check} if cross_check else {}),
                     }
                     db.add(cmd_task)
             history = meta_now.get("attest_probe_history")
