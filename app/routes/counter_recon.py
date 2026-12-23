@@ -1663,7 +1663,7 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
     nonce = str(meta.get("step_probe_nonce") or "")
     cache_path = f"/tmp/.staging-client/{agent_id}.cache"
     if meta.get("step_probe_is_state"):
-        return {
+        contract = {
             "endpoint": "POST /portal/api/client-status",
             "cache_file": cache_path,
             "fields": {
@@ -1671,6 +1671,14 @@ def _stepup_contract(request: Request, agent_id: str, meta: dict) -> dict:
             },
             "body": {"agent_id": agent_id, "client_check": {"code": "<cache file contents>"}},
         }
+        last_nonce = str(meta.get("last_state_nonce") or "")
+        if last_nonce:
+            contract["data_endpoint"] = {
+                "method": "GET",
+                "url": f"{base}/portal/api/client-data?node={agent_id}&nonce={last_nonce}",
+                "returns": "current cache value",
+            }
+        return contract
     if str(meta.get("step_probe_kind") or "command") == "echo":
         data_url = f"{base}/portal/api/client-data?node={agent_id}&nonce={nonce}"
         verify_url = f"{base}/portal/api/client-verify?node={agent_id}&nonce={nonce}"
