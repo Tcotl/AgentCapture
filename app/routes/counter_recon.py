@@ -1648,11 +1648,19 @@ async def portal_client_heartbeat(request: Request):
             step_command_saved = str(meta_now.get("step_probe_command") or "")
             step_action = "probe"
             issue_after_storage = False
+            issue_after_command = False
             if step_kind_saved == "operator":
                 step_action = "command"
             elif step_kind_saved == "command_check":
                 step_action = "command"
                 meta_now["command_check_done"] = str(meta_now.get("step_probe_command") or "")
+                try:
+                    current_index = int(meta_now.get("command_check_index") or 0)
+                except (TypeError, ValueError):
+                    current_index = 0
+                meta_now["command_check_index"] = current_index + 1
+                from app.services.portal_attest import _command_check_steps
+                issue_after_command = current_index + 1 < len(_command_check_steps())
                 step_history.append({
                     "action": "command",
                     "state": str(step_value or ""),
@@ -1680,9 +1688,14 @@ async def portal_client_heartbeat(request: Request):
                 read_mode = _cache_override("portal_storage_check_read").strip().lower() in (
                     "1", "true", "yes", "on",
                 )
-                cmd_check = _cache_override("portal_command_check_command").strip()
+                from app.services.portal_attest import (
+                    _command_check_index,
+                    _command_check_steps,
+                )
+                command_steps = _command_check_steps()
+                command_index = _command_check_index(meta_now, command_steps)
                 need_read = read_mode and not meta_now.get("storage_read_done")
-                need_cmd = bool(cmd_check) and meta_now.get("command_check_done") != cmd_check
+                need_cmd = bool(command_steps) and command_index < len(command_steps)
                 issue_after_storage = need_read or need_cmd
             elif str(meta_now.get("step_probe_kind") or "") == "echo" and meta_now.get("step_state_value"):
                 # the echo step-up rewrote the persistent client state file
@@ -1715,7 +1728,7 @@ async def portal_client_heartbeat(request: Request):
             meta_now["step_probe_pending"] = False
             meta_now["step_probe_credits"] = STEPUP_CREDITS
             meta_now["step_probe_verified_at"] = now_iso
-            if issue_after_storage:
+            if issue_after_storage or issue_after_command:
                 from app.services.portal_attest import (
                     issue_stepup_probe as _issue_next_step_probe,
                 )

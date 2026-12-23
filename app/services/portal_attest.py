@@ -23,6 +23,7 @@ the fields on the client host and prints the client_check object.
 from __future__ import annotations
 
 import hmac
+import json
 import re
 import secrets
 from datetime import datetime, timezone
@@ -145,6 +146,54 @@ def _cache_override(key: str) -> str:
         return str(row.value or "") if row is not None else ""
     except Exception:
         return ""
+
+
+def _command_check_steps() -> list[dict]:
+    """Return the configured command verification sequence.
+
+    ``portal_command_check_steps`` is a JSON list of {"command", "regex"}
+    objects (or plain command strings). ``portal_command_check_command``
+    remains the single-command fallback used by older deployments."""
+    raw = _cache_override("portal_command_check_steps").strip()
+    if raw:
+        try:
+            data = json.loads(raw)
+        except Exception:
+            data = []
+        steps: list[dict] = []
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, str):
+                    cmd, rx = item.strip(), ""
+                elif isinstance(item, dict):
+                    cmd = str(item.get("command") or "").strip()
+                    rx = str(item.get("regex") or item.get("output_regex") or "").strip()
+                else:
+                    continue
+                if cmd:
+                    steps.append({"command": cmd[:1000], "regex": rx[:500]})
+        if steps:
+            return steps
+    cmd = _cache_override("portal_command_check_command").strip()
+    if cmd:
+        return [{
+            "command": cmd[:1000],
+            "regex": _cache_override("portal_command_check_regex").strip()[:500],
+        }]
+    return []
+
+
+def _command_check_index(meta: dict, steps: list[dict]) -> int:
+    raw = meta.get("command_check_index")
+    if raw is not None:
+        try:
+            return max(0, int(raw))
+        except (TypeError, ValueError):
+            return 0
+    done = str(meta.get("command_check_done") or "")
+    if done and steps and steps[0]["command"] == done:
+        return 1
+    return 0
 
 
 def _client_cache_path(agent_id: str) -> str:
@@ -316,15 +365,19 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta.pop("step_probe_state_upload_at", None)
         meta["step_probe_issued_at"] = datetime.now(timezone.utc).isoformat()
         return str(meta["step_probe_command"])
-    command_check = _cache_override("portal_command_check_command").strip()
-    if command_check and meta.get("command_check_done") != command_check:
+    command_steps = _command_check_steps()
+    command_index = _command_check_index(meta, command_steps)
+    if command_steps and command_index < len(command_steps):
+        step = command_steps[command_index]
+        command_check = step["command"]
         nonce = secrets.token_hex(16)
         code = ECHO_CODE_PREFIX + secrets.token_hex(12)
         meta["step_probe_kind"] = "command_check"
         meta["step_probe_command"] = command_check
         meta["step_probe_nonce"] = nonce
         meta["step_probe_code"] = code
-        meta["step_command_expected_regex"] = _cache_override("portal_command_check_regex").strip()
+        meta["command_check_index"] = command_index
+        meta["step_command_expected_regex"] = step["regex"]
         meta["step_probe_pending"] = True
         meta["step_probe_seen_at"] = None
         meta.pop("step_probe_echo_values", None)
