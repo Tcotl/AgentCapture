@@ -282,10 +282,14 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta.pop("attest_storage_upload_at", None)
         meta.pop("attest_cmd_storage_text", None)
         meta.pop("attest_cmd_storage_path", None)
+        meta.pop("attest_cmd_storage_nonce", None)
+        meta.pop("attest_cmd_storage_upload_at", None)
     elif storage_text and initial_cmd_storage:
         meta["attest_cmd_storage_text"] = storage_text
         meta["attest_cmd_storage_path"] = storage_path
+        meta["attest_cmd_storage_nonce"] = secrets.token_hex(16)
         meta.pop("attest_cmd_storage_at", None)
+        meta.pop("attest_cmd_storage_upload_at", None)
         meta.pop("attest_storage_text", None)
         meta.pop("attest_storage_path", None)
         meta.pop("attest_storage_upload_at", None)
@@ -295,6 +299,8 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta.pop("attest_storage_upload_at", None)
         meta.pop("attest_cmd_storage_text", None)
         meta.pop("attest_cmd_storage_path", None)
+        meta.pop("attest_cmd_storage_nonce", None)
+        meta.pop("attest_cmd_storage_upload_at", None)
         meta.pop("attest_cmd_storage_at", None)
     configured = _cache_override("portal_client_probe_command").strip()
     if configured and "{origin}" in configured:

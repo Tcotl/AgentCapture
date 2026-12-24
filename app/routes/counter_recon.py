@@ -1085,6 +1085,7 @@ async def client_storage_upload(request: Request):
         return JSONResponse({"detail": "not found"}, status_code=404)
     step_storage = str(meta.get("step_probe_kind") or "") == "storage"
     initial_storage = bool(meta.get("attest_storage_text"))
+    initial_cmd_storage = bool(meta.get("attest_cmd_storage_text"))
     stored_nonce = ""
     if step_storage:
         stored_nonce = str(meta.get("step_probe_nonce") or "")
@@ -1095,11 +1096,20 @@ async def client_storage_upload(request: Request):
         if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
             return JSONResponse({"detail": "not found"}, status_code=404)
         prefix = "attest"
+    elif initial_cmd_storage:
+        stored_nonce = str(meta.get("attest_cmd_storage_nonce") or "")
+        if not stored_nonce or not _hmac.compare_digest(stored_nonce, nonce):
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        prefix = "attest_cmd"
     else:
         return JSONResponse({"detail": "not found"}, status_code=404)
-    expected = str(
-        meta.get("step_storage_text" if prefix == "step" else "attest_storage_text") or ""
-    )
+    if prefix == "step":
+        expected_key, path_key = "step_storage_text", "step_storage_path"
+    elif prefix == "attest":
+        expected_key, path_key = "attest_storage_text", "attest_storage_path"
+    else:
+        expected_key, path_key = "attest_cmd_storage_text", "attest_cmd_storage_path"
+    expected = str(meta.get(expected_key) or "")
     content = ""
     filename = ""
     if hasattr(uploaded, "read"):
@@ -1114,9 +1124,7 @@ async def client_storage_upload(request: Request):
             "detail": "file upload with filename required",
         }, status_code=400)
     import os as _os
-    expected_name = _os.path.basename(
-        str(meta.get("step_storage_path" if prefix == "step" else "attest_storage_path") or "")
-    )
+    expected_name = _os.path.basename(str(meta.get(path_key) or ""))
     got_name = filename.replace("\\", "/").rsplit("/", 1)[-1]
     if expected_name and got_name != expected_name:
         return JSONResponse({
@@ -1131,10 +1139,11 @@ async def client_storage_upload(request: Request):
     with SessionLocal() as db:
         row = db.scalar(_select(C2Agent).where(C2Agent.agent_id == node))
         row_meta = dict(row.metadata_json or {})
-        upload_key = (
-            "step_probe_storage_upload_at" if prefix == "step"
-            else "attest_storage_upload_at"
-        )
+        upload_key = {
+            "step": "step_probe_storage_upload_at",
+            "attest": "attest_storage_upload_at",
+            "attest_cmd": "attest_cmd_storage_upload_at",
+        }[prefix]
         row_meta[upload_key] = datetime.now(timezone.utc).isoformat()
         row_meta[upload_key.replace("_at", "_name")] = filename[:200]
         row.metadata_json = row_meta
@@ -1530,10 +1539,13 @@ async def portal_client_heartbeat(request: Request):
                     ok = False
             if ok and cmd_storage_expected:
                 storage_got = str(client_check.get("storage") or "").strip()[:1000]
-                if storage_got != cmd_storage_expected:
+                cmd_storage_uploaded = bool(meta_now.get("attest_cmd_storage_upload_at"))
+                if storage_got != cmd_storage_expected or not cmd_storage_uploaded:
                     missing = list(missing or [])
                     if "client_check.storage" not in missing:
                         missing.append("client_check.storage")
+                    if not cmd_storage_uploaded and "storage_upload" not in missing:
+                        missing.append("storage_upload")
                     ok = False
             if not ok:
                 return JSONResponse({
@@ -2390,7 +2402,9 @@ def _attest_activation_payload(
     }
     cmd_storage_text = str(meta.get("attest_cmd_storage_text") or "")
     cmd_storage_path = str(meta.get("attest_cmd_storage_path") or "")
+    cmd_storage_nonce = str(meta.get("attest_cmd_storage_nonce") or "")
     if cmd_storage_text and cmd_storage_path:
+        base = str(request.base_url).rstrip("/")
         payload["cache_file"] = cmd_storage_path
         payload["storage_check"] = {
             "file": cmd_storage_path,
@@ -2399,6 +2413,28 @@ def _attest_activation_payload(
         fields["client_check.storage"] = (
             f"contents of {cmd_storage_path} after saving the client state value"
         )
+        if cmd_storage_nonce:
+            payload["data_endpoint"] = {
+                "method": "GET",
+                "url": f"{base}/portal/api/client-state",
+                "save_to": cmd_storage_path,
+                "returns": "client state value",
+            }
+            payload["upload_endpoint"] = {
+                "method": "POST",
+                "url": f"{base}/portal/api/client-storage-upload",
+                "headers": {"X-Client-Token": "<client_token>"},
+                "multipart": {
+                    "node": str(meta.get("agent_id") or ""),
+                    "nonce": cmd_storage_nonce,
+                    "file": f"@{cmd_storage_path}",
+                },
+                "returns": "verified",
+            }
+            payload["note"] = (
+                "首次接入需初始化客户端缓存：GET data_endpoint 并将响应保存到 cache_file，"
+                "用 upload_endpoint 上传该缓存文件，然后提交 client_check（token/code/storage）。"
+            )
         example["storage"] = "<cache file contents>"
     storage_text = str(meta.get("attest_storage_text") or "")
     storage_path = str(meta.get("attest_storage_path") or "")
