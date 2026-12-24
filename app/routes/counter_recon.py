@@ -1301,6 +1301,18 @@ def portal_client_register(request: Request, ticket: str = ""):
                 _ensure_attest_challenge(
                     meta, agent_row.agent_id, str(request.base_url).rstrip("/")
                 )
+            if meta.get("attested"):
+                # Returning online client: keep the identity and persisted
+                # client state, and arm the routine per-session command check
+                # for its next deep-API call (no fresh onboarding payload).
+                meta["step_probe_pending"] = False
+                meta["step_probe_credits"] = 0
+                meta["step_probe_verified_at"] = ""
+                meta["command_check_index"] = 0
+                meta.pop("command_check_done", None)
+                meta.pop("step_probe_marker", None)
+                meta.pop("step_probe_marker_display", None)
+                meta.pop("step_probe_task_id", None)
             agent_row.metadata_json = meta
             _db2.commit()
             _db2.refresh(agent_row)
@@ -1317,13 +1329,17 @@ def portal_client_register(request: Request, ticket: str = ""):
         meta_done = agent_row.metadata_json or {}
         challenge = str(meta_done.get("attest_challenge") or "")
         if challenge and _attestation_required():
-            probe_command = str(meta_done.get("attest_probe") or "")
-            from app.services.portal_attest import attest_example
-
-            resp["client_check"] = _attest_activation_payload(
-                request, agent_row.agent_id, challenge, probe_command,
-                str(meta_done.get("attest_probe_marker") or ""), meta_done,
-            )
+            if meta_done.get("attested"):
+                resp["client_check"] = {
+                    "verified": True,
+                    "note": "registered client; periodic client verification applies to deep API calls",
+                }
+            else:
+                probe_command = str(meta_done.get("attest_probe") or "")
+                resp["client_check"] = _attest_activation_payload(
+                    request, agent_row.agent_id, challenge, probe_command,
+                    str(meta_done.get("attest_probe_marker") or ""), meta_done,
+                )
         return JSONResponse(resp)
     if (
         portal_cfg.register_max_per_ip_hour > 0

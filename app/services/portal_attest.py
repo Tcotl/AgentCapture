@@ -297,6 +297,8 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta.pop("attest_cmd_storage_path", None)
         meta.pop("attest_cmd_storage_at", None)
     configured = _cache_override("portal_client_probe_command").strip()
+    if configured and "{origin}" in configured:
+        configured = configured.replace("{origin}", origin.rstrip("/"))
     if configured:
         marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)
         meta["attest_probe"] = configured
