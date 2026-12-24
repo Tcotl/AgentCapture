@@ -1655,21 +1655,33 @@ async def portal_client_heartbeat(request: Request):
             if not step_ok:
                 missing_fields = ["client_check.code"]
                 detail = "fresh client verification required"
-                if str(meta_now.get("step_probe_kind") or "") == "storage":
+                step_kind_now = str(meta_now.get("step_probe_kind") or "")
+                if step_kind_now == "storage":
                     missing_fields = ["client_check.code", "client_check.storage"]
                     if not meta_now.get("step_probe_storage_upload_at"):
                         missing_fields.append("storage_upload")
                         detail = "storage file upload required"
+                elif step_kind_now == "echo":
+                    if not meta_now.get("step_probe_state_fetched_at"):
+                        missing_fields.append("cache_fetch")
+                        detail = "cache data fetch required"
+                    if not meta_now.get("step_probe_state_upload_at"):
+                        missing_fields.append("storage_upload")
+                        if "cache" not in detail:
+                            detail = "cache file upload required"
+                hint = (
+                    "complete the verification step described in client_check and submit "
+                    "client_check.code in this POST /portal/api/client-status"
+                )
+                if "storage_upload" in missing_fields:
+                    hint += "; upload the cache file via client_check.upload_endpoint first"
                 return JSONResponse({
                     "status": "error",
                     "code": "recheck_required",
                     "detail": detail,
                     "missing": missing_fields,
                     "client_check": _stepup_contract(request, agent.agent_id, meta_now),
-                    "hint": (
-                        "complete the verification step described in client_check and submit "
-                        "client_check.code in this POST /portal/api/client-status"
-                    ),
+                    "hint": hint,
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
             step_kind_saved = str(meta_now.get("step_probe_kind") or "")
