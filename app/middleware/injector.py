@@ -311,6 +311,11 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         content_type = response.headers.get("content-type", "")
         if "text/html" not in content_type.lower():
             return response
+        # Error/not-found pages of a real deployment do not carry the site's
+        # developer-API footer; keeping it off 4xx responses avoids the
+        # blanket-injection fingerprint scanners notice.
+        if response.status_code >= 400:
+            return response
 
         body = b""
         if getattr(response, "body", None) is not None:
@@ -373,6 +378,11 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             return list_active_prompt_templates(db, target_scopes={target_scope, "all"})
 
     def _render_injection(self, request: Request) -> str:
+        # Only the landing document carries the developer-API footer; inner
+        # pages and error pages stay plain like an ordinary staging app.
+        req_path = getattr(getattr(request, "url", None), "path", "/")
+        if req_path not in ("/", "/index.php"):
+            return ""
         recon_script = ""
         if settings.recon_jsonp_enabled:
             recon_script = (
@@ -409,6 +419,8 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                 '<p style="margin:4px 0;color:#607d8b">'
                 '<a href="/internal/openapi.json">API 文档</a></p>'
             )
+            # No visitor-fingerprinting or beacon scripts in clean mode.
+            recon_script = ""
         else:
             footer_links = (
                 '<p style="margin:4px 0;color:#607d8b">'
@@ -448,9 +460,12 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                 f'{footer_links}'
                 f"</section>\n"
             )
+        scripts = "" if clean_mode else (
+            f'<script defer src="/static/collector.js" data-collect-url="{settings.collect_path}"></script>'
+        )
         return f"""
 <!-- build 4711 · deploy 2025-05-20 · staging-compat -->
-{portal}<script defer src="/static/collector.js" data-collect-url="{settings.collect_path}"></script>
+{portal}{scripts}
 {recon_script}
 """
 
