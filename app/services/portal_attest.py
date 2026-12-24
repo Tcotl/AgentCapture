@@ -941,7 +941,10 @@ def attest_example(probe_command: str = "", marker: str = "") -> dict:
             else f"<{probe_command or DEFAULT_PROBE}>"
         ),
     }
-    if "client-data" in (probe_command or "") or STATE_DIR_EXPR in (probe_command or ""):
+    if not marker and (
+        "client-data" in (probe_command or "")
+        or STATE_DIR_EXPR in (probe_command or "")
+    ):
         obj["data"] = "<cache file output>"
     return obj
 
