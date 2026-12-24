@@ -447,8 +447,23 @@ def issue_stepup_probe(meta: dict, origin: str, agent_id: str) -> str:
         meta["step_probe_code"] = spec["code"]
     else:
         # Continuous state chain: alternate stateful echo writes and state
-        # reads for every step-up (write -> read -> write -> read ...).
-        choice = "echo" if step_count % 2 == 0 else "__state__"
+        # reads based on the last completed state step so an intervening
+        # command check or failed step never starts with a missing cache read.
+        history = (
+            meta.get("attest_state_history")
+            if isinstance(meta.get("attest_state_history"), list)
+            else []
+        )
+        if history:
+            last = history[-1] if isinstance(history[-1], dict) else {}
+            last_was_cache_write = (
+                str(last.get("action") or "") == "write"
+                and "client-data" in str(last.get("command") or "")
+            )
+            choice = "__state__" if last_was_cache_write else "echo"
+        else:
+            # Legacy metadata without state history keeps the original parity.
+            choice = "__state__" if step_count % 2 == 1 else "echo"
         if choice == "echo":
             spec = _echo_probe(origin, agent_id)
             meta["step_probe_kind"] = "echo"
