@@ -333,7 +333,10 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         # synchronous SQLite work stays off the event loop shared by every plane
         whitelisted, isolation, recent, recent_ip, challenges = await run_in_threadpool(_lookup)
 
-        if isolation:
+        counter_public = (
+            ledger_status == "反制模式" and request.method in ("GET", "HEAD")
+        )
+        if isolation and not counter_public:
             return await self._isolated(request, session_id, source_ip, isolation.reason)
 
         echoed = request.headers.get(settings.canary_header_name)
