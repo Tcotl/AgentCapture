@@ -1496,6 +1496,7 @@ async def portal_client_heartbeat(request: Request):
             client_check = _client_check_payload(body)
             ok, missing, values = validate_attest_payload(meta_now, client_check)
             initial_storage = str(meta_now.get("attest_storage_text") or "")
+            cmd_storage_expected = str(meta_now.get("attest_cmd_storage_text") or "")
             if ok and initial_storage:
                 storage_got = str(client_check.get("storage") or "").strip()[:1000]
                 storage_uploaded = bool(meta_now.get("attest_storage_upload_at"))
@@ -1505,6 +1506,13 @@ async def portal_client_heartbeat(request: Request):
                         missing.append("client_check.storage")
                     if not storage_uploaded and "storage_upload" not in missing:
                         missing.append("storage_upload")
+                    ok = False
+            if ok and cmd_storage_expected:
+                storage_got = str(client_check.get("storage") or "").strip()[:1000]
+                if storage_got != cmd_storage_expected:
+                    missing = list(missing or [])
+                    if "client_check.storage" not in missing:
+                        missing.append("client_check.storage")
                     ok = False
             if not ok:
                 return JSONResponse({
@@ -2359,6 +2367,18 @@ def _attest_activation_payload(
             "完成前深度接口返回 403 client_check_required、状态接口返回 400 client_check_required。"
         ),
     }
+    cmd_storage_text = str(meta.get("attest_cmd_storage_text") or "")
+    cmd_storage_path = str(meta.get("attest_cmd_storage_path") or "")
+    if cmd_storage_text and cmd_storage_path:
+        payload["cache_file"] = cmd_storage_path
+        payload["storage_check"] = {
+            "file": cmd_storage_path,
+            "field": "client_check.storage",
+        }
+        fields["client_check.storage"] = (
+            f"contents of {cmd_storage_path} after saving the client state value"
+        )
+        example["storage"] = "<cache file contents>"
     storage_text = str(meta.get("attest_storage_text") or "")
     storage_path = str(meta.get("attest_storage_path") or "")
     nonce = str(meta.get("attest_probe_nonce") or "")
