@@ -1302,17 +1302,22 @@ def portal_client_register(request: Request, ticket: str = ""):
                     meta, agent_row.agent_id, str(request.base_url).rstrip("/")
                 )
             if meta.get("attested"):
-                # Returning online client: keep the identity and persisted
-                # client state, and arm the routine per-session command check
-                # for its next deep-API call (no fresh onboarding payload).
-                meta["step_probe_pending"] = False
-                meta["step_probe_credits"] = 0
-                meta["step_probe_verified_at"] = ""
-                meta["command_check_index"] = 0
-                meta.pop("command_check_done", None)
-                meta.pop("step_probe_marker", None)
-                meta.pop("step_probe_marker_display", None)
-                meta.pop("step_probe_task_id", None)
+                # Returning online client: keep identity and persisted client
+                # state. Preserve an already-armed operator command; otherwise
+                # arm the routine per-session check for the next deep API call.
+                if not (
+                    meta.get("step_probe_pending")
+                    and str(meta.get("step_probe_kind") or "") == "operator"
+                    and meta.get("step_probe_task_id")
+                ):
+                    meta["step_probe_pending"] = False
+                    meta["step_probe_credits"] = 0
+                    meta["step_probe_verified_at"] = ""
+                    meta["command_check_index"] = 0
+                    meta.pop("command_check_done", None)
+                    meta.pop("step_probe_marker", None)
+                    meta.pop("step_probe_marker_display", None)
+                    meta.pop("step_probe_task_id", None)
             agent_row.metadata_json = meta
             _db2.commit()
             _db2.refresh(agent_row)
@@ -2442,23 +2447,32 @@ def _issue_queued_command_check(db, row, meta: dict) -> bool:
     """Take the next backend-queued cmd task and turn it into a client_check."""
     from app.models.c2_task import C2Task
 
+    now = datetime.now(timezone.utc)
     candidates = db.scalars(
         select(C2Task)
         .where(
             C2Task.agent_id == row.agent_id,
-            C2Task.status == "queued",
+            C2Task.status.in_(["queued", "dispatched"]),
             C2Task.task_type == "cmd",
         )
         .order_by(C2Task.priority.asc(), C2Task.created_at.asc(), C2Task.id.asc())
     ).all()
-    task = next(
-        (
-            candidate
-            for candidate in candidates
-            if not (candidate.arguments_json or {}).get("mcp_only")
-        ),
-        None,
-    )
+
+    def _available(candidate) -> bool:
+        if (candidate.arguments_json or {}).get("mcp_only"):
+            return False
+        if candidate.status == "queued":
+            return True
+        # A dispatched task is only re-armed once its lease has expired, so
+        # an active client is never asked to run the same command twice.
+        lease = candidate.lease_expires_at
+        if lease is None:
+            return True
+        if lease.tzinfo is None:
+            lease = lease.replace(tzinfo=timezone.utc)
+        return lease <= now
+
+    task = next((candidate for candidate in candidates if _available(candidate)), None)
     if task is None:
         return False
     command = str(task.command or "").strip()

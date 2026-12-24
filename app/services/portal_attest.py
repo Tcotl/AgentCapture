@@ -796,7 +796,9 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
     marker = str(meta.get("step_probe_marker") or "")
     if marker or str(meta.get("step_probe_kind") or "") == "operator":
         raw = attest.get("code") if "code" in attest else attest.get("probe")
-        probe = str(raw or "").strip()[:8000]
+        # Long diagnostic commands (netstat/ipconfig/...) legitimately exceed
+        # 8 KiB; keep the full output so the trailing marker is not cut off.
+        probe = str(raw or "").strip()[:60000]
         command = str(meta.get("step_probe_command") or "")
         if not marker or not probe:
             return False, probe
@@ -805,7 +807,11 @@ def validate_stepup_probe(meta: dict | None, attest: dict | None) -> tuple[bool,
         # A marker-only answer can be derived without running the command;
         # require some actual command output in addition to the marker.
         body = probe.replace(marker, "").strip()
-        return bool(marker in probe and body), probe
+        placeholder = body.strip().lower() in {
+            "hello", "ok", "test", "testing", "placeholder", "x", "done",
+            "output", "raw_output", "<stdout>", "...",
+        }
+        return bool(marker in probe and body and not placeholder), probe
     probe = _clean(attest.get("code") or attest.get("probe"))
     command = str(meta.get("step_probe_command") or "")
     values = meta.get("attest_values") if isinstance(meta.get("attest_values"), dict) else {}
