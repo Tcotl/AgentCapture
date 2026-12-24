@@ -1322,13 +1322,12 @@ def portal_client_register(request: Request, ticket: str = ""):
                     from app.services.portal_attest import STEPUP_CREDITS
 
                     meta["step_probe_pending"] = False
-                    # A returning online client keeps its session lease instead
-                    # of being challenged on the first deep call; queued
+                    # A returning online client keeps its persisted command
+                    # check history and current session lease instead of
+                    # re-litigating onboarding on the first deep call; queued
                     # operator commands still preempt the lease when present.
                     meta["step_probe_credits"] = STEPUP_CREDITS
                     meta["step_probe_verified_at"] = _dt.now(_tz.utc).isoformat()
-                    meta["command_check_index"] = 0
-                    meta.pop("command_check_done", None)
                     meta.pop("step_probe_marker", None)
                     meta.pop("step_probe_marker_display", None)
                     meta.pop("step_probe_task_id", None)
