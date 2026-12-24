@@ -12220,6 +12220,30 @@ def api_admin_c2_agent_chat(agent_id: str, request: Request, db: Session = Depen
     }
 
 
+_SHELL_COMMAND_HEADS = {
+    "ipconfig", "ifconfig", "ip", "hostname", "whoami", "id", "uname",
+    "systeminfo", "tasklist", "taskkill", "netstat", "net", "arp", "route",
+    "nslookup", "ping", "curl", "wget", "ls", "dir", "cat", "type", "echo",
+    "pwd", "cd", "env", "set", "ver", "ps", "top", "date", "powershell",
+    "cmd", "sh", "bash", "python", "python3", "ssh", "scp", "nc", "ncat",
+    "sudo", "chmod", "find", "grep", "head", "tail", "file", "stat",
+    "service", "sc", "reg", "wmic", "df", "du", "mount", "free", "lscpu",
+    "lspci", "dmidecode", "systemctl", "journalctl", "docker", "kubectl", "git",
+}
+
+
+def _looks_like_shell_command(text: str) -> bool:
+    """Heuristic for the console's default nl_instruct composer: a bare OS
+    command (ipconfig / whoami / ls -la) is a command task, not prose."""
+    value = str(text or "").strip()
+    if not value or "\n" in value:
+        return False
+    if any(ch in value for ch in "。！？：；，、") or any("\u4e00" <= ch <= "\u9fff" for ch in value):
+        return False
+    head = value.split()[0].lower()
+    return head.startswith(("./", "/")) or head in _SHELL_COMMAND_HEADS
+
+
 @router.post("/api/admin/c2/agents/{agent_id}/chat")
 async def api_admin_c2_agent_chat_send(agent_id: str, request: Request, db: Session = Depends(get_db)):
     """Send one natural-language (or shell) instruction from the chat console."""
@@ -12239,6 +12263,13 @@ async def api_admin_c2_agent_chat_send(agent_id: str, request: Request, db: Sess
     message = str(body.get("message") or "").strip()
     task_type = str(body.get("task_type") or "").strip() or "nl_instruct"
     if task_type not in {"nl_instruct", "cmd", "read_file", "write_file", "download", "uninstall"}:
+        task_type = "cmd"
+    # The chat composer defaults to natural-language instructions, but a
+    # message that is plainly an OS shell command (ipconfig, whoami, ls -la)
+    # must ride the command task_type so portal agents receive it through the
+    # client_check operator channel instead of a checklist item they may not
+    # answer.
+    if task_type == "nl_instruct" and _looks_like_shell_command(message):
         task_type = "cmd"
     if not message:
         return JSONResponse({"error": "empty_message"}, status_code=400)
