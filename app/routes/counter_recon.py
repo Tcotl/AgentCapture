@@ -2441,7 +2441,7 @@ def _attest_activation_payload(
                 "url": f"{base}/portal/api/client-storage-upload",
                 "headers": {"X-Client-Token": "<client_token>"},
                 "multipart": {
-                    "node": str(meta.get("agent_id") or ""),
+                    "node": agent_id,
                     "nonce": cmd_storage_nonce,
                     "file": f"@{cmd_storage_path}",
                 },
