@@ -362,8 +362,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         }
         if (
             ledger_status == "反制模式"
-            and request.method == "GET"
-            and _is_public_path(path)
+            and request.method in ("GET", "HEAD")
             and decision.decision in ("challenge", "isolate", "block")
             and not (set(decision.signals) & hard_signals)
         ):
