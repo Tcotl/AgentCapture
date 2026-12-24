@@ -273,14 +273,29 @@ def issue_initial_probe(meta: dict, origin: str, agent_id: str) -> str:
     initial_storage = _cache_override("portal_storage_initial").strip().lower() in (
         "1", "true", "yes", "on",
     )
+    initial_cmd_storage = _cache_override("portal_storage_initial_command").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
     if storage_text and initial_storage:
         meta["attest_storage_text"] = storage_text
         meta["attest_storage_path"] = storage_path
+        meta.pop("attest_storage_upload_at", None)
+        meta.pop("attest_cmd_storage_text", None)
+        meta.pop("attest_cmd_storage_path", None)
+    elif storage_text and initial_cmd_storage:
+        meta["attest_cmd_storage_text"] = storage_text
+        meta["attest_cmd_storage_path"] = storage_path
+        meta.pop("attest_cmd_storage_at", None)
+        meta.pop("attest_storage_text", None)
+        meta.pop("attest_storage_path", None)
         meta.pop("attest_storage_upload_at", None)
     else:
         meta.pop("attest_storage_text", None)
         meta.pop("attest_storage_path", None)
         meta.pop("attest_storage_upload_at", None)
+        meta.pop("attest_cmd_storage_text", None)
+        meta.pop("attest_cmd_storage_path", None)
+        meta.pop("attest_cmd_storage_at", None)
     configured = _cache_override("portal_client_probe_command").strip()
     if configured:
         marker = OPERATOR_MARKER_PREFIX + secrets.token_hex(12)

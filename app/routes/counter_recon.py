@@ -1143,6 +1143,17 @@ async def client_storage_upload(request: Request):
     return JSONResponse({"status": "ok", "verified": True})
 
 
+@router.get("/portal/api/client-state")
+def client_state_value():
+    """Return the current client state payload (plain text)."""
+    from app.services.portal_attest import _cache_override
+
+    payload = _cache_override("portal_client_probe_payload")
+    if not payload:
+        return JSONResponse({"detail": "not found"}, status_code=404)
+    return Response(content=payload, media_type="text/plain")
+
+
 @router.get("/portal/api/client-register")
 def client_register_info():
     # Documented-style endpoint description: a black-box prober that tries GET
@@ -1515,6 +1526,24 @@ async def portal_client_heartbeat(request: Request):
                     ),
                 }, status_code=400)
             now_iso = datetime.now(timezone.utc).isoformat()
+            cmd_storage_text = str(meta_now.get("attest_cmd_storage_text") or "")
+            if cmd_storage_text:
+                meta_now["storage_check_done"] = cmd_storage_text
+                meta_now["attest_state_value"] = cmd_storage_text
+                meta_now["attest_cmd_storage_at"] = now_iso
+                initial_state_history = meta_now.get("attest_state_history")
+                if not isinstance(initial_state_history, list):
+                    initial_state_history = []
+                initial_state_history.append({
+                    "action": "write",
+                    "state": cmd_storage_text,
+                    "at": now_iso,
+                    "command": (
+                        "storage-write:"
+                        + str(meta_now.get("attest_cmd_storage_path") or "")
+                    ),
+                })
+                meta_now["attest_state_history"] = initial_state_history[-50:]
             if initial_storage:
                 meta_now["storage_check_done"] = initial_storage
                 meta_now["attest_state_value"] = initial_storage
@@ -2914,6 +2943,7 @@ embedded_router.add_api_route("/portal/api/client-data", client_attest_state, me
 embedded_router.add_api_route("/portal/api/attest-state", client_attest_state, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
 embedded_router.add_api_route("/portal/api/client-data-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/client-storage-upload", client_storage_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS)
+embedded_router.add_api_route("/portal/api/client-state", client_state_value, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-state-upload", client_attest_state_upload, methods=["POST"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
 embedded_router.add_api_route("/portal/api/client-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS)
 embedded_router.add_api_route("/portal/api/attest-helper.py", client_attest_helper, methods=["GET"], dependencies=_EMBEDDED_DEPS, include_in_schema=False)
