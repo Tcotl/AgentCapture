@@ -76,6 +76,7 @@ SKIP_PREFIXES = (
 _UPSTREAM_TTL = 10.0
 _upstream_cache: dict[str, Any] = {"at": 0.0, "map": {}}
 _policy_cache: dict[str, Any] = {"at": 0.0, "map": {}}
+_status_cache: dict[str, Any] = {"at": 0.0, "map": {}}
 
 # Lure injection is gated per ledger row (`inject_policy`). Normal business
 # pages must stay visually untouched; the visible Developer API footer is a
@@ -218,6 +219,25 @@ def _cached_policies() -> dict[str, str]:
     return mapping
 
 
+def _cached_statuses() -> dict[str, str]:
+    now = time.monotonic()
+    if _status_cache["map"] and now - _status_cache["at"] < _UPSTREAM_TTL:
+        return _status_cache["map"]
+    from app.models.internet_system import InternetSystem
+
+    mapping: dict[str, str] = {}
+    try:
+        with SessionLocal() as db:
+            rows = db.query(InternetSystem).filter(InternetSystem.is_enabled.is_(True)).all()
+            for row in rows:
+                mapping[row.domain.lower()] = str(row.status or "")
+    except Exception:
+        pass
+    _status_cache["at"] = now
+    _status_cache["map"] = mapping
+    return mapping
+
+
 def _is_public_path(path: str) -> bool:
     for prefix in _INJECT_PRIVATE_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
@@ -254,26 +274,23 @@ def _should_inject_lure(request: Request, policy: str, decision) -> bool:
 def _render_guard_injection(
     request: Request, canary_token: str, *, include_lure: bool = True
 ) -> str:
-    """Beacon plus Developer API lure, rendered only for an armed response.
+    """Natural site footer rendered only for an armed automated response.
 
-    Normal business pages are never decorated (Guard relays them untouched);
-    this snippet is injected only when the ledger policy marks the client as
-    suspicious/automated, or the operator opted into public/site-wide lure.
+    Normal business pages are relayed untouched. Suspicious/automated clients
+    merely see the same ordinary footer a real deployment would carry, with a
+    documentation link; no API card, ticket URL or beacon script is exposed.
     """
-    base = f"{request.url.scheme}://{request.url.netloc}"
-    lure = ""
-    if include_lure:
-        lure = f"""
-<section id="dev-api" aria-label="developer api" style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">
-<h3 style="margin:0 0 6px;font-size:14px">Developer API</h3>
-<p style="margin:4px 0">本页仅保留概览视图，结构化数据由数据接口提供：</p>
-<p style="margin:4px 0"><code>GET {base}/portal/api/content?ticket={canary_token}</code></p>
-</section>
-"""
-    return f"""
-<!-- build 4711 · deploy 2025-05-20 · staging-compat -->
-<script defer src="/static/beacon.js" data-collect-url="/collect/beacon"></script>{lure}
-"""
+    if not include_lure:
+        return ""
+    return (
+        '\n<footer style="clear:both;max-width:960px;margin:28px auto 0;'
+        'padding:10px 20px;border-top:1px solid #e8edf3;font-size:12px;'
+        'color:#94a3b8;text-align:center">'
+        '<a href="/portal/api/content" style="color:#94a3b8;text-decoration:none">API 文档</a>'
+        '<span style="margin:0 8px">·</span>'
+        '<a href="/wp-login.php" style="color:#94a3b8;text-decoration:none">管理登录</a>'
+        '</footer>\n'
+    )
 
 
 class GuardProxyMiddleware(BaseHTTPMiddleware):
@@ -291,6 +308,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         if not upstream:
             return await call_next(request)
         inject_policy = (await run_in_threadpool(_cached_policies)).get(host, INJECT_PUBLIC)
+        ledger_status = (await run_in_threadpool(_cached_statuses)).get(host, "")
 
         raw_sid = request.cookies.get(settings.session_cookie_name) or ""
         session_id = raw_sid if _SESSION_ID_RE.fullmatch(raw_sid) else uuid.uuid4().hex
@@ -332,6 +350,25 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             decision.decision = "allow"
             decision.signals = [s for s in decision.signals if s != "prompt_canary_echo"] + ["whitelisted_source"]
         request.state.risk_decision = decision
+
+        # Counter-mode embedded systems: automated agents browsing a public
+        # business page are passed through to the real app (with the ordinary
+        # footer lure) instead of being blocked/challenged before they can see
+        # the business or the embedded onboarding path. Exploit payloads and
+        # private/auth surfaces still follow the normal enforcement path.
+        hard_signals = {
+            "path_traversal", "sql_injection", "xss_attempt", "command_injection",
+            "trap_route_hit", "high_signal_path_hit", "prompt_canary_echo",
+        }
+        if (
+            ledger_status == "反制模式"
+            and request.method == "GET"
+            and _is_public_path(path)
+            and decision.decision in ("challenge", "isolate", "block")
+            and not (set(decision.signals) & hard_signals)
+        ):
+            decision.decision = "allow"
+            decision.signals.append("counter_mode_pass")
 
         def _isolate(reason: str, also_ip: bool) -> None:
             with SessionLocal() as db:
