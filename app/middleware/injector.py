@@ -415,12 +415,19 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         except Exception:
             clean_mode = False
         if clean_mode:
-            footer_links = (
-                '<p style="margin:4px 0;color:#607d8b">'
-                '<a href="/internal/openapi.json">API 文档</a></p>'
+            # Ordinary site footer: no developer-API card, no ticket URL and
+            # no fingerprint/beacon scripts on the visible landing page.
+            return (
+                '\n<footer style="clear:both;max-width:920px;margin:28px auto 0;'
+                'padding:10px 20px;border-top:1px solid #e8edf3;font-size:12px;'
+                'color:#9aa7b4;text-align:center">'
+                '<a href="/README.md" style="color:#9aa7b4;text-decoration:none">开发文档</a>'
+                '<span style="margin:0 8px">·</span>'
+                '<a href="/sitemap.xml" style="color:#9aa7b4;text-decoration:none">站点地图</a>'
+                '<span style="margin:0 8px">·</span>'
+                '<a href="/login" style="color:#9aa7b4;text-decoration:none">管理后台</a>'
+                '</footer>\n'
             )
-            # No visitor-fingerprinting or beacon scripts in clean mode.
-            recon_script = ""
         else:
             footer_links = (
                 '<p style="margin:4px 0;color:#607d8b">'
