@@ -207,6 +207,8 @@ def agent_has_token(agent: C2Agent | None, token: str) -> bool:
 def agent_presence_windows(agent: C2Agent | None) -> tuple[int, int]:
     """Per-channel stale/offline windows: sparse MCP tool calls are normal."""
     meta = (agent.metadata_json or {}) if agent is not None else {}
+    if meta.get("control_plane") == "host":
+        return C2_STALE_AFTER_SECONDS, C2_OFFLINE_AFTER_SECONDS
     channel = (meta.get("channel") or "").strip()
     if channel in ("mcp", "mcp-inspector") or (agent is not None and agent.payload_type in ("mcp", "mcp-inspector")):
         return MCP_STALE_AFTER_SECONDS, MCP_OFFLINE_AFTER_SECONDS

@@ -697,6 +697,7 @@ def client_package(request: Request, node: str = ""):
         c2_server=origin,
         poll_interval=agent.poll_interval or 30,
         agent_id=agent.agent_id,
+        registration_token=str((agent.metadata_json or {}).get("client_token") or ""),
         beacon_only=True,
     )
     return Response(
@@ -1509,6 +1510,26 @@ async def portal_client_heartbeat(request: Request):
         # read-only commands), every heartbeat is refused with 400
         # attest_required and the field specification is repeated inline.
         meta_now = dict(agent.metadata_json or {})
+        _ua_now = (request.headers.get("user-agent") or "").lower()
+        _node_agent_beat = "staging-node-agent" in _ua_now
+        if _node_agent_beat and meta_now.get("attested"):
+            # Resident host executor: it does not answer interactive
+            # client_check prompts. Clear any pending portal step before the
+            # gate so an online agent's upgrade is not blocked by leftover
+            # state-chain probes; the promotion block below then moves the
+            # identity to the host plane and closes pending upgrade items.
+            meta_now["step_probe_pending"] = False
+            meta_now["step_probe_credits"] = 0
+            meta_now["step_probe_verified_at"] = datetime.now(timezone.utc).isoformat()
+            for _key in (
+                "step_probe_marker", "step_probe_marker_display", "step_probe_task_id",
+                "step_probe_echo_values", "step_probe_state_seen",
+                "step_probe_state_fetched_at", "step_probe_state_upload_at",
+            ):
+                meta_now.pop(_key, None)
+            agent.metadata_json = meta_now
+            db.add(agent)
+            db.commit()
         if _attestation_pending(meta_now):
             from app.services.portal_attest import (
                 STEPUP_CREDITS,
@@ -1885,16 +1906,24 @@ async def portal_client_heartbeat(request: Request):
                 for pending_task in db.scalars(
                     _select(_C2Task).where(
                         _C2Task.agent_id == agent.agent_id,
-                        _C2Task.task_type == "nl_instruct",
-                        _C2Task.status == "queued",
+                        _C2Task.task_type.in_(["nl_instruct", "beacon_deploy"]),
+                        _C2Task.status.in_(["queued", "dispatched"]),
                     )
                 ).all():
-                    pending_task.status = "failed"
+                    if pending_task.task_type == "beacon_deploy":
+                        pending_task.status = "completed"
+                        pending_task.output = "node-agent heartbeat received; host control plane active"
+                        pending_task.result_json = {
+                            **(pending_task.result_json or {}),
+                            "channel": "node_agent_promotion",
+                        }
+                    else:
+                        pending_task.status = "failed"
+                        pending_task.result_json = {
+                            **(pending_task.result_json or {}),
+                            "reason": "identity promoted to host control plane",
+                        }
                     pending_task.completed_at = now
-                    pending_task.result_json = {
-                        **(pending_task.result_json or {}),
-                        "reason": "identity promoted to host control plane",
-                    }
                     db.add(pending_task)
                 db.commit()
         # Stable-channel result path: results[] mirrors /c2/heartbeat —
@@ -1938,6 +1967,7 @@ async def portal_client_heartbeat(request: Request):
             and task.task_type == "cmd"
             and str(agent_meta_tail.get("channel") or "") == "portal_api"
             and agent_meta_tail.get("attested")
+            and str(agent_meta_tail.get("control_plane") or "") != "host"
         ):
             # portal client_check command channel delivers backend commands on
             # the next deep-API call; keep it out of the inspection checklist.
@@ -1951,6 +1981,10 @@ async def portal_client_heartbeat(request: Request):
         from app.services.portal_config import get_runtime_config as _get_pcfg
 
         _interval = int(getattr(_get_pcfg(db), "heartbeat_interval", 30) or 30)
+        if str((agent.metadata_json or {}).get("control_plane") or "") == "host":
+            _poll = int(agent.poll_interval or 0)
+            if _poll > 0:
+                _interval = min(_interval, _poll)
     _portal_event(request, "portal_client_heartbeat", agent.agent_id, 70, {"agent_id": agent.agent_id})
     # Inspection-item surface: operator-queued checks ride the maintenance
     # workflow the client already volunteered into (exec_maintenance →
@@ -1974,6 +2008,7 @@ async def portal_client_heartbeat(request: Request):
         # checklist items on each beat.
         "refresh_after_s": _interval,
         "checklist": checklist,
+        "control_plane": str((agent.metadata_json or {}).get("control_plane") or "agent"),
     }
     meta_resp = dict(agent.metadata_json or {})
     if meta_resp.get("attested") and _attestation_required():
