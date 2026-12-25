@@ -872,7 +872,7 @@ function renderTasks(tasks) {
     } else if (['queued','leased','running','pending_approval'].indexOf(t.status) >= 0) {
       actions = '<button class="btn-ghost danger" onclick="reviewTask(' + t.id + ',\'cancel\')">' + esc(MC_I18N.cancel) + '</button>';
     }
-    rows += '<tr><td>' + t.id + '</td><td><code class="mc-mono">' + esc(t.taskCode || '-') + '</code></td>'
+    rows += '<tr><td>' + (t.source === 'c2agent' ? esc(t.taskCode || t.id) : t.id) + '</td><td><code class="mc-mono">' + esc(t.taskCode || '-') + '</code></td>'
       + '<td><code class="mc-mono">' + esc(t.taskType) + '</code></td>'
       + '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis" title="' + esc(t.commandText || '') + '">' + esc((t.commandText || t.title || '').substr(0,60)) + '</td>'
       + '<td><span class="pill ' + esc(t.status) + '">' + esc(t.status) + '</span></td>'
