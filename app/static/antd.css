@@ -711,6 +711,17 @@ button.chip.primary,
   border-color: var(--ant-color-primary-hover) !important;
 }
 .chip-lang { gap: 4px; padding: 0 8px !important; height: 28px; }
+.topbar-bigscreen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px !important;
+  text-decoration: none;
+  font-weight: 500 !important;
+  flex: 0 0 auto;
+}
+.topbar-bigscreen-btn svg { width: 14px !important; height: 14px !important; }
 .chip-lang .lang-opt { opacity: 0.65; }
 .chip-lang .lang-opt.on { opacity: 1; font-weight: 600; }
 .chip-live::before { width: 6px !important; height: 6px !important; background: var(--ant-color-success) !important; box-shadow: none !important; }

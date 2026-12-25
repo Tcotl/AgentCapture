@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/static/agentcapture-logo.svg?v=default" />
     <link rel="shortcut icon" type="image/svg+xml" href="/static/agentcapture-logo.svg?v=default" />
     <link rel="stylesheet" href="/static/admin.css?v=0.0.19" />
-    <link rel="stylesheet" href="/static/antd.css?v=0.1.3" />
+    <link rel="stylesheet" href="/static/antd.css?v=0.1.4" />
     <script>
       // Apply the stored theme & sidebar state before first paint to avoid a flash.
       (function () {
@@ -112,6 +112,10 @@
               <div class="utility-right">
                 {% if demo_mode %}<span class="chip" title="{{ _('当前为公开演示环境，页面中的攻击流量、凭证与 Agent 均为虚构数据') }}">{{ _('演示数据') }}</span>{% endif %}
                 {% if topbar_note %}<span class="chip">{{ _(topbar_note) }}</span>{% endif %}
+                <a class="chip topbar-bigscreen-btn" href="/admin/big-screen" title="{{ _('值守展示与趋势大屏') }}" aria-label="{{ _('态势大屏') }}">
+                  {{ icon(name='monitor', class_name='ui-icon ui-icon-sm') }}
+                  <span>{{ _('态势大屏') }}</span>
+                </a>
                 <form method="post" action="/admin/profile/language" class="lang-toggle-form">
                   <input type="hidden" name="lang" value="{{ 'en' if lang == 'zh' else 'zh' }}">
                   <input type="hidden" name="next" value="">

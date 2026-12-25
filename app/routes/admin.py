@@ -432,7 +432,6 @@ NAV_GROUPS = [
         "title": "监测分析",
         "items": [
             ("控制台", "/admin"),
-            ("态势大屏", "/admin/big-screen"),
             ("攻击流量", "/admin/attacks"),
             ("攻击来源", "/admin/attack-sources"),
             ("攻击成本", "/admin/attack-costs"),
@@ -839,7 +838,13 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
             for group in NAV_GROUPS
             for entry in group["items"]
             if not isinstance(entry, str)
-        ],
+        ] + [{
+            "group": "page",
+            "groupLabel": _(NAV_GROUPS[0]["title"]),
+            "title": _("态势大屏"),
+            "sub": _(NAV_DESCRIPTIONS.get("/admin/big-screen", "")),
+            "url": "/admin/big-screen",
+        }],
         "deploy_scenarios": [
             {
                 **sc,
