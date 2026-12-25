@@ -639,6 +639,42 @@ button.danger:hover { background: #ff7875 !important; border-color: #ff7875 !imp
 button:disabled { opacity: 0.45 !important; }
 .btn-sm { min-height: 24px !important; padding: 0 7px !important; font-size: 12px !important; line-height: 22px !important; border-radius: 4px !important; }
 .btn-sm.secondary, .actions-inline button.btn-sm { min-height: 24px !important; padding: 0 7px !important; font-size: 12px !important; }
+/* Small action buttons (buttons + chip links) share one compact 24px row
+   height; the high-specificity button skin above otherwise stretches
+   button.btn-sm to 32px while a.chip.btn-sm stays 24px. */
+.btn-sm,
+a.btn-sm,
+button.btn-sm,
+.chip.btn-sm,
+[data-theme="light"] a.btn-sm,
+[data-theme="light"] button.btn-sm,
+[data-theme="light"] .chip.btn-sm,
+.table-wrap .actions-inline a.btn-sm,
+.table-wrap .actions-inline button.btn-sm {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  font-size: 12px !important;
+  line-height: 22px !important;
+  border-radius: 4px !important;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+/* Keep primary/danger small buttons on the same 12px / compact padding
+   scale as chip.btn-sm (their generic high-specificity button skin sets
+   14px + 4px 15px). */
+button.btn-sm:not(.secondary):not(.ghost):not(.danger):not(.chip):not(.pill):not(.theme-toggle):not(.footer-button):not(.nav-group-title):not(.sidebar-collapse-btn):not(.profile-settings):not(.modal-close):not(.sel-x-btn):not(.mc-x):not(.utility-icon-btn):not(.filter-chip),
+[data-theme="light"] button.btn-sm:not(.secondary):not(.ghost):not(.danger):not(.chip):not(.pill):not(.theme-toggle):not(.footer-button):not(.nav-group-title):not(.sidebar-collapse-btn):not(.profile-settings):not(.modal-close):not(.sel-x-btn):not(.mc-x):not(.utility-icon-btn):not(.filter-chip) {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  font-size: 12px !important;
+  line-height: 22px !important;
+  border-radius: 4px !important;
+}
 
 .chip, .pill,
 [data-theme="light"] .chip, [data-theme="light"] .pill {
