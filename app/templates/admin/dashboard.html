@@ -13,64 +13,8 @@
 
   .lp-deck {
     font-family: "Poppins", "Fira Sans", ui-sans-serif, system-ui, sans-serif;
-    display: flex; flex-direction: column; gap: 20px;
+    display: flex; flex-direction: column; gap: 16px;
   }
-  @keyframes lpFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-  /* ---------- Hero 头 ---------- */
-  .lp-hero {
-    position: relative;
-    text-align: center;
-    padding: 44px 24px 30px;
-    border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: #000000;
-    overflow: hidden;
-    animation: lpFadeIn 0.6s ease-out;
-  }
-  .lp-hero::before {
-    content: "";
-    position: absolute; left: 50%; top: -40%;
-    width: 70%; height: 120%;
-    transform: translateX(-50%);
-    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.09), transparent 62%);
-    pointer-events: none;
-  }
-  .lp-pill {
-    position: relative;
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 7px 16px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(6px);
-    font-size: 12px; color: var(--muted-foreground);
-  }
-  .lp-pill b { color: #e5e7eb; font-weight: 600; }
-  .lp-pill .lp-dot { width: 7px; height: 7px; border-radius: 999px; background: #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.7); }
-  .lp-pill .lp-arrow { display: inline-flex; transition: transform 150ms ease; }
-  .lp-pill:hover .lp-arrow { transform: translateX(3px); }
-  .lp-title {
-    position: relative;
-    margin: 22px 0 0;
-    font-size: clamp(30px, 3.4vw, 46px);
-    font-weight: 500;
-    line-height: 1.14;
-    letter-spacing: -0.045em;
-    background: linear-gradient(to bottom, #ffffff, #ffffff, rgba(255, 255, 255, 0.55));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-  }
-  .lp-sub {
-    position: relative;
-    margin: 16px auto 0;
-    max-width: 640px;
-    font-size: 14px; line-height: 1.75;
-    color: var(--muted-foreground);
-  }
-
   /* ---------- 卡片通用（黑白灰阶层） ---------- */
   .lp-card {
     border-radius: 14px;
@@ -86,8 +30,8 @@
   }
 
   /* ---------- KPI 卡带 ---------- */
-  .lp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
-  .lp-kpi { padding: 18px 18px 14px; }
+  .lp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  .lp-kpi { display: flex; flex-direction: column; padding: 18px 18px 14px; }
   .lp-kpi-label { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); font-weight: 500; }
   .lp-kpi-value {
     margin-top: 10px;
@@ -97,7 +41,7 @@
   }
   .lp-kpi-value.tone-danger { color: #fda4af; }
   .lp-kpi-value.tone-warning { color: #fcd34d; }
-  .lp-kpi-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .lp-kpi-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 10px; }
   .lp-kpi-note { font-size: 11px; color: var(--muted-foreground); }
   .lp-delta { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
   .lp-delta.up { color: #fda4af; background: rgba(251, 113, 133, 0.12); }
@@ -165,7 +109,7 @@
   .lp-q:hover .q-arrow { transform: translateX(3px); color: #f9fafb; }
 
   /* 模块卡 */
-  .lp-modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .lp-modules { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
   .lp-module { display: flex; flex-direction: column; gap: 10px; padding: 18px; cursor: pointer; }
   .lp-module-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .lp-module-icon { color: #e5e7eb; display: inline-flex; }
@@ -177,7 +121,22 @@
   .lp-module-link svg { transition: transform 150ms ease; }
   .lp-module:hover .lp-module-link svg { transform: translateX(3px); }
 
-  @media (max-width: 1180px) { .lp-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 1400px) {
+    .lp-modules { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1280px) {
+    .lp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1180px) {
+    .lp-grid { grid-template-columns: 1fr; }
+    .lp-modules { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 820px) {
+    .lp-kpis, .lp-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .lp-kpis, .lp-modules { grid-template-columns: 1fr; }
+  }
 </style>
 
 <div class="lp-deck">
@@ -212,16 +171,6 @@
     </div>
   </section>
   {% endif %}
-  <section class="lp-hero lp-card">
-    <span class="lp-pill">
-      <span class="lp-dot"></span>
-      <b>Deception Layer Active</b> · {{ _("诱捕网络运行中") }}
-      <span class="lp-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
-    </span>
-    <h1 class="lp-title">{{ _('运营控制台') }}</h1>
-    <p class="lp-sub">{{ _('攻击态势、反制溯源、节点运营与 C2 控制的统一作战台。') }}</p>
-  </section>
-
   <div class="lp-kpis">
     {% for card in summary_cards %}
       <div class="lp-card lp-kpi">
