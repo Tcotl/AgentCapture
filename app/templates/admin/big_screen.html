@@ -123,7 +123,7 @@
   .bs-header {
     position: relative;
     display: grid;
-    grid-template-columns: 420px minmax(0, 1fr) 620px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 16px;
     height: 64px;
@@ -144,14 +144,14 @@
     text-shadow: 0 0 18px var(--bs-glow);
   }
   .bs-subtitle { margin-top: 3px; font-size: 10px; letter-spacing: 0.22em; color: var(--bs-muted); text-transform: uppercase; font-family: "Fira Code", ui-monospace, monospace; }
-  .bs-tabs { display: flex; justify-content: center; gap: 6px; }
+  .bs-tabs { display: flex; justify-content: center; gap: 6px; flex-wrap: nowrap; }
   .bs-tab {
     width: auto; padding: 8px 22px;
     font-family: "Fira Code", ui-monospace, monospace;
     font-size: 13px; font-weight: 700; letter-spacing: 0.06em;
     color: var(--bs-muted);
     background: transparent; border: 1px solid transparent; border-radius: 3px;
-    cursor: pointer;
+    cursor: pointer; white-space: nowrap;
     transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
   }
   .bs-tab:hover { color: var(--bs-text); }
@@ -196,15 +196,11 @@
     color: var(--foreground) !important;
     background: var(--bs-wash-strong) !important;
   }
-  [data-theme="light"] .bs-ctl-link,
-  [data-theme="light"] .bs-ctl-link:visited {
-    color: var(--muted-foreground) !important;
-  }
-  .bs-header-right { display: flex; align-items: center; justify-content: flex-end; gap: 18px; }
-  .bs-clock { text-align: right; }
+  .bs-header-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; flex: 0 0 auto; gap: 18px; }
+  .bs-clock { text-align: right; flex: 0 0 auto; }
   .bs-clock strong { display: block; font-family: "Fira Code", ui-monospace, monospace; font-size: 26px; font-weight: 700; line-height: 1; color: var(--bs-headline); font-variant-numeric: tabular-nums; }
   .bs-clock span { display: block; margin-top: 4px; font-size: 10px; letter-spacing: 0.12em; color: var(--bs-muted); font-family: "Fira Code", ui-monospace, monospace; }
-  .bs-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .bs-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; flex: 0 0 auto; }
   .bs-ctl {
     width: auto; min-height: 26px; padding: 5px 10px;
     font-size: 11px; font-weight: 600;
@@ -216,7 +212,35 @@
   }
   .bs-ctl:hover { border-color: var(--bs-cyan-dim); color: #fff; }
   .bs-ctl.is-active { color: var(--bs-cyan); border-color: var(--bs-cyan-dim); background: var(--bs-wash-strong); }
-  .bs-ctl-link { text-decoration: none; }
+  /* Link styled exactly like the adjacent Ant Design control buttons so
+     the "返回后台" action sits in the same toolbar row with one skin. */
+  .bs-ctl-link,
+  .bs-ctl-link:visited,
+  [data-theme="light"] .bs-ctl-link,
+  [data-theme="light"] .bs-ctl-link:visited {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 32px; padding: 4px 15px !important; box-sizing: border-box;
+    font-family: var(--ant-font-family, inherit) !important;
+    font-size: 14px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+    color: #ffffff !important;
+    background: var(--ant-color-primary, #1677ff) !important;
+    border: 1px solid var(--ant-color-primary, #1677ff) !important;
+    border-radius: var(--ant-radius, 6px) !important;
+    text-decoration: none; box-shadow: none !important; transform: none !important;
+    transition: all 160ms ease;
+  }
+  .bs-ctl-link:hover,
+  [data-theme="light"] .bs-ctl-link:hover {
+    color: #ffffff !important;
+    background: var(--ant-color-primary-hover, #4096ff) !important;
+    border-color: var(--ant-color-primary-hover, #4096ff) !important;
+    transform: none !important; box-shadow: none !important;
+  }
+  .bs-ctl-link:active,
+  [data-theme="light"] .bs-ctl-link:active {
+    background: var(--ant-color-primary-active, #0958d9) !important;
+    border-color: var(--ant-color-primary-active, #0958d9) !important;
+  }
 
 
   /* ---------- 主体网格 ---------- */
