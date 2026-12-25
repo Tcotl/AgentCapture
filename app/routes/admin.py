@@ -423,10 +423,11 @@ AUDIT_STATUS_META = {
 # each section short-to-long by their localized title. Add or rename entries
 # anywhere here and the rendered menu keeps that rule; bare strings are
 # section dividers and stay on their boundary.
-# Full page inventory: command palette, per-page metadata and the tabbed
-# sections below all derive from this list. Keep every operable page here so
-# direct URLs and search stay intact while the sidebar shows merged entries.
-ALL_NAV_GROUPS = [
+# Sidebar order is not hand-maintained: _sort_nav_links orders the links of
+# each section short-to-long by their localized title. Add or rename entries
+# anywhere here and the rendered menu keeps that rule; bare strings are
+# section dividers and stay on their boundary.
+NAV_GROUPS = [
     {
         "title": "监测分析",
         "items": [
@@ -498,164 +499,6 @@ ALL_NAV_GROUPS = [
         ],
     },
 ]
-
-# Merged page sections: one sidebar entry and one Ant Design tab strip per
-# related group. Every tab keeps its original URL, handlers and template.
-PAGE_SECTIONS = [
-    {
-        "href": "/admin/attacks",
-        "label": "攻击分析",
-        "tabs": [
-            ("攻击流量", "/admin/attacks"),
-            ("攻击来源", "/admin/attack-sources"),
-            ("攻击成本", "/admin/attack-costs"),
-            ("攻击者画像", "/admin/attacker-profiles"),
-            ("行为序列指纹", "/admin/counter-offense/behavior"),
-        ],
-    },
-    {
-        "href": "/admin/internal-detection",
-        "label": "检测与告警",
-        "tabs": [
-            ("内部检测", "/admin/internal-detection"),
-            ("安全事件", "/admin/incidents"),
-            ("告警配置", "/admin/alerts"),
-            ("威胁情报", "/admin/intel"),
-        ],
-    },
-    {
-        "href": "/admin/honeypot-sessions",
-        "label": "反制记录",
-        "tabs": [
-            ("蜜罐会话回放", "/admin/honeypot-sessions"),
-            ("凭证蜜饵登录记录", "/admin/credentials"),
-            ("文件蜜饵下载记录", "/admin/payload-tracking"),
-            ("提示词注入触发记录", "/admin/agent-interactions"),
-            ("JSONP 反制成功记录", "/admin/recon-data"),
-        ],
-    },
-    {
-        "href": "/admin/lateral",
-        "label": "横向与样本",
-        "tabs": [
-            ("横向移动检测", "/admin/lateral"),
-            ("恶意样本", "/admin/samples"),
-        ],
-    },
-    {
-        "href": "/admin/honeypots",
-        "label": "蜜罐部署",
-        "tabs": [
-            ("蜜罐部署", "/admin/honeypots"),
-            ("Web 应用蜜罐管理", "/admin/templates"),
-            ("MCP Server 蜜罐管理", "/admin/counter-offense/mcp"),
-            ("嵌入式蜜罐管理", "/admin/internet-systems"),
-            ("端口服务蜜罐管理", "/admin/services"),
-        ],
-    },
-    {
-        "href": "/admin/nodes",
-        "label": "节点与拓扑",
-        "tabs": [
-            ("节点管理", "/admin/nodes"),
-            ("子节点接入", "/admin/nodes/onboarding"),
-            ("传感器网络", "/admin/sensors"),
-            ("接入拓扑", "/admin/internet-topology"),
-        ],
-    },
-    {
-        "href": "/admin/decoy-management",
-        "label": "反制资源",
-        "tabs": [
-            ("蜜饵管理", "/admin/decoy-management"),
-            ("提示词注入管理", "/admin/prompt-injection"),
-            ("JSONP 模版管理", "/admin/jsonp-templates"),
-            ("反制剧本", "/admin/playbooks"),
-        ],
-    },
-    {
-        "href": "/admin/profile",
-        "label": "系统设置",
-        "tabs": [
-            ("系统设置", "/admin/profile"),
-            ("用户管理", "/admin/users"),
-            ("第三方数源接入", "/admin/api-tokens"),
-            ("登录日志", "/admin/login-logs"),
-            ("执行历史", "/admin/execution-history"),
-        ],
-    },
-]
-
-SECTION_DESCRIPTIONS = {
-    "/admin/attacks": "攻击流量、来源画像、成本量化与行为聚类",
-    "/admin/internal-detection": "内部检测、安全事件、告警策略与威胁情报",
-    "/admin/honeypot-sessions": "蜜罐会话回放、凭证/文件/注入与 JSONP 反制记录",
-    "/admin/lateral": "横向移动检测与恶意样本分析",
-    "/admin/honeypots": "蜜罐部署总览、Web/嵌入式/端口服务与 MCP Server",
-    "/admin/nodes": "节点管理、子节点接入、传感器网络与接入拓扑",
-    "/admin/decoy-management": "蜜饵、提示词注入、JSONP 模板与反制剧本",
-    "/admin/profile": "系统设置、用户、数源接入与审计日志",
-}
-
-# Sidebar shows one entry per merged section; page tabs switch the subpages.
-NAV_GROUPS = [
-    {
-        "title": "监测分析",
-        "items": [
-            ("控制台", "/admin"),
-            ("态势大屏", "/admin/big-screen"),
-            ("攻击分析", "/admin/attacks"),
-            ("检测与告警", "/admin/internal-detection"),
-        ],
-    },
-    {
-        "title": "反制溯源",
-        "items": [
-            ("反制记录", "/admin/honeypot-sessions"),
-            ("横向与样本", "/admin/lateral"),
-        ],
-    },
-    {
-        "title": "蜜罐管理",
-        "items": [
-            ("蜜罐部署", "/admin/honeypots"),
-            ("节点与拓扑", "/admin/nodes"),
-        ],
-    },
-    {
-        "title": "资源管理",
-        "items": [
-            ("反制资源", "/admin/decoy-management"),
-        ],
-    },
-    {
-        "title": "C2 控制",
-        "items": [
-            ("Agent C2 管理", "/admin/c2/agents"),
-            ("Beacon C2 管理", "/admin/c2/console"),
-        ],
-    },
-    {
-        "title": "平台设置",
-        "items": [
-            ("系统设置", "/admin/profile"),
-        ],
-    },
-]
-
-
-def _match_page_section(path: str):
-    """(section, active_tab_href) for a page path, longest tab prefix wins."""
-    best = None
-    best_len = -1
-    for section in PAGE_SECTIONS:
-        for _label, href in section["tabs"]:
-            if path == href or path.startswith(href.rstrip("/") + "/"):
-                if len(href) > best_len:
-                    best = (section, href)
-                    best_len = len(href)
-    return best
-
 
 # Interactive deployment wizard (部署向导): scenario-based guided tours.
 # Each scenario is a cross-page walkthrough whose steps drill down to the
@@ -908,11 +751,8 @@ def _sort_nav_links(links: list[dict]) -> list[dict]:
 def _render(request: Request, template_name: str, context: dict) -> HTMLResponse:
     nav_base = context.pop("nav_base", None)
     active_path = nav_base or request.url.path
-    section_match = _match_page_section(active_path)
-    section_href = section_match[0]["href"] if section_match else ""
-    # Find the best-matching nav item (longest prefix match); subpages of a
-    # merged section activate that section's sidebar entry.
-    best_match = section_href
+    # Find the best-matching nav item (longest prefix match)
+    best_match = ""
     for group in NAV_GROUPS:
         for entry in group["items"]:
             if isinstance(entry, str):
@@ -946,7 +786,7 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
                     "href": href,
                     "active": href == best_match,
                     "icon": NAV_ICONS.get(href, "dashboard"),
-                    "description": SECTION_DESCRIPTIONS.get(href, NAV_DESCRIPTIONS.get(href, "")),
+                    "description": NAV_DESCRIPTIONS.get(href, ""),
                     "header": False,
                 }
             )
@@ -973,14 +813,6 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
     set_current_lang(lang)
     from app.services.demo_data import demo_enabled
 
-    page_tabs = []
-    if section_match:
-        _section, active_tab_href = section_match
-        page_tabs = [
-            {"label": _(label), "href": href, "active": href == active_tab_href}
-            for label, href in _section["tabs"]
-        ]
-
     full_context = {
         "request": request,
         "demo_mode": demo_enabled(),
@@ -996,7 +828,6 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
             }
             for group in nav_groups
         ],
-        "page_tabs": page_tabs,
         "cmdk_pages": [
             {
                 "group": "page",
@@ -1005,7 +836,7 @@ def _render(request: Request, template_name: str, context: dict) -> HTMLResponse
                 "sub": _(NAV_DESCRIPTIONS.get(entry[1], "")),
                 "url": entry[1],
             }
-            for group in ALL_NAV_GROUPS
+            for group in NAV_GROUPS
             for entry in group["items"]
             if not isinstance(entry, str)
         ],
