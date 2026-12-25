@@ -44,8 +44,14 @@
             <td>{{ agent.hostname or '-' }}</td>
             <td><small>{{ agent.os_name or '-' }} {{ agent.os_version or '' }}</small></td>
             <td>
-              {{ agent.username or '-' }}
-              {% if agent.privileges == 'root' %}<span class="badge badge-danger" style="margin-left:4px">root</span>{% endif %}
+              {% set uname = (agent.username or '')|trim %}
+              {% set uname_lower = uname|lower %}
+              {% if uname %}
+              {{ uname }}
+              {% if agent.privileges == 'root' and uname_lower != 'root' %}<span class="badge badge-danger" style="margin-left:4px">root</span>{% endif %}
+              {% elif agent.privileges == 'root' %}
+              <span class="badge badge-danger">root</span>
+              {% else %}-{% endif %}
               {% if (agent.metadata_json or {}).get('control_plane') != 'host' %}
               <span class="badge badge-info" style="margin-left:4px" title="{{ _('可经部署 Beacon 提升为主机控制（详情页快捷动作）') }}">{{ _('可提升') }}</span>
               {% endif %}
