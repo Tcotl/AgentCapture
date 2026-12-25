@@ -15,6 +15,62 @@
     font-family: "Poppins", "Fira Sans", ui-sans-serif, system-ui, sans-serif;
     display: flex; flex-direction: column; gap: 20px;
   }
+  @keyframes lpFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ---------- Hero 头 ---------- */
+  .lp-hero {
+    position: relative;
+    text-align: center;
+    padding: 44px 24px 30px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #000000;
+    overflow: hidden;
+    animation: lpFadeIn 0.6s ease-out;
+  }
+  .lp-hero::before {
+    content: "";
+    position: absolute; left: 50%; top: -40%;
+    width: 70%; height: 120%;
+    transform: translateX(-50%);
+    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.09), transparent 62%);
+    pointer-events: none;
+  }
+  .lp-pill {
+    position: relative;
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(6px);
+    font-size: 12px; color: var(--muted-foreground);
+  }
+  .lp-pill b { color: #e5e7eb; font-weight: 600; }
+  .lp-pill .lp-dot { width: 7px; height: 7px; border-radius: 999px; background: #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.7); }
+  .lp-pill .lp-arrow { display: inline-flex; transition: transform 150ms ease; }
+  .lp-pill:hover .lp-arrow { transform: translateX(3px); }
+  .lp-title {
+    position: relative;
+    margin: 22px 0 0;
+    font-size: clamp(30px, 3.4vw, 46px);
+    font-weight: 500;
+    line-height: 1.14;
+    letter-spacing: -0.045em;
+    background: linear-gradient(to bottom, #ffffff, #ffffff, rgba(255, 255, 255, 0.55));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  .lp-sub {
+    position: relative;
+    margin: 16px auto 0;
+    max-width: 640px;
+    font-size: 14px; line-height: 1.75;
+    color: var(--muted-foreground);
+  }
+
   /* ---------- 卡片通用（黑白灰阶层） ---------- */
   .lp-card {
     border-radius: 14px;
@@ -156,6 +212,16 @@
     </div>
   </section>
   {% endif %}
+  <section class="lp-hero lp-card">
+    <span class="lp-pill">
+      <span class="lp-dot"></span>
+      <b>Deception Layer Active</b> · {{ _("诱捕网络运行中") }}
+      <span class="lp-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+    </span>
+    <h1 class="lp-title">{{ _('运营控制台') }}</h1>
+    <p class="lp-sub">{{ _('攻击态势、反制溯源、节点运营与 C2 控制的统一作战台。') }}</p>
+  </section>
+
   <div class="lp-kpis">
     {% for card in summary_cards %}
       <div class="lp-card lp-kpi">
