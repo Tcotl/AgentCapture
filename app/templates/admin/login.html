@@ -6,22 +6,31 @@
 <title>{{ _('AgentCapture · 登录') }}</title>
 <style>
   :root {
-    --line: rgba(96, 165, 250, 0.28);
-    --neon: #3b82f6;
-    --neon-2: #22d3ee;
-    --text: #eaf3ff;
-    --muted: #8fa9d8;
+    --line: #f0f0f0;
+    --ant-primary: #1677ff;
+    --ant-primary-hover: #4096ff;
+    --ant-primary-active: #0958d9;
+    --text: rgba(0, 0, 0, 0.88);
+    --muted: rgba(0, 0, 0, 0.65);
+    --muted-3: rgba(0, 0, 0, 0.45);
+    --ant-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
     margin: 0; min-height: 100vh;
     display: flex; flex-direction: column;
-    color: var(--text);
-    font-family: "Fira Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: rgba(255, 255, 255, 0.85);
+    font-family: var(--ant-font);
     background: #030a1c url('/static/login-bg.jpg') center / cover no-repeat fixed;
     position: relative;
     overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background: linear-gradient(90deg, rgba(2, 8, 23, 0.18), rgba(2, 8, 23, 0.38));
+    pointer-events: none;
   }
 
   header {
@@ -30,8 +39,8 @@
     padding: 20px 38px;
   }
   .top-brand { display: flex; align-items: center; gap: 12px; }
-  .top-brand img { width: 34px; height: 34px; }
-  .top-brand span { font-family: "Fira Code", ui-monospace, monospace; font-size: 13px; letter-spacing: .3em; color: var(--muted); }
+  .top-brand img { width: 32px; height: 32px; }
+  .top-brand span { font-family: var(--ant-font); font-size: 12px; font-weight: 500; letter-spacing: .12em; color: rgba(255, 255, 255, 0.65); }
 
   main {
     position: relative; z-index: 2; flex: 1;
@@ -44,135 +53,109 @@
     main { justify-content: center; width: min(560px, 100% - 40px); }
   }
 
-  /* ---------- left: brand story ---------- */
-  .logo-row { display: flex; align-items: center; gap: 20px; }
-  .logo-row img { width: 96px; height: 96px; filter: drop-shadow(0 0 22px rgba(59, 130, 246, 0.45)); }
-  .logo-type .en {
-    font-family: "Fira Code", ui-monospace, monospace;
-    font-size: clamp(38px, 4.6vw, 56px); font-weight: 800; letter-spacing: -0.01em; line-height: 1;
-    background: linear-gradient(100deg, #ffffff 38%, #7cc4ff 70%, #22d3ee);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .logo-type .zh { font-size: clamp(24px, 2.6vw, 34px); font-weight: 800; letter-spacing: .34em; margin-top: 6px; }
-  .tagline { margin: 22px 0 0; font-size: clamp(15px, 1.6vw, 19px); letter-spacing: .32em; color: #bcd6f7; }
-  .tagline b { color: var(--neon-2); font-weight: 600; }
-  .en-sub { margin: 12px 0 0; font-family: "Fira Code", ui-monospace, monospace; font-size: 12.5px; letter-spacing: .38em; color: var(--muted); }
-  .story-points { margin: 44px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 560px; }
-  .story-points div {
-    display: flex; align-items: center; gap: 10px;
-    border: 1px solid var(--line); border-radius: 12px; padding: 12px 15px;
-    background: linear-gradient(180deg, rgba(13, 27, 56, 0.55), rgba(6, 15, 34, 0.55));
-    font-size: 13.5px; letter-spacing: .06em; color: #cfe3ff;
-  }
-  .story-points i { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; box-shadow: 0 0 8px currentColor; }
-  .story-points .stats { display: flex; gap: 20px; margin-top: 26px; }
-
-  /* ---------- right: login card ---------- */
-  .login-wrap { position: relative; width: min(480px, 100%); }
+  /* ---------- right: Ant Design login card ---------- */
+  .login-wrap { position: relative; width: min(420px, 100%); }
   .login-card {
     position: relative;
-    border: 1px solid rgba(59, 130, 246, 0.55);
-    border-radius: 4px;
-    padding: 44px 40px 38px;
-    background:
-      linear-gradient(180deg, rgba(8, 20, 44, 0.88), rgba(3, 10, 26, 0.92));
-    box-shadow:
-      0 0 0 1px rgba(34, 211, 238, 0.10),
-      0 0 44px rgba(37, 99, 235, 0.22),
-      inset 0 0 60px rgba(37, 99, 235, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 8px;
+    padding: 40px 36px 32px;
+    background: #ffffff;
+    box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05);
   }
-  /* neon corner brackets */
-  .corner { position: absolute; width: 26px; height: 26px; border-color: var(--neon-2); border-style: solid; border-width: 0; }
-  .corner.tl { top: -2px; left: -2px; border-top-width: 2.5px; border-left-width: 2.5px; }
-  .corner.tr { top: -2px; right: -2px; border-top-width: 2.5px; border-right-width: 2.5px; }
-  .corner.bl { bottom: -2px; left: -2px; border-bottom-width: 2.5px; border-left-width: 2.5px; }
-  .corner.br { bottom: -2px; right: -2px; border-bottom-width: 2.5px; border-right-width: 2.5px; }
+  .corner { display: none; }
 
-  .card-brand { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 6px; }
-  .card-brand img { width: 52px; height: 52px; filter: drop-shadow(0 0 14px rgba(59, 130, 246, 0.5)); }
-  .card-brand .en { font-family: "Fira Code", ui-monospace, monospace; font-size: 24px; font-weight: 800; background: linear-gradient(100deg, #ffffff 40%, #7cc4ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .card-brand .zh { font-size: 16px; font-weight: 700; letter-spacing: .3em; margin-top: 2px; text-indent: .3em; }
-  .card-brand > div { text-align: left; }
-  .card-tagline { color: var(--muted); font-size: 12px; letter-spacing: .22em; margin: 8px 0 26px; text-align: center; }
+  .card-brand { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 4px; text-align: center; }
+  .card-brand img { width: 44px; height: 44px; }
+  .card-brand .en { font-family: var(--ant-font); font-size: 24px; font-weight: 600; color: var(--text); letter-spacing: 0; }
+  .card-brand .zh { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: .24em; margin-top: 2px; text-indent: .24em; }
+  .card-brand > div { text-align: center; }
+  .card-tagline { color: var(--muted-3); font-size: 13px; letter-spacing: 0; margin: 10px 0 26px; text-align: center; }
 
   .error {
-    margin-bottom: 18px;
-    border: 1px solid rgba(251, 113, 133, 0.35);
-    background: rgba(251, 113, 133, 0.10);
-    color: #fecdd3;
-    border-radius: 10px;
-    padding: 10px 13px;
-    font-size: 13px; font-weight: 600;
+    margin-bottom: 16px;
+    border: 1px solid #ffccc7;
+    background: #fff2f0;
+    color: #ff4d4f;
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px; font-weight: 400;
   }
   form { display: grid; gap: 16px; }
   .field { position: relative; display: flex; align-items: center; }
-  .field svg { position: absolute; left: 13px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  .field svg { position: absolute; left: 12px; width: 15px; height: 15px; color: var(--muted-3); pointer-events: none; }
   .field input {
     width: 100%;
-    padding: 13px 14px 13px 40px;
-    border-radius: 8px;
-    border: 1px solid rgba(96, 165, 250, 0.35);
-    background: rgba(5, 14, 32, 0.72);
+    height: 40px;
+    padding: 4px 12px 4px 36px;
+    border-radius: 6px;
+    border: 1px solid #d9d9d9;
+    background: #ffffff;
     color: var(--text);
     font: inherit; font-size: 14px;
     outline: none;
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color .2s, box-shadow .2s;
   }
-  .field input::placeholder { color: rgba(143, 169, 216, 0.75); }
-  .field input:focus { border-color: var(--neon-2); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14); }
+  .field input::placeholder { color: rgba(0, 0, 0, 0.35); }
+  .field input:hover { border-color: var(--ant-primary-hover); }
+  .field input:focus { border-color: var(--ant-primary); box-shadow: 0 0 0 2px rgba(5, 145, 255, 0.1); }
   .eye {
-    position: absolute; right: 10px;
+    position: absolute; right: 8px;
     background: none; border: 0; padding: 4px; cursor: pointer;
-    color: var(--muted); display: grid; place-items: center;
+    color: var(--muted-3); display: grid; place-items: center;
   }
-  .eye svg { position: static; width: 17px; height: 17px; }
-  .aux { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); margin-top: -4px; }
-  .aux label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
-  .aux input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; cursor: pointer; }
-  .aux a { color: #9fc3f7; text-decoration: none; }
-  .aux a:hover { text-decoration: underline; }
+  .eye:hover { color: var(--muted); }
+  .eye svg { position: static; width: 16px; height: 16px; }
+  .aux { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); margin-top: -4px; }
+  .aux label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--muted); }
+  .aux input[type="checkbox"] { accent-color: var(--ant-primary); width: 15px; height: 15px; cursor: pointer; }
+  .aux a { color: var(--ant-primary); text-decoration: none; }
+  .aux a:hover { color: var(--ant-primary-hover); text-decoration: none; }
+  .lang-switch { color: var(--muted-3); }
+  .lang-switch button { color: var(--muted); }
+  .lang-switch button.active { color: var(--text); font-weight: 500; }
   button.login {
     width: 100%;
-    border: 0; border-radius: 8px;
-    padding: 13px;
-    font: inherit; font-size: 15px; font-weight: 800; letter-spacing: .35em; text-indent: .35em;
+    height: 40px;
+    border: 1px solid var(--ant-primary); border-radius: 6px;
+    padding: 0 15px;
+    font: inherit; font-size: 15px; font-weight: 500; letter-spacing: 0;
     color: #ffffff;
-    background: linear-gradient(180deg, #2f7cf6, #1d5fe0);
-    box-shadow: 0 10px 30px rgba(29, 95, 224, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    background: var(--ant-primary);
+    box-shadow: none;
     cursor: pointer;
-    transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
+    transition: background-color .2s, border-color .2s;
   }
-  button.login:hover { transform: translateY(-1px); filter: brightness(1.07); box-shadow: 0 14px 36px rgba(29, 95, 224, 0.55); }
-  button.login:active { transform: translateY(0); }
+  button.login:hover { background: var(--ant-primary-hover); border-color: var(--ant-primary-hover); }
+  button.login:active { background: var(--ant-primary-active); border-color: var(--ant-primary-active); }
 
   footer {
     position: relative; z-index: 2;
     display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
     padding: 16px 38px 22px;
-    color: var(--muted); font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.65); font-size: 12px;
   }
-  footer a { color: #9fc3f7; text-decoration: none; }
+  footer a { color: #91caff; text-decoration: none; }
+  footer a:hover { color: #bae0ff; text-decoration: none; }
   .lang-switch {
     display: inline-flex; align-items: center; gap: 6px;
-    font-size: 12px; color: var(--muted); user-select: none;
+    font-size: 12px; color: rgba(255, 255, 255, 0.65); user-select: none;
   }
   .lang-switch button {
     background: none; border: none; padding: 0; margin: 0;
-    font: inherit; color: var(--muted); cursor: pointer;
-    text-decoration: underline dotted rgba(143, 169, 216, 0.5);
-    text-underline-offset: 3px;
+    font: inherit; color: rgba(255, 255, 255, 0.55); cursor: pointer;
+    text-decoration: none;
   }
   .lang-switch button.active {
-    color: var(--text); font-weight: 600;
+    color: #ffffff; font-weight: 500;
     text-decoration: none; cursor: default;
   }
-  .lang-switch .sep { opacity: 0.5; }
-  footer a:hover { text-decoration: underline; }
-  .foot-right { letter-spacing: .18em; color: #6f8ec4; }
+  .lang-switch .sep { opacity: 0.4; }
+  .foot-right { letter-spacing: .06em; color: rgba(255, 255, 255, 0.45); }
   @media (max-width: 640px) {
     header { padding: 16px 20px; }
     main { width: 100% - 32px; padding: 0 16px 24px; }
-    .login-card { padding: 32px 24px 28px; }
+    .login-card { padding: 30px 22px 26px; }
     footer { padding: 14px 20px 18px; }
   }
 </style>
