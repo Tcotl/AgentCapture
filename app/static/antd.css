@@ -61,6 +61,7 @@
   --ant-radius: 6px;
   --ant-radius-lg: 8px;
   --ant-control-height: 32px;
+  --ant-header-height: 56px;
 
   /* Map legacy design tokens onto Ant Design semantic tokens */
   --theme-accent: var(--ant-color-primary);
@@ -182,7 +183,12 @@ a:hover { color: var(--ant-color-primary-hover); }
   background: var(--ant-sider-bg) !important;
   border-right: 1px solid var(--ant-border-secondary) !important;
 }
-.sidebar-header { min-height: 64px; padding: 0 16px; border-bottom: 1px solid var(--ant-border-secondary) !important; }
+.sidebar-header {
+  height: var(--ant-header-height) !important;
+  min-height: var(--ant-header-height) !important;
+  padding: 0 16px !important;
+  border-bottom: 1px solid var(--ant-border-secondary) !important;
+}
 .brand { gap: 10px; }
 .brand-mark {
   width: 32px !important;
@@ -282,7 +288,8 @@ a:hover { color: var(--ant-color-primary-hover); }
 }
 
 .utility-strip {
-  min-height: 56px;
+  height: var(--ant-header-height) !important;
+  min-height: var(--ant-header-height) !important;
   padding: 0 24px !important;
   gap: 12px !important;
   background: var(--ant-header-bg) !important;
