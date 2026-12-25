@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.models.attack_cost import AttackCostSample
 from app.models.event import Event
+from app.services import console_cache
 from app.services.agent_fingerprint import identify_from_headers
 from app.services.events import exclude_local_sources, extract_client_ip
 from app.services.timefmt import as_utc
@@ -170,6 +171,23 @@ def get_attack_cost_report(
     db, *, days: int = 7, source_ip: str = "", limit: int = 50
 ) -> dict[str, Any]:
     """Aggregate attack-cost samples + request/tool/command counts per source."""
+    key = (
+        "attack_cost_report",
+        console_cache.table_signature(db, Event),
+        console_cache.table_signature(db, AttackCostSample),
+        int(days or 7), source_ip or "", int(limit or 0),
+    )
+    return console_cache.get_or_set(
+        key,
+        lambda: _get_attack_cost_report_impl(
+            db, days=days, source_ip=source_ip, limit=limit
+        ),
+    )
+
+
+def _get_attack_cost_report_impl(
+    db, *, days: int = 7, source_ip: str = "", limit: int = 50
+) -> dict[str, Any]:
     cutoff = _range_cutoff(days)
     sample_q = select(
         AttackCostSample.source_ip,

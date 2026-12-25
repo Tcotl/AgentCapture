@@ -16,6 +16,18 @@ class Event(Base):
         Index("ix_events_session_created", "session_id", "created_at"),
         Index("ix_events_ip_created", "source_ip", "created_at"),
         Index("ix_events_type_created", "event_type", "created_at"),
+        # Covering index for the console's attack/source aggregation pages:
+        # avoids fetching wide payload JSON rows during the GROUP BY scan.
+        Index(
+            "ix_events_attack_group",
+            "source_ip",
+            "site_id",
+            "session_id",
+            "created_at",
+            "risk_score",
+            "event_type",
+            "path",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)

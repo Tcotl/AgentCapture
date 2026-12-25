@@ -15,7 +15,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 from typing import Any
 
 from app.services.country_flags import country_code_for_name, country_flag, country_name_en
@@ -25,6 +25,47 @@ _CACHE_TTL_SECONDS = 24 * 3600.0
 _FAILED_TTL_SECONDS = 10 * 60.0
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, dict[str, Any], float]] = {}
+_refresh_lock = threading.Lock()
+_refresh_pending: set[str] = set()
+_refresh_pool: ThreadPoolExecutor | None = None
+
+
+def _refresh_one(ip_text: str) -> None:
+    try:
+        classify_ip(ip_text, refresh=True)
+    finally:
+        with _refresh_lock:
+            _refresh_pending.discard(ip_text)
+
+
+def _queue_background_refresh(ip_texts: list[str]) -> None:
+    """Resolve straggler IPs after the page has already returned."""
+    global _refresh_pool
+    with _refresh_lock:
+        fresh = [ip for ip in ip_texts if ip not in _refresh_pending]
+        _refresh_pending.update(fresh)
+        if fresh and _refresh_pool is None:
+            _refresh_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="geo-refresh")
+        pool = _refresh_pool
+    if pool is None:
+        return
+    for ip_text in fresh:
+        pool.submit(_refresh_one, ip_text)
+
+
+def _unknown_public_result(ip_text: str) -> dict[str, Any]:
+    return _public_result(ip_text, {
+        "region": "公网 · 未知地区",
+        "region_en": "Public · Unknown region",
+        "country": "",
+        "region_name": "",
+        "city": "",
+        "country_code": "",
+        "flag": "",
+        "lat": None,
+        "lng": None,
+        "source": "none",
+    })
 
 _INTERNAL_LABELS: list[tuple[str, str]] = [
     ("127.0.0.0/8", "内网 · 回环地址"),
@@ -169,6 +210,7 @@ def _free_region_batch(ip_texts: list[str]) -> list[dict[str, Any] | None]:
             "http://ip-api.com/batch"
             "?fields=status,message,query,country,countryCode,regionName,city,lat,lon&lang=zh-CN",
             chunk,
+            timeout=0.8,
         )
         if not isinstance(data, list):
             continue
@@ -372,12 +414,16 @@ def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
         pending.append(ip_text)
 
     remaining = pending
+    batch_slow = False
     if pending:
         from app.services import threatbook
 
         if len(pending) > 1 and not threatbook.is_enabled():
             remaining = []
-            for ip_text, info in zip(pending, _free_region_batch(pending)):
+            batch_started = time.monotonic()
+            batch_results = _free_region_batch(pending)
+            batch_slow = (time.monotonic() - batch_started) >= 0.4
+            for ip_text, info in zip(pending, batch_results):
                 if info:
                     result = _public_result(ip_text, info)
                     _store(ip_text, result)
@@ -385,13 +431,45 @@ def ip_info_map(ips: list[str]) -> dict[str, dict[str, Any]]:
                 else:
                     remaining.append(ip_text)
 
+    def _placeholder(ip_text: str) -> dict[str, Any]:
+        placeholder = _unknown_public_result(ip_text)
+        cached = _cache.get(ip_text)
+        if cached and time.monotonic() - cached[0] < cached[2]:
+            results[ip_text] = _localized(cached[1])
+            return results[ip_text]
+        _store(ip_text, placeholder, ttl=60.0)
+        results[ip_text] = _localized(placeholder)
+        return results[ip_text]
+
     if remaining:
-        if len(remaining) == 1:
+        if batch_slow:
+            # A slow/timing-out batch endpoint must not block the page. Return
+            # placeholders now and let the background pool fill the cache.
+            _queue_background_refresh(remaining)
+            for ip_text in remaining:
+                _placeholder(ip_text)
+        elif len(remaining) == 1:
             results[remaining[0]] = classify_ip(remaining[0])
         else:
-            with ThreadPoolExecutor(max_workers=min(8, len(remaining))) as pool:
-                for ip_text, result in zip(remaining, pool.map(classify_ip, remaining)):
-                    results[ip_text] = result
+            # Fast batch failure: try the per-IP fallback with a short
+            # overall budget, then background-refresh the stragglers.
+            pool = ThreadPoolExecutor(max_workers=min(8, len(remaining)))
+            futures = {pool.submit(classify_ip, ip_text): ip_text for ip_text in remaining}
+            try:
+                for future in as_completed(futures, timeout=0.8):
+                    ip_text = futures[future]
+                    try:
+                        results[ip_text] = future.result()
+                    except Exception:  # noqa: BLE001
+                        results[ip_text] = _placeholder(ip_text)
+            except FuturesTimeoutError:
+                pass  # stragglers are queued below
+            stragglers = [ip_text for ip_text in remaining if ip_text not in results]
+            if stragglers:
+                _queue_background_refresh(stragglers)
+                for ip_text in stragglers:
+                    _placeholder(ip_text)
+            pool.shutdown(wait=False, cancel_futures=True)
     return results
 
 

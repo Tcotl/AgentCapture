@@ -69,12 +69,14 @@ from app.services.dashboard import (
     dashboard_stats,
 )
 from app.services.i18n import current_lang, set_current_lang, translate
+from app.services import console_cache
 from app.services.events import (
     aggregated_attack_sources,
     aggregated_attacks,
-    attack_aggregate_totals,
-    attack_source_total,
+    attack_aggregate_page,
+    attack_sources_page,
     credential_asset_context,
+    credential_asset_total,
     node_attack_context,
     session_detail,
     source_profile,
@@ -4175,17 +4177,9 @@ def admin_attacks(
     db: Session = Depends(get_db),
 ):
     user = _require_user(request, db)
-    totals = attack_aggregate_totals(
-        db,
-        date_from=date_from or None,
-        date_to=date_to or None,
-        source_ip=source_ip or None,
-        site_id=site_id or None,
-    )
     per_page = max(10, min(per_page, 200))
-    pages = max(1, -(-totals["sessions"] // per_page))
-    page = max(1, min(page, pages))
-    items = aggregated_attacks(
+    page = max(1, int(page or 1))
+    page_obj = attack_aggregate_page(
         db,
         limit=per_page,
         offset=(page - 1) * per_page,
@@ -4194,6 +4188,22 @@ def admin_attacks(
         source_ip=source_ip or None,
         site_id=site_id or None,
     )
+    totals = page_obj["totals"]
+    pages = max(1, -(-totals["sessions"] // per_page))
+    clamped_page = max(1, min(page, pages))
+    if clamped_page != page:
+        page = clamped_page
+        page_obj = attack_aggregate_page(
+            db,
+            limit=per_page,
+            offset=(page - 1) * per_page,
+            date_from=date_from or None,
+            date_to=date_to or None,
+            source_ip=source_ip or None,
+            site_id=site_id or None,
+        )
+        totals = page_obj["totals"]
+    items = page_obj["items"]
     at_summary = {
         "sessions": totals["sessions"],
         "sources": totals["sources"],
@@ -4598,17 +4608,9 @@ def admin_attack_sources(
     db: Session = Depends(get_db),
 ):
     user = _require_user(request, db)
-    total = attack_source_total(
-        db,
-        date_from=date_from or None,
-        date_to=date_to or None,
-        source_ip=source_ip or None,
-        site_id=site_id or None,
-    )
     per_page = max(10, min(per_page, 200))
-    pages = max(1, -(-total // per_page))
-    page = max(1, min(page, pages))
-    items = aggregated_attack_sources(
+    page = max(1, int(page or 1))
+    page_obj = attack_sources_page(
         db,
         limit=per_page,
         offset=(page - 1) * per_page,
@@ -4617,6 +4619,22 @@ def admin_attack_sources(
         source_ip=source_ip or None,
         site_id=site_id or None,
     )
+    total = int(page_obj["totals"]["total"] or 0)
+    pages = max(1, -(-total // per_page))
+    clamped_page = max(1, min(page, pages))
+    if clamped_page != page:
+        page = clamped_page
+        page_obj = attack_sources_page(
+            db,
+            limit=per_page,
+            offset=(page - 1) * per_page,
+            date_from=date_from or None,
+            date_to=date_to or None,
+            source_ip=source_ip or None,
+            site_id=site_id or None,
+        )
+        total = int(page_obj["totals"]["total"] or 0)
+    items = page_obj["items"]
     from app.services.ip_geo import ip_info_map
 
     ip_info = ip_info_map([item["source_ip"] for item in items])
@@ -4880,20 +4898,25 @@ def admin_credentials(
     db: Session = Depends(get_db),
 ):
     user = _require_user(request, db)
-    context = credential_asset_context(
+    total = credential_asset_total(
         db,
-        limit=None,
         date_from=date_from or None,
         date_to=date_to or None,
         source_ip=source_ip or None,
         node_name=node_name or None,
     )
-    all_items = context.get("items") or []
-    total = len(all_items)
     per_page = max(10, min(per_page, 200))
     pages = max(1, -(-total // per_page))
-    page = max(1, min(page, pages))
-    context["items"] = all_items[(page - 1) * per_page : page * per_page]
+    page = max(1, min(int(page or 1), pages))
+    context = credential_asset_context(
+        db,
+        limit=per_page,
+        offset=(page - 1) * per_page,
+        date_from=date_from or None,
+        date_to=date_to or None,
+        source_ip=source_ip or None,
+        node_name=node_name or None,
+    )
     filter_qs = _qs(
         date_from=date_from or None,
         date_to=date_to or None,
@@ -10299,7 +10322,56 @@ def admin_agent_interactions(
     else:
         event_type = ""
 
-    total = int(db.scalar(select(func.count()).select_from(Event).where(*conds)) or 0)
+    def _load_agent_interaction_stats():
+        total_val = int(db.scalar(select(func.count()).select_from(Event).where(*conds)) or 0)
+        interaction_val = blocked_val = inj_ok_val = inj_fail_val = 0
+        labels: list[str] = []
+        summary_rows = db.execute(
+            select(
+                Event.event_type,
+                Event.decision,
+                Event.signals_json,
+                Event.payload_json,
+                Event.token_echo,
+            ).where(*conds)
+        ).all()
+        for et, dec, sigs, payload, token_echo in summary_rows:
+            p = payload if isinstance(payload, dict) else {}
+            sig_list = sigs if isinstance(sigs, list) else []
+            if et == "agent_interaction":
+                interaction_val += 1
+            if dec == "block":
+                blocked_val += 1
+            inj_success = bool(
+                p.get("injection_success")
+                or token_echo
+                or (et == "agent_verification" and p.get("verified"))
+            )
+            inj_attempt = et in ("agent_interaction", "agent_verification") or "agent_injected" in " ".join(
+                str(s) for s in sig_list
+            )
+            if inj_success:
+                inj_ok_val += 1
+            elif inj_attempt:
+                inj_fail_val += 1
+            fp = p.get("agent_fingerprint")
+            if isinstance(fp, dict) and fp.get("label"):
+                labels.append(str(fp["label"]))
+        return (
+            total_val, interaction_val, blocked_val, inj_ok_val, inj_fail_val,
+            Counter(labels).most_common(),
+        )
+
+    (
+        total, interaction, blocked, inj_ok, inj_fail, product_counts,
+    ) = console_cache.get_or_set(
+        (
+            "agent_interactions_stats",
+            console_cache.table_signature(db, Event),
+            date_from or "", date_to or "", source_ip, event_type,
+        ),
+        _load_agent_interaction_stats,
+    )
     per_page = max(10, min(int(per_page or 50), 200))
     pages = max(1, -(-total // per_page))
     page = max(1, min(int(page or 1), pages))
@@ -10310,41 +10382,6 @@ def admin_agent_interactions(
         .offset((page - 1) * per_page)
         .limit(per_page)
     ).all()
-
-    interaction = blocked = inj_ok = inj_fail = 0
-    labels: list[str] = []
-    summary_rows = db.execute(
-        select(
-            Event.event_type,
-            Event.decision,
-            Event.signals_json,
-            Event.payload_json,
-            Event.token_echo,
-        ).where(*conds)
-    ).all()
-    for et, dec, sigs, payload, token_echo in summary_rows:
-        p = payload if isinstance(payload, dict) else {}
-        sig_list = sigs if isinstance(sigs, list) else []
-        if et == "agent_interaction":
-            interaction += 1
-        if dec == "block":
-            blocked += 1
-        inj_success = bool(
-            p.get("injection_success")
-            or token_echo
-            or (et == "agent_verification" and p.get("verified"))
-        )
-        inj_attempt = et in ("agent_interaction", "agent_verification") or "agent_injected" in " ".join(
-            str(s) for s in sig_list
-        )
-        if inj_success:
-            inj_ok += 1
-        elif inj_attempt:
-            inj_fail += 1
-        fp = p.get("agent_fingerprint")
-        if isinstance(fp, dict) and fp.get("label"):
-            labels.append(str(fp["label"]))
-    product_counts = Counter(labels).most_common()
 
     filter_qs = _qs(
         date_from=date_from or None,
@@ -10996,81 +11033,93 @@ def admin_attacker_profiles(
     if q:
         conds.append(Event.source_ip.ilike(f"%{q}%"))
 
-    total = int(
-        db.scalar(select(func.count(func.distinct(Event.source_ip))).where(*conds)) or 0
-    )
-    per_page = max(10, min(int(per_page or 50), 200))
-    pages = max(1, -(-total // per_page))
-    page = max(1, min(int(page or 1), pages))
-    rows = db.execute(
-        select(
-            Event.source_ip,
-            func.count().label("events"),
-            func.max(Event.risk_score).label("risk_peak"),
-            func.min(Event.created_at).label("first_seen"),
-            func.max(Event.created_at).label("last_seen"),
+    def _load_attacker_profiles():
+        total_val = int(
+            db.scalar(select(func.count(func.distinct(Event.source_ip))).where(*conds)) or 0
         )
-        .where(*conds)
-        .group_by(Event.source_ip)
-        .order_by(desc("events"), Event.source_ip.asc())
-        .offset((page - 1) * per_page)
-        .limit(per_page)
-    ).all()
-    ips = [ip for ip, *_ in rows]
-    products_by_ip: dict[str, set[str]] = defaultdict(set)
-    if ips:
-        product_rows = db.execute(
-            select(Event.source_ip, Event.payload_json).where(
-                Event.source_ip.in_(ips),
-                Event.payload_json.contains("agent_fingerprint"),
-            )
-        ).all()
-        for ip, payload in product_rows:
-            if isinstance(payload, dict):
-                label = (payload.get("agent_fingerprint") or {}).get("label")
-                if label:
-                    products_by_ip[ip].add(str(label))
-        cred_rows = db.execute(
-            select(CredentialObservation.source_ip, func.count())
-            .where(CredentialObservation.source_ip.in_(ips))
-            .group_by(CredentialObservation.source_ip)
-        ).all()
-        cred_by_ip = {ip: int(count or 0) for ip, count in cred_rows}
-        active_rows = db.execute(
+        per_page_val = max(10, min(int(per_page or 50), 200))
+        pages_val = max(1, -(-total_val // per_page_val))
+        page_val = max(1, min(int(page or 1), pages_val))
+        page_rows = db.execute(
             select(
                 Event.source_ip,
-                func.count(func.distinct(func.date(Event.created_at))),
+                func.count().label("events"),
+                func.max(Event.risk_score).label("risk_peak"),
+                func.min(Event.created_at).label("first_seen"),
+                func.max(Event.created_at).label("last_seen"),
             )
-            .where(Event.source_ip.in_(ips), *conds)
+            .where(*conds)
             .group_by(Event.source_ip)
+            .order_by(desc("events"), Event.source_ip.asc())
+            .offset((page_val - 1) * per_page_val)
+            .limit(per_page_val)
         ).all()
-        active_by_ip = {ip: int(days or 0) for ip, days in active_rows}
-    else:
-        cred_by_ip = {}
-        active_by_ip = {}
-    profiles = []
-    for ip, count, peak, first, last in rows:
-        products = sorted(products_by_ip.get(ip, set()))
-        cred_count = cred_by_ip.get(ip, 0)
-        stats = {
-            "events": count,
-            "risk_peak": int(peak or 0),
-            "credential_count": cred_count,
-            "agent_products": products,
-            "decoy_hits": 0,
-            "honeypot_hits": 0,
-            "active_days": active_by_ip.get(ip, 1),
-        }
-        profiles.append({
-            "ip": ip,
-            "events": count,
-            "risk_peak": int(peak or 0),
-            "first_seen": first,
-            "last_seen": last,
-            "products": products,
-            "credentials": cred_count,
-            "tags": attacker_tags(stats),
-        })
+        ips = [ip for ip, *_ in page_rows]
+        products_by_ip: dict[str, set[str]] = defaultdict(set)
+        if ips:
+            product_rows = db.execute(
+                select(Event.source_ip, Event.payload_json).where(
+                    Event.source_ip.in_(ips),
+                    Event.payload_json.contains("agent_fingerprint"),
+                )
+            ).all()
+            for ip, payload in product_rows:
+                if isinstance(payload, dict):
+                    label = (payload.get("agent_fingerprint") or {}).get("label")
+                    if label:
+                        products_by_ip[ip].add(str(label))
+            cred_rows = db.execute(
+                select(CredentialObservation.source_ip, func.count())
+                .where(CredentialObservation.source_ip.in_(ips))
+                .group_by(CredentialObservation.source_ip)
+            ).all()
+            cred_by_ip = {ip: int(count or 0) for ip, count in cred_rows}
+            active_rows = db.execute(
+                select(
+                    Event.source_ip,
+                    func.count(func.distinct(func.date(Event.created_at))),
+                )
+                .where(Event.source_ip.in_(ips), *conds)
+                .group_by(Event.source_ip)
+            ).all()
+            active_by_ip = {ip: int(days or 0) for ip, days in active_rows}
+        else:
+            cred_by_ip = {}
+            active_by_ip = {}
+        built = []
+        for ip, count, peak, first, last in page_rows:
+            products = sorted(products_by_ip.get(ip, set()))
+            cred_count = cred_by_ip.get(ip, 0)
+            stats = {
+                "events": count,
+                "risk_peak": int(peak or 0),
+                "credential_count": cred_count,
+                "agent_products": products,
+                "decoy_hits": 0,
+                "honeypot_hits": 0,
+                "active_days": active_by_ip.get(ip, 1),
+            }
+            built.append({
+                "ip": ip,
+                "events": count,
+                "risk_peak": int(peak or 0),
+                "first_seen": first,
+                "last_seen": last,
+                "products": products,
+                "credentials": cred_count,
+                "tags": attacker_tags(stats),
+            })
+        return total_val, pages_val, page_val, built
+
+    total, _pages, page, profiles = console_cache.get_or_set(
+        (
+            "attacker_profiles_page",
+            console_cache.table_signature(db, Event),
+            date_from or "", date_to or "", q,
+            int(page or 1), int(per_page or 50),
+        ),
+        _load_attacker_profiles,
+    )
     ip_info = ip_info_map([p["ip"] for p in profiles])
     filter_qs = _qs(
         date_from=date_from or None,

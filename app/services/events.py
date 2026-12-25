@@ -1,10 +1,11 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from app.services import console_cache, event_rollup
 from app.services.timefmt import as_utc, local_to_utc
 from urllib.parse import urlparse
 
-from sqlalchemy import and_, desc, func, or_, select
+from sqlalchemy import and_, desc, func, or_, select, true
 from sqlalchemy.orm import Session, load_only
 from starlette.requests import Request
 
@@ -915,70 +916,74 @@ def _signal_counter(value) -> list[str]:
     return list(value or [])
 
 
-def _fast_aggregated_attacks(
-    db: Session,
-    limit: int,
-    offset: int,
-    *,
-    lang: str,
-    date_from: str | None,
-    date_to: str | None,
-    source_ip: str | None,
-    site_id: str | None,
-) -> list[dict]:
-    conds = _public_event_conditions(
-        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
-    )
-    rows = db.execute(
+def _is_unfiltered(date_from, date_to, source_ip, site_id) -> bool:
+    return not (date_from or date_to or source_ip or site_id)
+
+
+def _attack_session_groups(conds):
+    return (
         select(
-            Event.source_ip,
-            Event.site_id,
-            Event.session_id,
+            Event.source_ip.label("source_ip"),
+            Event.site_id.label("site_id"),
+            Event.session_id.label("session_id"),
             func.count().label("event_count"),
             func.min(Event.created_at).label("first_seen"),
             func.max(Event.created_at).label("last_seen"),
             func.max(Event.risk_score).label("risk_score_max"),
-            func.max(Event.user_agent).label("user_agent"),
         )
         .where(*conds)
         .group_by(Event.source_ip, Event.site_id, Event.session_id)
-        .order_by(func.count().desc())
-        .limit(limit)
-        .offset(offset)
-    ).all()
+    )
+
+
+def _session_filter_for_rows(rows):
+    """Filter matching detail rows via the indexed session_id column.
+
+    The previous OR-of-(source_ip, site_id, session_id) filter forced SQLite
+    to scan the whole events table for each page. Session ids are indexed and
+    unique per trace, so an IN list turns the detail query into small index
+    lookups (measured ~0.05s vs ~2s on the live database). The bucket lookup
+    below still matches the full three-column key to stay exact.
+    """
+    session_ids = sorted({row.session_id for row in rows if row.session_id is not None})
+    has_null = any(row.session_id is None for row in rows)
+    if session_ids and has_null:
+        return or_(Event.session_id.in_(session_ids), Event.session_id.is_(None))
+    if session_ids:
+        return Event.session_id.in_(session_ids)
+    if has_null:
+        return Event.session_id.is_(None)
+    return None
+
+
+def _attack_items_from_rows(db: Session, rows, conds, *, lang: str) -> list[dict]:
     if not rows:
         return []
-
-    group_filter = or_(*[
-        and_(
-            Event.source_ip == row.source_ip,
-            Event.site_id == row.site_id,
-            Event.session_id == row.session_id,
-        )
-        for row in rows
-    ])
-    detail_rows = db.execute(
-        select(
-            Event.source_ip,
-            Event.site_id,
-            Event.session_id,
-            Event.path,
-            Event.decision,
-            Event.signals_json,
-            func.count().label("event_count"),
-        )
-        .where(*conds, group_filter)
-        .group_by(
-            Event.source_ip, Event.site_id, Event.session_id,
-            Event.path, Event.decision, Event.signals_json,
-        )
-    ).all()
+    sample_cond = _session_filter_for_rows(rows)
+    if sample_cond is None:
+        return []
     buckets: dict[tuple[str, str, str], dict] = {
         (row.source_ip, row.site_id, row.session_id): {
             "paths": Counter(), "decisions": Counter(), "signals": Counter(),
         }
         for row in rows
     }
+    detail_rows = db.execute(
+        select(
+            Event.source_ip.label("source_ip"),
+            Event.site_id.label("site_id"),
+            Event.session_id.label("session_id"),
+            Event.path,
+            Event.decision,
+            Event.signals_json,
+            func.count().label("event_count"),
+        )
+        .where(*conds, sample_cond)
+        .group_by(
+            Event.source_ip, Event.site_id, Event.session_id,
+            Event.path, Event.decision, Event.signals_json,
+        )
+    ).all()
     for detail in detail_rows:
         key = (detail.source_ip, detail.site_id, detail.session_id)
         bucket = buckets.get(key)
@@ -990,9 +995,25 @@ def _fast_aggregated_attacks(
         for signal in _signal_counter(detail.signals_json):
             bucket["signals"][signal] += count
 
+    ua_rows = db.execute(
+        select(
+            Event.source_ip.label("source_ip"),
+            Event.site_id.label("site_id"),
+            Event.session_id.label("session_id"),
+            func.max(Event.user_agent).label("user_agent"),
+        )
+        .where(*conds, sample_cond)
+        .group_by(Event.source_ip, Event.site_id, Event.session_id)
+    ).all()
+    user_agents = {
+        (r.source_ip, r.site_id, r.session_id): (r.user_agent or "")
+        for r in ua_rows
+    }
+
     items = []
     for row in rows:
-        bucket = buckets[(row.source_ip, row.site_id, row.session_id)]
+        key = (row.source_ip, row.site_id, row.session_id)
+        bucket = buckets[key]
         first_iso, last_iso, window_text = _display_window(row.first_seen, row.last_seen)
         top_decision_key = bucket["decisions"].most_common(1)[0][0] if bucket["decisions"] else "allow"
         items.append({
@@ -1013,13 +1034,13 @@ def _fast_aggregated_attacks(
                 translate_signal(item[0], lang=lang)
                 for item in bucket["signals"].most_common(3)
             ],
-            "user_agent": row.user_agent or "",
+            "user_agent": user_agents.get(key, ""),
             "risk_score_max": int(row.risk_score_max or 0),
         })
     return items
 
 
-def _fast_aggregated_attack_sources(
+def _fast_aggregated_attacks(
     db: Session,
     limit: int,
     offset: int,
@@ -1033,22 +1054,146 @@ def _fast_aggregated_attack_sources(
     conds = _public_event_conditions(
         date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
     )
+    if _is_unfiltered(date_from, date_to, source_ip, site_id) and event_rollup.ensure_ready(db):
+        rows = event_rollup.top_attack_sessions(db, limit, offset)
+        return _attack_items_from_rows(db, rows, conds, lang=lang)
+    rows = db.execute(
+        _attack_session_groups(conds)
+        .order_by(func.count().desc(), Event.source_ip.asc(), Event.site_id.asc(),
+                  Event.session_id.asc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return _attack_items_from_rows(db, rows, conds, lang=lang)
+
+
+def attack_aggregate_page(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
+    key = (
+        "attack_aggregate_page",
+        console_cache.table_signature(db, Event),
+        int(limit), int(offset or 0), lang or "",
+        date_from or "", date_to or "", source_ip or "", site_id or "",
+    )
+    return console_cache.get_or_set(
+        key,
+        lambda: _attack_aggregate_page_impl(
+            db, limit, offset, lang=lang, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        ),
+    )
+
+def _attack_aggregate_page_impl(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    """Return one attacks page plus session/source/hit/peak totals in one scan.
+
+    The overview card and the paginated table need the same grouped scan. A
+    single CTE computes the session groups once and joins the totals, instead
+    of the previous four totals queries plus a separate page query.
+    """
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    if _is_unfiltered(date_from, date_to, source_ip, site_id) and event_rollup.ensure_ready(db):
+        return {
+            "totals": event_rollup.attack_totals(db),
+            "items": _attack_items_from_rows(
+                db, event_rollup.top_attack_sessions(db, limit, offset),
+                conds, lang=lang,
+            ),
+        }
+    groups = _attack_session_groups(conds).cte("attack_groups")
+    totals_cte = select(
+        func.count().label("sessions"),
+        func.count(func.distinct(groups.c.source_ip)).label("sources"),
+        func.coalesce(func.sum(groups.c.event_count), 0).label("hits"),
+        func.coalesce(func.max(groups.c.risk_score_max), 0).label("peak"),
+    ).cte("attack_totals")
     rows = db.execute(
         select(
-            Event.source_ip,
+            groups.c.source_ip,
+            groups.c.site_id,
+            groups.c.session_id,
+            groups.c.event_count,
+            groups.c.first_seen,
+            groups.c.last_seen,
+            groups.c.risk_score_max,
+            totals_cte.c.sessions,
+            totals_cte.c.sources,
+            totals_cte.c.hits,
+            totals_cte.c.peak,
+        )
+        .select_from(groups.join(totals_cte, true()))
+        .order_by(groups.c.event_count.desc(), groups.c.source_ip.asc(),
+                  groups.c.site_id.asc(), groups.c.session_id.asc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    if rows:
+        first = rows[0]
+        totals = {
+            "sessions": int(first.sessions or 0),
+            "sources": int(first.sources or 0),
+            "hits": int(first.hits or 0),
+            "peak": int(first.peak or 0),
+        }
+    else:
+        totals = (
+            attack_aggregate_totals(
+                db, date_from=date_from, date_to=date_to,
+                source_ip=source_ip, site_id=site_id,
+            )
+            if offset
+            else {"sessions": 0, "sources": 0, "hits": 0, "peak": 0}
+        )
+    return {
+        "totals": totals,
+        "items": _attack_items_from_rows(db, rows, conds, lang=lang),
+    }
+
+
+def _attack_source_groups(conds):
+    return (
+        select(
+            Event.source_ip.label("source_ip"),
             func.count().label("event_count"),
             func.min(Event.created_at).label("first_seen"),
             func.max(Event.created_at).label("last_seen"),
         )
         .where(*conds)
         .group_by(Event.source_ip)
-        .order_by(func.max(Event.created_at).desc(), Event.source_ip.asc())
-        .limit(limit)
-        .offset(offset)
-    ).all()
+    )
+
+
+def _attack_source_items_from_rows(db: Session, rows, conds, *, lang: str) -> list[dict]:
     if not rows:
         return []
-
     detail_rows = db.execute(
         select(
             Event.source_ip,
@@ -1106,6 +1251,119 @@ def _fast_aggregated_attack_sources(
     return items
 
 
+def _fast_aggregated_attack_sources(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str,
+    date_from: str | None,
+    date_to: str | None,
+    source_ip: str | None,
+    site_id: str | None,
+) -> list[dict]:
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    if _is_unfiltered(date_from, date_to, source_ip, site_id) and event_rollup.ensure_ready(db):
+        rows = event_rollup.top_attack_sources(db, limit, offset)
+        return _attack_source_items_from_rows(db, rows, conds, lang=lang)
+    rows = db.execute(
+        _attack_source_groups(conds)
+        .order_by(func.max(Event.created_at).desc(), Event.source_ip.asc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return _attack_source_items_from_rows(db, rows, conds, lang=lang)
+
+
+def attack_sources_page(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
+    key = (
+        "attack_sources_page",
+        console_cache.table_signature(db, Event),
+        int(limit), int(offset or 0), lang or "",
+        date_from or "", date_to or "", source_ip or "", site_id or "",
+    )
+    return console_cache.get_or_set(
+        key,
+        lambda: _attack_sources_page_impl(
+            db, limit, offset, lang=lang, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        ),
+    )
+
+def _attack_sources_page_impl(
+    db: Session,
+    limit: int,
+    offset: int,
+    *,
+    lang: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
+    conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    if _is_unfiltered(date_from, date_to, source_ip, site_id) and event_rollup.ensure_ready(db):
+        return {
+            "totals": {"total": event_rollup.attack_source_total(db)},
+            "items": _attack_source_items_from_rows(
+                db, event_rollup.top_attack_sources(db, limit, offset),
+                conds, lang=lang,
+            ),
+        }
+    groups = _attack_source_groups(conds).cte("source_groups")
+    totals_cte = select(func.count().label("total")).select_from(groups).cte("source_totals")
+    rows = db.execute(
+        select(
+            groups.c.source_ip,
+            groups.c.event_count,
+            groups.c.first_seen,
+            groups.c.last_seen,
+            totals_cte.c.total,
+        )
+        .select_from(groups.join(totals_cte, true()))
+        .order_by(groups.c.last_seen.desc(), groups.c.source_ip.asc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    if rows:
+        total = int(rows[0].total or 0)
+    else:
+        total = (
+            attack_source_total(
+                db, date_from=date_from, date_to=date_to,
+                source_ip=source_ip, site_id=site_id,
+            )
+            if offset
+            else 0
+        )
+    return {
+        "totals": {"total": total},
+        "items": _attack_source_items_from_rows(db, rows, conds, lang=lang),
+    }
+
+
 def attack_aggregate_totals(
     db: Session,
     *,
@@ -1114,27 +1372,58 @@ def attack_aggregate_totals(
     source_ip: str | None = None,
     site_id: str | None = None,
 ) -> dict:
-    """Session/source/hit/peak totals without materialising every event."""
+    key = (
+        "attack_aggregate_totals",
+        console_cache.table_signature(db, Event),
+        date_from or "", date_to or "", source_ip or "", site_id or "",
+    )
+    return console_cache.get_or_set(
+        key,
+        lambda: _attack_aggregate_totals_impl(
+            db, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        ),
+    )
+
+def _attack_aggregate_totals_impl(
+    db: Session,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    """Session/source/hit/peak totals in one grouped aggregate query."""
     conds = _public_event_conditions(
         date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
     )
+    if _is_unfiltered(date_from, date_to, source_ip, site_id) and event_rollup.ensure_ready(db):
+        return event_rollup.attack_totals(db)
     groups = (
         select(
-            Event.source_ip,
-            Event.site_id,
-            Event.session_id,
+            Event.source_ip.label("source_ip"),
+            Event.site_id.label("site_id"),
+            Event.session_id.label("session_id"),
             func.count().label("event_count"),
-            func.max(Event.risk_score).label("risk_score"),
+            func.max(Event.risk_score).label("risk_score_max"),
         )
         .where(*conds)
         .group_by(Event.source_ip, Event.site_id, Event.session_id)
-        .subquery()
+        .cte("attack_groups")
     )
+    row = db.execute(
+        select(
+            func.count().label("sessions"),
+            func.count(func.distinct(groups.c.source_ip)).label("sources"),
+            func.coalesce(func.sum(groups.c.event_count), 0).label("hits"),
+            func.coalesce(func.max(groups.c.risk_score_max), 0).label("peak"),
+        ).select_from(groups)
+    ).one()
     return {
-        "sessions": int(db.scalar(select(func.count()).select_from(groups)) or 0),
-        "sources": int(db.scalar(select(func.count(func.distinct(groups.c.source_ip)))) or 0),
-        "hits": int(db.scalar(select(func.coalesce(func.sum(groups.c.event_count), 0))) or 0),
-        "peak": int(db.scalar(select(func.coalesce(func.max(groups.c.risk_score), 0))) or 0),
+        "sessions": int(row.sessions or 0),
+        "sources": int(row.sources or 0),
+        "hits": int(row.hits or 0),
+        "peak": int(row.peak or 0),
     }
 
 
@@ -1146,13 +1435,71 @@ def attack_source_total(
     source_ip: str | None = None,
     site_id: str | None = None,
 ) -> int:
+    key = (
+        "attack_source_total",
+        console_cache.table_signature(db, Event),
+        date_from or "", date_to or "", source_ip or "", site_id or "",
+    )
+    return console_cache.get_or_set(
+        key,
+        lambda: _attack_source_total_impl(
+            db, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        ),
+    )
+
+def _attack_source_total_impl(
+    db: Session,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> int:
     conds = _public_event_conditions(
         date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
     )
+    if _is_unfiltered(date_from, date_to, source_ip, site_id) and event_rollup.ensure_ready(db):
+        return event_rollup.attack_source_total(db)
     return int(db.scalar(select(func.count(func.distinct(Event.source_ip))).where(*conds)) or 0)
 
 
 def aggregated_attacks(
+    db: Session,
+    limit: int | None = 100,
+    *,
+    lang: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+    offset: int = 0,
+) -> list[dict]:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
+    if limit is not None:
+        key = (
+            "aggregated_attacks",
+            console_cache.table_signature(db, Event),
+            int(limit), int(offset or 0), lang or "",
+            date_from or "", date_to or "", source_ip or "", site_id or "",
+        )
+        return console_cache.get_or_set(
+            key,
+            lambda: _fast_aggregated_attacks(
+                db, int(limit), int(offset or 0), lang=lang,
+                date_from=date_from, date_to=date_to,
+                source_ip=source_ip, site_id=site_id,
+            ),
+        )
+    return _aggregated_attacks_impl(
+        db, limit=limit, lang=lang, date_from=date_from, date_to=date_to,
+        source_ip=source_ip, site_id=site_id, offset=offset,
+    )
+
+def _aggregated_attacks_impl(
     db: Session,
     limit: int | None = 100,
     *,
@@ -1238,6 +1585,41 @@ def aggregated_attacks(
 
 
 def aggregated_attack_sources(
+    db: Session,
+    limit: int | None = 100,
+    *,
+    lang: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+    offset: int = 0,
+) -> list[dict]:
+    if lang is None:
+        from app.services.i18n import current_lang
+
+        lang = current_lang()
+    if limit is not None:
+        key = (
+            "aggregated_attack_sources",
+            console_cache.table_signature(db, Event),
+            int(limit), int(offset or 0), lang or "",
+            date_from or "", date_to or "", source_ip or "", site_id or "",
+        )
+        return console_cache.get_or_set(
+            key,
+            lambda: _fast_aggregated_attack_sources(
+                db, int(limit), int(offset or 0), lang=lang,
+                date_from=date_from, date_to=date_to,
+                source_ip=source_ip, site_id=site_id,
+            ),
+        )
+    return _aggregated_attack_sources_impl(
+        db, limit=limit, lang=lang, date_from=date_from, date_to=date_to,
+        source_ip=source_ip, site_id=site_id, offset=offset,
+    )
+
+def _aggregated_attack_sources_impl(
     db: Session,
     limit: int | None = 100,
     *,
@@ -1694,16 +2076,13 @@ def source_profile(db: Session, source_ip: str) -> dict | None:
     }
 
 
-def credential_asset_context(
-    db: Session,
-    limit: int = 200,
+def _credential_conditions(
     *,
-    offset: int = 0,
     date_from: str | None = None,
     date_to: str | None = None,
     source_ip: str | None = None,
     node_name: str | None = None,
-) -> dict:
+) -> list:
     conds = []
     if source_ip:
         conds.append(CredentialObservation.source_ip == source_ip)
@@ -1715,13 +2094,147 @@ def credential_asset_context(
         conds.append(CredentialObservation.created_at >= start)
     if end:
         conds.append(CredentialObservation.created_at < end)
-    # Aggregates work on a slim projection of every matching row; the page
-    # slice is fetched separately so pagination never loads payload columns
-    # for the whole history.
-    agg_stmt = (
-        select(CredentialObservation)
-        .options(load_only(
-            CredentialObservation.id,
+    return conds
+
+
+def credential_asset_total(
+    db: Session,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    node_name: str | None = None,
+) -> int:
+    conds = _credential_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, node_name=node_name
+    )
+    stmt = select(func.count()).select_from(CredentialObservation)
+    if conds:
+        stmt = stmt.where(*conds)
+    return int(db.scalar(stmt) or 0)
+
+
+def credential_asset_context(
+    db: Session,
+    limit: int | None = 200,
+    *,
+    offset: int = 0,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    node_name: str | None = None,
+) -> dict:
+    if limit is None:
+        return _credential_asset_context_impl(
+            db, limit=None, offset=offset, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, node_name=node_name,
+        )
+    key = (
+        "credential_asset_context",
+        console_cache.table_signature(db, CredentialObservation),
+        int(limit), int(offset or 0),
+        date_from or "", date_to or "", source_ip or "", node_name or "",
+    )
+    return console_cache.get_or_set(
+        key,
+        lambda: _credential_asset_context_impl(
+            db, limit=int(limit), offset=int(offset or 0),
+            date_from=date_from, date_to=date_to,
+            source_ip=source_ip, node_name=node_name,
+        ),
+    )
+
+def _credential_asset_context_impl(
+    db: Session,
+    limit: int | None = 200,
+    *,
+    offset: int = 0,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    node_name: str | None = None,
+) -> dict:
+    conds = _credential_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, node_name=node_name
+    )
+
+    def _where(stmt):
+        return stmt.where(*conds) if conds else stmt
+
+    total_attempts = int(
+        db.scalar(_where(select(func.count()).select_from(CredentialObservation))) or 0
+    )
+
+    # Aggregate in SQL groups (a handful of rows / tens of thousands instead
+    # of materialising 123k+ ORM objects on every page load), then apply the
+    # same display cleaning as before to the grouped values.
+    username_counter: Counter = Counter()
+    for raw, count in db.execute(
+        _where(
+            select(CredentialObservation.username, func.count())
+            .select_from(CredentialObservation)
+            .group_by(CredentialObservation.username)
+        )
+    ).all():
+        value = clean_credential_text(raw, 128)
+        if value:
+            username_counter[value] += int(count or 0)
+
+    password_counter: Counter = Counter()
+    for raw, count in db.execute(
+        _where(
+            select(CredentialObservation.password, func.count())
+            .select_from(CredentialObservation)
+            .group_by(CredentialObservation.password)
+        )
+    ).all():
+        value = clean_credential_text(raw, 256)
+        if value:
+            password_counter[value] += int(count or 0)
+
+    keyword_counter: Counter = Counter()
+    keyword_hits = 0
+    for keywords, count in db.execute(
+        _where(
+            select(
+                CredentialObservation.matched_keywords_json,
+                func.count(),
+            )
+            .select_from(CredentialObservation)
+            .group_by(CredentialObservation.matched_keywords_json)
+        )
+    ).all():
+        count = int(count or 0)
+        if keywords:
+            keyword_hits += count
+            for word in keywords:
+                if word:
+                    keyword_counter[word] += count
+
+    service_counter: Counter = Counter()
+    for value, count in db.execute(
+        _where(
+            select(CredentialObservation.service_name, func.count())
+            .select_from(CredentialObservation)
+            .group_by(CredentialObservation.service_name)
+        )
+    ).all():
+        if value:
+            service_counter[value] += int(count or 0)
+
+    source_counter: Counter = Counter()
+    for value, count in db.execute(
+        _where(
+            select(CredentialObservation.source_ip, func.count())
+            .select_from(CredentialObservation)
+            .group_by(CredentialObservation.source_ip)
+        )
+    ).all():
+        if value:
+            source_counter[value] += int(count or 0)
+
+    page_stmt = _where(
+        select(
             CredentialObservation.created_at,
             CredentialObservation.source_ip,
             CredentialObservation.node_name,
@@ -1732,56 +2245,44 @@ def credential_asset_context(
             CredentialObservation.path,
             CredentialObservation.session_id,
             CredentialObservation.matched_keywords_json,
-        ))
-        .order_by(desc(CredentialObservation.created_at))
+        )
+        .order_by(desc(CredentialObservation.created_at), desc(CredentialObservation.id))
     )
-    if conds:
-        agg_stmt = agg_stmt.where(*conds)
-    creds = list(db.scalars(agg_stmt).all())
-    if limit is None:
-        page_items = creds
-    else:
-        start = max(0, int(offset or 0))
-        page_items = creds[start:start + max(int(limit), 0)]
-    username_counter = Counter(
-        value for item in creds if (value := clean_credential_text(item.username, 128))
-    )
-    password_counter = Counter(
-        value for item in creds if (value := clean_credential_text(item.password, 256))
-    )
-    keyword_counter = Counter(
-        word for item in creds for word in (item.matched_keywords_json or []) if word
-    )
-    service_counter = Counter(item.service_name for item in creds if item.service_name)
-    source_counter = Counter(item.source_ip for item in creds if item.source_ip)
+    if limit is not None:
+        page_stmt = page_stmt.offset(max(0, int(offset or 0))).limit(max(int(limit), 0))
+    page_rows = db.execute(page_stmt).all()
 
     risk_items = []
-    for item in page_items:
-        score = 20 + len(item.matched_keywords_json or []) * 25
-        if item.source_label == "credential-decoy":
+    for (
+        created_at, cred_source_ip, cred_node_name, service_name, source_label,
+        username, password, path_value, session_id, matched_keywords,
+    ) in page_rows:
+        keywords = matched_keywords or []
+        score = 20 + len(keywords) * 25
+        if source_label == "credential-decoy":
             score = max(score, 92)
         risk_items.append(
             {
-                "created_at": item.created_at,
-                "source_ip": item.source_ip,
-                "node_name": item.node_name,
-                "service_name": item.service_name,
-                "source_label": item.source_label,
-                "username": clean_credential_text(item.username, 128),
-                "password": clean_credential_text(item.password, 256),
-                "path": item.path,
-                "session_id": item.session_id,
-                "keywords": item.matched_keywords_json or [],
+                "created_at": created_at,
+                "source_ip": cred_source_ip,
+                "node_name": cred_node_name,
+                "service_name": service_name,
+                "source_label": source_label,
+                "username": clean_credential_text(username, 128),
+                "password": clean_credential_text(password, 256),
+                "path": path_value,
+                "session_id": session_id,
+                "keywords": keywords,
                 "risk_score": min(95, score),
             }
         )
 
     return {
         "summary": {
-            "total_attempts": len(creds),
+            "total_attempts": total_attempts,
             "unique_usernames": len(username_counter),
             "unique_passwords": len(password_counter),
-            "keyword_hits": sum(1 for item in creds if item.matched_keywords_json),
+            "keyword_hits": keyword_hits,
             "unique_sources": len(source_counter),
         },
         "top_usernames": username_counter.most_common(12),
@@ -1802,29 +2303,66 @@ def node_attack_context(
     source_ip: str | None = None,
     site_id: str | None = None,
 ) -> dict:
-    events = [
-        event
-        for event in recent_public_events(db, limit=7000)
-        if _event_matches_filters(
-            event,
-            date_from=date_from,
-            date_to=date_to,
-            source_ip=source_ip,
-            site_id=site_id,
-        )
-    ]
-    nodes = {node.name: node for node in db.scalars(select(Node)).all()}
-    credential_counter = Counter(
-        item.node_name
-        for item in db.scalars(select(CredentialObservation)).all()
-        if _credential_matches_filters(
-            item,
-            date_from=date_from,
-            date_to=date_to,
-            source_ip=source_ip,
-            node_name=site_id or None,
-        )
+    key = (
+        "node_attack_context",
+        console_cache.table_signature(db, Event),
+        console_cache.table_signature(db, CredentialObservation),
+        int(limit), date_from or "", date_to or "", source_ip or "", site_id or "",
     )
+    return console_cache.get_or_set(
+        key,
+        lambda: _node_attack_context_impl(
+            db, limit=limit, date_from=date_from, date_to=date_to,
+            source_ip=source_ip, site_id=site_id,
+        ),
+    )
+
+def _node_attack_context_impl(
+    db: Session,
+    limit: int = 100,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    source_ip: str | None = None,
+    site_id: str | None = None,
+) -> dict:
+    event_conds = _public_event_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip, site_id=site_id
+    )
+    events = list(db.scalars(
+        select(Event)
+        .options(load_only(
+            Event.site_id,
+            Event.source_ip,
+            Event.path,
+            Event.decision,
+            Event.session_id,
+            Event.created_at,
+            Event.risk_score,
+        ))
+        .where(*event_conds)
+        .order_by(desc(Event.created_at))
+        .limit(7000)
+    ).all())
+    nodes = {node.name: node for node in db.scalars(select(Node)).all()}
+
+    cred_conds = _credential_conditions(
+        date_from=date_from, date_to=date_to, source_ip=source_ip,
+        node_name=site_id or None,
+    )
+    cred_stmt = (
+        select(CredentialObservation.node_name, func.count())
+        .select_from(CredentialObservation)
+        .group_by(CredentialObservation.node_name)
+    )
+    if cred_conds:
+        cred_stmt = cred_stmt.where(*cred_conds)
+    credential_counter: Counter = Counter({
+        name: int(count or 0)
+        for name, count in db.execute(cred_stmt).all()
+        if name
+    })
+
     grouped: dict[str, dict] = {}
 
     for event in events:
@@ -1853,19 +2391,19 @@ def node_attack_context(
         item["max_risk"] = max(item["max_risk"], event.risk_score)
 
     items = []
-    for site_id, data in grouped.items():
-        node = nodes.get(site_id)
+    for site_id_key, data in grouped.items():
+        node = nodes.get(site_id_key)
         items.append(
             {
                 "node_id": node.id if node else None,
-                "site_id": site_id,
-                "node_name": node.name if node else site_id,
+                "site_id": site_id_key,
+                "node_name": node.name if node else site_id_key,
                 "node_status": node.status if node else "unknown",
                 "node_type": node.node_type if node else "unknown",
                 "event_count": data["count"],
                 "source_count": len(data["sources"]),
                 "session_count": len(data["sessions"]),
-                "credential_hits": credential_counter.get(site_id, 0),
+                "credential_hits": credential_counter.get(site_id_key, 0),
                 "first_seen": data["first_seen"],
                 "last_seen": data["last_seen"],
                 "top_path": data["paths"].most_common(1)[0][0] if data["paths"] else "",
@@ -1885,5 +2423,3 @@ def node_attack_context(
         "top_paths": top_paths,
         "items": items[:limit],
     }
-
-

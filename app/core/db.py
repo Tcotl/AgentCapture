@@ -94,6 +94,14 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
     _ensure_legacy_columns()
+    try:
+        from app.services.event_rollup import init_schema as init_event_rollup
+
+        init_event_rollup(engine)
+    except Exception:  # noqa: BLE001, S110
+        # Rollup tables are a read-path optimization; never block startup if an
+        # unusual SQLite build rejects a trigger statement (queries fall back).
+        pass
 
 
 def _ensure_legacy_columns() -> None:
@@ -208,6 +216,10 @@ def _ensure_legacy_columns() -> None:
         "CREATE INDEX IF NOT EXISTS ix_events_template_id ON events (template_id)",
         "CREATE INDEX IF NOT EXISTS ix_events_node_id ON events (node_id)",
         "CREATE INDEX IF NOT EXISTS ix_events_site_created ON events (site_id, created_at)",
+        (
+            "CREATE INDEX IF NOT EXISTS ix_events_attack_group"
+            " ON events (source_ip, site_id, session_id, created_at, risk_score, event_type, path)"
+        ),
         "CREATE INDEX IF NOT EXISTS ix_decoy_templates_decoy_type ON decoy_templates (decoy_type)",
         "CREATE INDEX IF NOT EXISTS ix_c2_agents_listener_id ON c2_agents (listener_id)",
         ("CREATE INDEX IF NOT EXISTS ix_credential_observations_session"
