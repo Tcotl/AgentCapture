@@ -112,6 +112,13 @@
     {% if actions %}{{ actions|safe }}{% endif %}
   </div>
 </div>
+{% if page_tabs %}
+<nav class="page-tabs" aria-label="{{ _('页面导航') }}">
+  {% for tab in page_tabs %}
+  <a class="page-tab{% if tab.active %} active{% endif %}" href="{{ tab.href }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
 {%- endmacro %}
 
 {% macro geo_badge(info) -%}
