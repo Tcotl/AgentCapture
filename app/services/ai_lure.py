@@ -399,12 +399,18 @@ def save_config(db: Session, values: dict[str, Any], *, actor: str) -> AiLureSet
     return get_config(db)
 
 
+def model_ready(config: AiLureSettings | None = None) -> bool:
+    """Whether a model endpoint and model name are configured (no global toggle)."""
+    cfg = config or get_config_cached()
+    return bool((cfg.endpoint or "").strip() and (cfg.model or "").strip())
+
+
 def is_path_eligible(path: str, scope: str) -> bool:
     raw = path or "/"
     low = raw.lower()
     if low.endswith(_STATIC_SUFFIXES):
         return False
-    if scope == "honeypot":
+    if scope in ("honeypot", "web"):
         if low in _HONEYPOT_BYPASS_EXACT_LOWER:
             return False
         for prefix in _HONEYPOT_BYPASS_PREFIXES:
@@ -413,17 +419,32 @@ def is_path_eligible(path: str, scope: str) -> bool:
     return True
 
 
-def should_trigger(request, decision, *, scope: str, config: AiLureSettings | None = None) -> bool:
+def should_trigger(
+    request,
+    decision,
+    *,
+    scope: str,
+    config: AiLureSettings | None = None,
+    force: bool = False,
+) -> bool:
+    """Decide whether an incoming request should receive an AI fake response.
+
+    ``force=True`` is used by per-target response modes (AI 伪装响应): once a
+    port/embedded honeypot is switched to AI disguise, every eligible request
+    is answered by the model instead of applying risk-score triggers.
+    """
     cfg = config or get_config_cached()
-    if not cfg.enabled or not (cfg.model or "").strip() or not (cfg.endpoint or "").strip():
-        return False
-    if cfg.scope not in ("both", scope):
+    if not model_ready(cfg):
         return False
     method = (getattr(request, "method", "GET") or "GET").upper()
     if method in ("OPTIONS", "HEAD"):
         return False
     path = getattr(getattr(request, "url", None), "path", "/") or "/"
     if not is_path_eligible(path, scope):
+        return False
+    if force:
+        return True
+    if not cfg.enabled or cfg.scope not in ("both", scope):
         return False
     if cfg.trigger_mode == "all":
         return True
@@ -543,8 +564,17 @@ def _cache_set(key: tuple, result: AiLureResult) -> None:
 def _build_prompt(ctx: dict[str, Any], cfg: AiLureSettings) -> tuple[str, str]:
     system = cfg.effective_system_prompt.strip() + "\n\n" + _FORMAT_INSTRUCTION
     signals = ", ".join(str(s) for s in (ctx.get("signals") or [])[:12]) or "无明显信号"
+    protocol = str(ctx.get("protocol") or "").strip()
+    instruction = str(ctx.get("instruction") or "").strip()
+    target_name = str(ctx.get("target_name") or "").strip()
     lines = [
-        "请为以下攻击/可疑请求生成一个逼真的虚假 HTTP 响应：",
+        "请为以下请求生成一个逼真的虚假响应：",
+    ]
+    if protocol:
+        lines.append(f"- 目标服务/协议: {protocol}")
+    if target_name:
+        lines.append(f"- 目标名称: {target_name}")
+    lines += [
         f"- 方法: {ctx.get('method') or 'GET'}",
         f"- 路径: {ctx.get('path') or '/'}",
         f"- 查询参数: {(ctx.get('query') or '')[:300] or '无'}",
@@ -557,6 +587,10 @@ def _build_prompt(ctx: dict[str, Any], cfg: AiLureSettings) -> tuple[str, str]:
         f"- 命中信号: {signals}",
         f"- 期望响应 Content-Type: {ctx.get('content_type_hint') or 'text/html; charset=utf-8'}",
     ]
+    if ctx.get("raw_body"):
+        lines.append(f"- 请求正文片段: {str(ctx.get('raw_body'))[:800]}")
+    if instruction:
+        lines.append(f"- 协议/场景输出要求: {instruction}")
     return system, "\n".join(lines)
 
 
@@ -816,12 +850,23 @@ async def test_generate(
     return await generate_response(ctx, config=cfg, scope="test", bypass_cache=True)
 
 
-def log_generation(
-    request,
-    decision,
-    result: AiLureResult,
+def log_generation_fields(
     *,
+    source_ip: str,
+    session_id: str,
+    site_id: str,
+    method: str,
+    path: str,
+    query: str,
+    status_code: int,
+    decision: str,
+    risk_score: int,
+    signals: list[str] | None,
     scope: str,
+    target_type: str,
+    target_key: str,
+    response_mode: str,
+    result: AiLureResult,
 ) -> None:
     """Persist a successful AI lure generation into the bounded log table."""
     if not result.ok:
@@ -829,34 +874,25 @@ def log_generation(
     try:
         from app.core.db import SessionLocal
 
-        signals = list(getattr(decision, "signals", []) or [])
-        if "ai_lure_served" not in signals:
-            signals.append("ai_lure_served")
-        host = request.headers.get("host", "")[:255] if request is not None else ""
-        source_ip = ""
-        session_id = ""
-        with contextlib.suppress(Exception):
-            from app.services.events import extract_client_ip
-
-            source_ip = extract_client_ip(request)
-            session_id = str(
-                getattr(request.state, "session_id", "")
-                or getattr(request, "cookies", {}).get("ach_sid", "")
-                or ""
-            )
+        stored_signals = list(signals or [])
+        if "ai_lure_served" not in stored_signals:
+            stored_signals.append("ai_lure_served")
         with SessionLocal() as db:
             row = AiLureLog(
-                source_ip=source_ip[:128],
-                session_id=session_id[:64],
-                site_id=host or get_settings().site_id,
-                method=(getattr(request, "method", "GET") or "GET")[:16],
-                path=(getattr(getattr(request, "url", None), "path", "/") or "/")[:512],
-                query=(getattr(getattr(request, "url", None), "query", "") or "")[:512],
+                source_ip=(source_ip or "unknown")[:128],
+                session_id=(session_id or "")[:64],
+                site_id=(site_id or "")[:255],
+                method=(method or "GET")[:16],
+                path=(path or "/")[:512],
+                query=(query or "")[:512],
                 status_code=result.status_code,
-                decision=str(getattr(decision, "decision", "") or "")[:32],
-                risk_score=int(getattr(decision, "score", 0) or 0),
-                signals_json=signals,
-                scope=scope[:32],
+                decision=(decision or "allow")[:32],
+                risk_score=int(risk_score or 0),
+                signals_json=stored_signals,
+                scope=(scope or target_type)[:32],
+                response_mode=(response_mode or "ai_disguise")[:32],
+                target_type=(target_type or "web")[:24],
+                target_key=(target_key or "")[:160],
                 model=result.model[:160],
                 latency_ms=result.latency_ms,
                 cached=bool(result.cached),
@@ -872,6 +908,51 @@ def log_generation(
                 db.commit()
     except Exception:
         logger.exception("failed to record AI lure log")
+
+
+def log_generation(
+    request,
+    decision,
+    result: AiLureResult,
+    *,
+    scope: str,
+    target_type: str = "web",
+    target_key: str = "",
+    response_mode: str = "ai_disguise",
+) -> None:
+    """Persist a successful AI lure generation from a Starlette Request."""
+    if not result.ok:
+        return
+    with contextlib.suppress(Exception):
+        source_ip = ""
+        session_id = ""
+        with contextlib.suppress(Exception):
+            from app.services.events import extract_client_ip
+
+            source_ip = extract_client_ip(request)
+            session_id = str(
+                getattr(request.state, "session_id", "")
+                or getattr(request, "cookies", {}).get("ach_sid", "")
+                or ""
+            )
+        host = request.headers.get("host", "")[:255] if request is not None else ""
+        log_generation_fields(
+            source_ip=source_ip,
+            session_id=session_id,
+            site_id=host or get_settings().site_id,
+            method=(getattr(request, "method", "GET") or "GET"),
+            path=(getattr(getattr(request, "url", None), "path", "/") or "/"),
+            query=(getattr(getattr(request, "url", None), "query", "") or ""),
+            status_code=result.status_code,
+            decision=str(getattr(decision, "decision", "") or ""),
+            risk_score=int(getattr(decision, "score", 0) or 0),
+            signals=list(getattr(decision, "signals", []) or []),
+            scope=scope,
+            target_type=target_type,
+            target_key=target_key or host,
+            response_mode=response_mode,
+            result=result,
+        )
 
 
 def list_logs(db: Session, limit: int = 50) -> list[AiLureLog]:
@@ -919,12 +1000,87 @@ def stats(db: Session) -> dict[str, Any]:
             )
             or 0
         )
+        sessions = int(
+            db.scalar(
+                select(func.count(func.distinct(AiLureLog.session_id))).where(
+                    AiLureLog.session_id != ""
+                )
+            )
+            or 0
+        )
+        sources = int(
+            db.scalar(
+                select(func.count(func.distinct(AiLureLog.source_ip))).where(
+                    AiLureLog.source_ip != ""
+                )
+            )
+            or 0
+        )
+        targets = int(
+            db.scalar(
+                select(func.count(func.distinct(AiLureLog.target_key))).where(
+                    AiLureLog.target_key != ""
+                )
+            )
+            or 0
+        )
     except Exception:  # noqa: BLE001
-        total = day = cached = 0
+        total = day = cached = sessions = sources = targets = 0
         avg_latency = 0.0
     return {
         "total": total,
         "day": day,
         "cached": cached,
         "avg_latency_ms": int(avg_latency),
+        "sessions": sessions,
+        "sources": sources,
+        "targets": targets,
     }
+
+
+def recent_traffic_and_sessions(
+    db: Session, *, log_limit: int = 150, session_limit: int = 50
+) -> tuple[list[AiLureLog], list[dict[str, Any]]]:
+    """Recent lured traffic rows plus aggregated lured sessions."""
+    logs = list_logs(db, limit=log_limit)
+    groups: dict[tuple, dict[str, Any]] = {}
+    for log in logs:
+        key = (
+            log.target_type or "web",
+            log.target_key or "",
+            log.session_id or f"ip:{log.source_ip or 'unknown'}",
+        )
+        entry = groups.get(key)
+        if entry is None:
+            entry = {
+                "session_id": log.session_id or "",
+                "session_key": key[2],
+                "source_ip": log.source_ip or "unknown",
+                "target_type": log.target_type or "web",
+                "target_key": log.target_key or "",
+                "scope": log.scope or "",
+                "response_mode": log.response_mode or "ai_disguise",
+                "model": log.model or "",
+                "requests": 0,
+                "first_seen": log.created_at,
+                "last_seen": log.created_at,
+                "paths": [],
+                "cache_hits": 0,
+                "last_id": log.id,
+            }
+            groups[key] = entry
+        entry["requests"] += 1
+        entry["cache_hits"] += 1 if log.cached else 0
+        entry["last_id"] = max(entry["last_id"], log.id)
+        if log.created_at:
+            if entry["first_seen"] is None or log.created_at < entry["first_seen"]:
+                entry["first_seen"] = log.created_at
+            if entry["last_seen"] is None or log.created_at > entry["last_seen"]:
+                entry["last_seen"] = log.created_at
+        label = f"{log.method} {log.path or '/'}"
+        if log.query:
+            label += f"?{log.query[:80]}"
+        if label not in entry["paths"] and len(entry["paths"]) < 4:
+            entry["paths"].append(label)
+    sessions = sorted(groups.values(), key=lambda item: item["last_id"], reverse=True)
+    return logs, sessions[: max(1, min(200, session_limit))]

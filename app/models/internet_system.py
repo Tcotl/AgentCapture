@@ -29,6 +29,9 @@ class InternetSystem(Base):
     # Safe default: normal pages get only the invisible beacon; the visible
     # Portal lure is reserved for high-risk/automated clients.
     inject_policy: Mapped[str] = mapped_column(String(120), default="高风险请求注入")
+    # Per-embedded-system response mode: "honeypot" (default existing
+    # guard/honeypot behavior) or "ai_disguise" (local-LLM fake responses).
+    response_mode: Mapped[str] = mapped_column(String(32), default="honeypot")
     decoy_policy: Mapped[str] = mapped_column(String(120), default="蜜饵路径 + 假接口")
     jsonp_template_key: Mapped[str] = mapped_column(String(120), default="")
     risk_policy: Mapped[str] = mapped_column(String(80), default="observe")

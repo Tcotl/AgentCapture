@@ -198,14 +198,27 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                     db, kind="session", value=session_id, reason="canary_token_echo"
                 )
 
-        # Local-LLM AI lure: return a fake response for attack/suspicious
-        # requests on the deception plane instead of the ThinkPHP catch-all
-        # error page. Dedicated bait routes are excluded inside ai_lure.
+        # Per-service response mode for the Web honeypot face (thinkphp):
+        # AI 伪装响应 answers eligible non-bait paths with local-LLM fake
+        # responses; 蜜罐响应 keeps the normal ThinkPHP / bait behavior.
         if not whitelisted and not isolation:
             try:
-                ai_scope = "honeypot" if self.observe_only_all else "guard"
+                ai_scope = "web" if self.observe_only_all else "guard"
+                ai_trigger = False
                 ai_cfg = await run_in_threadpool(ai_lure.get_config_cached)
-                if ai_lure.should_trigger(request, decision, scope=ai_scope, config=ai_cfg):
+                if self.observe_only_all:
+                    from app.services import honeypot_services
+
+                    mode = await run_in_threadpool(honeypot_services.get_response_mode, "thinkphp")
+                    if mode == "ai_disguise":
+                        ai_trigger = ai_lure.should_trigger(
+                            request, decision, scope="web", config=ai_cfg, force=True
+                        )
+                else:
+                    ai_trigger = ai_lure.should_trigger(
+                        request, decision, scope="guard", config=ai_cfg, force=False
+                    )
+                if ai_trigger:
                     ai_result = await ai_lure.lure_request(
                         request, decision, scope=ai_scope, config=ai_cfg
                     )
@@ -217,13 +230,25 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                         response.headers["content-type"] = ai_result.content_type
                         response.headers["cache-control"] = "no-store"
                         response.headers["x-content-type-options"] = "nosniff"
-                        request.state.ai_lure = ai_result.meta(scope=ai_scope)
+                        target_key = request.headers.get("host", "") or "thinkphp"
+                        request.state.ai_lure = {
+                            **ai_result.meta(scope=ai_scope),
+                            "target": target_key,
+                            "response_mode": "ai_disguise",
+                        }
                         self._decorate_response(
                             response, session_id, decision,
                             request.state.session_is_new, path=request.url.path,
                         )
                         await run_in_threadpool(
-                            ai_lure.log_generation, request, decision, ai_result, scope=ai_scope
+                            ai_lure.log_generation,
+                            request,
+                            decision,
+                            ai_result,
+                            scope=ai_scope,
+                            target_type="web",
+                            target_key=target_key,
+                            response_mode="ai_disguise",
                         )
                         self._persist_request_event(
                             request, response.status_code, decision, echoed_token

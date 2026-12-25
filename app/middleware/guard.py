@@ -78,6 +78,7 @@ _UPSTREAM_TTL = 10.0
 _upstream_cache: dict[str, Any] = {"at": 0.0, "map": {}}
 _policy_cache: dict[str, Any] = {"at": 0.0, "map": {}}
 _status_cache: dict[str, Any] = {"at": 0.0, "map": {}}
+_mode_cache: dict[str, Any] = {"at": 0.0, "map": {}}
 
 # Lure injection is gated per ledger row (`inject_policy`). Normal business
 # pages must stay visually untouched; the visible Developer API footer is a
@@ -239,6 +240,39 @@ def _cached_statuses() -> dict[str, str]:
     return mapping
 
 
+def _cached_response_modes() -> dict[str, str]:
+    """Per-embedded-system response mode (honeypot | ai_disguise)."""
+    now = time.monotonic()
+    if _mode_cache["map"] and now - _mode_cache["at"] < _UPSTREAM_TTL:
+        return _mode_cache["map"]
+    from app.models.internet_system import InternetSystem
+
+    mapping: dict[str, str] = {}
+    try:
+        with SessionLocal() as db:
+            rows = db.query(InternetSystem).filter(InternetSystem.is_enabled.is_(True)).all()
+            for row in rows:
+                mode = (getattr(row, "response_mode", "") or "honeypot").strip().lower()
+                mapping[row.domain.lower()] = mode if mode in ("honeypot", "ai_disguise") else "honeypot"
+    except Exception:
+        pass
+    _mode_cache["at"] = now
+    _mode_cache["map"] = mapping
+    return mapping
+
+
+def invalidate_caches() -> None:
+    """Drop cached ledger maps (called after embedded-system config edits)."""
+    _upstream_cache["at"] = 0.0
+    _upstream_cache["map"] = {}
+    _policy_cache["at"] = 0.0
+    _policy_cache["map"] = {}
+    _status_cache["at"] = 0.0
+    _status_cache["map"] = {}
+    _mode_cache["at"] = 0.0
+    _mode_cache["map"] = {}
+
+
 def _is_public_path(path: str) -> bool:
     for prefix in _INJECT_PRIVATE_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
@@ -310,6 +344,7 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         inject_policy = (await run_in_threadpool(_cached_policies)).get(host, INJECT_PUBLIC)
         ledger_status = (await run_in_threadpool(_cached_statuses)).get(host, "")
+        response_mode = (await run_in_threadpool(_cached_response_modes)).get(host, "honeypot")
 
         raw_sid = request.cookies.get(settings.session_cookie_name) or ""
         session_id = raw_sid if _SESSION_ID_RE.fullmatch(raw_sid) else uuid.uuid4().hex
@@ -382,15 +417,17 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         if canary_echo:
             await run_in_threadpool(_isolate, "canary_token_echo", False)
 
-        # Local-LLM AI lure: for attack/suspicious requests return an
-        # LLM-crafted fake response instead of a block page or the real
-        # upstream. Fail-open: errors continue through the normal guard flow.
-        if not whitelisted:
+        # Per-embedded-system response mode: AI 伪装响应 returns a local-LLM
+        # fake response for every eligible request to this host. 蜜罐响应
+        # leaves the existing guard/honeypot enforcement untouched.
+        if not whitelisted and response_mode == "ai_disguise":
             try:
                 ai_cfg = await run_in_threadpool(ai_lure.get_config_cached)
-                if ai_lure.should_trigger(request, decision, scope="guard", config=ai_cfg):
+                if ai_lure.should_trigger(
+                    request, decision, scope="embedded", config=ai_cfg, force=True
+                ):
                     ai_result = await ai_lure.lure_request(
-                        request, decision, scope="guard", config=ai_cfg
+                        request, decision, scope="embedded", config=ai_cfg
                     )
                     if ai_result.ok:
                         resp = Response(
@@ -402,7 +439,14 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                         resp.headers["x-content-type-options"] = "nosniff"
                         self._decorate(resp, session_id)
                         await run_in_threadpool(
-                            ai_lure.log_generation, request, decision, ai_result, scope="guard"
+                            ai_lure.log_generation,
+                            request,
+                            decision,
+                            ai_result,
+                            scope="embedded",
+                            target_type="embedded",
+                            target_key=host,
+                            response_mode="ai_disguise",
                         )
                         await run_in_threadpool(
                             self._persist,
@@ -411,7 +455,11 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                             ai_result.status_code,
                             decision,
                             echoed,
-                            ai_lure_meta=ai_result.meta(scope="guard"),
+                            ai_lure_meta={
+                                **ai_result.meta(scope="embedded"),
+                                "target": host,
+                                "response_mode": "ai_disguise",
+                            },
                         )
                         return resp
             except Exception:

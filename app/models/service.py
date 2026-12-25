@@ -22,6 +22,9 @@ class ServiceCatalog(Base):
     preview_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(16), default="stopped")  # running / stopped
+    # Response mode switch: "honeypot" (default protocol emulation) or
+    # "ai_disguise" (local-LLM generated disguise responses).
+    response_mode: Mapped[str] = mapped_column(String(32), default="honeypot")
 
 
 class ServiceTemplate(Base):

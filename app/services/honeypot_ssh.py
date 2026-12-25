@@ -392,6 +392,19 @@ class _ConnectionState:
             time.sleep(0.05)
         return ("shell", "")
 
+    def ai_shell_output(self, command: str, default_output: str = "") -> str:
+        """When SSH 蜜罐 is in AI 伪装响应 mode, ask the local model for output."""
+        try:
+            from app.services import honeypot_services as hs
+
+            if not hs.is_ai_disguise_enabled("ssh"):
+                return default_output
+            return hs.ai_disguise_shell_output(
+                "ssh", self.server.port, self.addr, self.session_id, command, default_output
+            )
+        except Exception:
+            return default_output
+
     # -- auth bookkeeping ------------------------------------------
     def record_auth(self, username: str, secret: str, *, method: str, accepted: bool) -> None:
         self.auth_count += 1
@@ -441,6 +454,7 @@ class _ConnectionState:
         output = ""
         try:
             output = shell.run(command) or ""
+            output = self.ai_shell_output(command, output)
             channel.sendall(output.encode("utf-8") + b"\n")
             channel.send_exit_status(0)
         except Exception as exc:
@@ -615,7 +629,34 @@ def _serve_connection(server: SshHoneypotServer, sock: socket.socket, addr) -> N
     try:
         sock.settimeout(30)
         transport = paramiko.Transport(sock)
-        transport.local_version = "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6"
+        local_version = "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6"
+        try:
+            from app.services import honeypot_services as hs
+
+            if hs.is_ai_disguise_enabled("ssh"):
+                ai_banner = hs.ai_disguise_generate_sync(
+                    service_key="ssh",
+                    port=server.port,
+                    addr=addr,
+                    session=conn.session_id,
+                    protocol="SSH server",
+                    method="BANNER",
+                    path="/banner",
+                    instruction=(
+                        "生成一行真实的 SSH 服务器标识横幅，格式必须是 SSH-2.0-<软件版本>，"
+                        "只输出这一行，不要解释，不要 markdown 代码块。"
+                    ),
+                    content_type_hint="text/plain; charset=utf-8",
+                    risk_score=65,
+                    signals=["ssh_connect"],
+                )
+                if ai_banner is not None and ai_banner.ok and ai_banner.body.strip():
+                    line = ai_banner.body.strip().splitlines()[0].strip()
+                    if line.startswith("SSH-2.0-") and len(line) <= 180:
+                        local_version = line
+        except Exception:
+            pass
+        transport.local_version = local_version
         transport.add_server_key(server.host_key)
         transport.set_subsystem_handler("sftp", _HoneypotSftpServer)
         transport.start_server(server=_ServerInterface(conn))
@@ -757,6 +798,7 @@ def _interactive_shell(conn: _ConnectionState, shell_session, channel) -> None:
                 channel.sendall(b"\r\n")
                 if line.strip():
                     output = shell_session.run(line)
+                    output = conn.ai_shell_output(line, output)
                     conn.record_command(line, output)
                     if output:
                         channel.sendall(output.encode("utf-8") + b"\r\n")

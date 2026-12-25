@@ -195,6 +195,29 @@ def _ensure_legacy_columns() -> None:
                 if column not in ct_cols:
                     conn.execute(text(ddl))
 
+    # response_mode: per-honeypot response switch (蜜罐响应 / AI 伪装响应)
+    if "internet_systems" in table_names:
+        is_cols = {col["name"] for col in inspector.get_columns("internet_systems")}
+        if "response_mode" not in is_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE internet_systems ADD COLUMN response_mode VARCHAR(32) DEFAULT 'honeypot'"))
+    if "service_catalog" in table_names:
+        sc_mode_cols = {col["name"] for col in inspector.get_columns("service_catalog")}
+        if "response_mode" not in sc_mode_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE service_catalog ADD COLUMN response_mode VARCHAR(32) DEFAULT 'honeypot'"))
+    if "ai_lure_logs" in table_names:
+        al_cols = {col["name"] for col in inspector.get_columns("ai_lure_logs")}
+        al_migrations = {
+            "response_mode": "ALTER TABLE ai_lure_logs ADD COLUMN response_mode VARCHAR(32) DEFAULT 'ai_disguise'",
+            "target_type": "ALTER TABLE ai_lure_logs ADD COLUMN target_type VARCHAR(24) DEFAULT 'web'",
+            "target_key": "ALTER TABLE ai_lure_logs ADD COLUMN target_key VARCHAR(160) DEFAULT ''",
+        }
+        with engine.begin() as conn:
+            for column, ddl in al_migrations.items():
+                if column not in al_cols:
+                    conn.execute(text(ddl))
+
     # nodes.network_zone (intranet segmentation for the topology canvas)
     if "nodes" in table_names:
         nd_cols = {col["name"] for col in inspector.get_columns("nodes")}

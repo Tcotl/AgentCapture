@@ -26,6 +26,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
 import socket
 import ssl
@@ -42,6 +43,180 @@ logger = logging.getLogger("honeypot_services")
 # { service_key: (loop, server, port) }
 _running: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Server, int]] = {}
 _lock = threading.Lock()
+
+# Per-service response mode cache: "honeypot" (default protocol emulation) or
+# "ai_disguise" (local-LLM generated responses). Admin route invalidates it.
+_RESPONSE_MODE_TTL = 5.0
+_response_mode_cache: dict[str, tuple[float, str]] = {}
+
+
+def get_response_mode(service_key: str, *, refresh: bool = False) -> str:
+    if not refresh:
+        cached = _response_mode_cache.get(service_key)
+        if cached and time.monotonic() - cached[0] < _RESPONSE_MODE_TTL:
+            return cached[1]
+    mode = "honeypot"
+    try:
+        from app.core.db import SessionLocal
+        from app.models.service import ServiceCatalog
+        from sqlalchemy import select as _select
+
+        with SessionLocal() as db:
+            row = db.scalar(_select(ServiceCatalog).where(ServiceCatalog.service_key == service_key))
+            if row is not None:
+                raw = (getattr(row, "response_mode", "") or "honeypot").strip().lower()
+                mode = raw if raw in ("honeypot", "ai_disguise") else "honeypot"
+    except Exception:
+        mode = "honeypot"
+    _response_mode_cache[service_key] = (time.monotonic(), mode)
+    return mode
+
+
+def invalidate_response_mode_cache(service_key: str | None = None) -> None:
+    if service_key:
+        _response_mode_cache.pop(service_key, None)
+    else:
+        _response_mode_cache.clear()
+
+
+def is_ai_disguise_enabled(service_key: str) -> bool:
+    return get_response_mode(service_key) == "ai_disguise"
+
+
+def _http_status_reason(status: int) -> str:
+    reasons = {
+        200: "OK", 201: "Created", 202: "Accepted", 204: "No Content",
+        301: "Moved Permanently", 302: "Found", 304: "Not Modified",
+        400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
+        404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
+        410: "Gone", 422: "Unprocessable Entity", 429: "Too Many Requests",
+        500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable",
+    }
+    return reasons.get(int(status), "OK" if 200 <= int(status) < 300 else "Error")
+
+
+def _plain_text_body(text: str, *, max_chars: int = 4000) -> str:
+    cleaned = (text or "").strip().replace("\x00", "")
+    return cleaned[:max_chars]
+
+
+async def ai_disguise_generate(
+    service_key: str,
+    port: int,
+    addr: tuple | None,
+    session: str,
+    *,
+    protocol: str,
+    method: str = "TCP",
+    path: str = "/",
+    query: str = "",
+    headers: dict | None = None,
+    body_text: str = "",
+    instruction: str = "",
+    content_type_hint: str = "text/plain; charset=utf-8",
+    risk_score: int = 65,
+    signals: list[str] | None = None,
+):
+    """Generate a local-LLM disguise response for one port-honeypot interaction.
+
+    Returns ``None`` when the service is in honeypot mode, the model is not
+    configured, or generation fails — callers fall back to the normal protocol
+    emulation.
+    """
+    if not is_ai_disguise_enabled(service_key):
+        return None
+    try:
+        from app.services import ai_lure
+
+        cfg = ai_lure.get_config_cached()
+        if not ai_lure.model_ready(cfg):
+            return None
+        source_ip = (addr[0] if addr else "unknown") or "unknown"
+        hdrs = headers or {}
+        ctx = {
+            "method": method or "TCP",
+            "path": path or "/",
+            "query": (query or "")[:500],
+            "user_agent": str(hdrs.get("user-agent", ""))[:300],
+            "accept": str(hdrs.get("accept", ""))[:200],
+            "content_type": str(hdrs.get("content-type", ""))[:160],
+            "host": str(hdrs.get("host", ""))[:200],
+            "source_ip": source_ip,
+            "risk_score": risk_score,
+            "signals": list(signals or []),
+            "content_type_hint": content_type_hint,
+            "protocol": protocol,
+            "target_name": service_key,
+            "instruction": instruction,
+            "raw_body": (body_text or "")[:2000],
+        }
+        result = await ai_lure.generate_response(ctx, config=cfg, scope="port")
+    except Exception:
+        return None
+    if result is not None and result.ok:
+        try:
+            await asyncio.to_thread(
+                ai_lure.log_generation_fields,
+                source_ip=source_ip,
+                session_id=session or "",
+                site_id=f"{service_key}:{port}",
+                method=method or "TCP",
+                path=path or "/",
+                query=(query or "")[:500],
+                status_code=result.status_code,
+                decision="ai_disguise",
+                risk_score=risk_score,
+                signals=list(signals or [f"{service_key}_request"]),
+                scope="port",
+                target_type="port",
+                target_key=service_key,
+                response_mode="ai_disguise",
+                result=result,
+            )
+        except Exception:
+            pass
+    return result
+
+
+def ai_disguise_generate_sync(**kwargs):
+    """Thread-safe sync wrapper for paramiko SSH connection threads."""
+    try:
+        return asyncio.run(ai_disguise_generate(**kwargs))
+    except Exception:
+        return None
+
+
+def ai_disguise_shell_output(
+    service_key: str,
+    port: int,
+    addr: tuple | None,
+    session: str,
+    command: str,
+    default_output: str = "",
+) -> str:
+    """Ask the local model for a plausible shell command output (sync)."""
+    if not is_ai_disguise_enabled(service_key):
+        return default_output
+    result = ai_disguise_generate_sync(
+        service_key=service_key,
+        port=port,
+        addr=addr,
+        session=session,
+        protocol="SSH shell" if service_key == "ssh" else service_key,
+        method="EXEC",
+        path="/shell",
+        query=command[:400],
+        instruction=(
+            "模拟真实 Linux 主机执行该命令后的输出，只返回 stdout/stderr 纯文本，"
+            "保持当前主机发行版和命令行工具风格，不要输出 Markdown 代码块，不要解释。"
+        ),
+        content_type_hint="text/plain; charset=utf-8",
+        risk_score=65,
+        signals=[f"{service_key}_command"],
+    )
+    if result is not None and result.ok and result.body.strip():
+        return _plain_text_body(result.body, max_chars=8000)
+    return default_output
 
 
 def start_service(service_key: str, port: int, bind: str = "0.0.0.0") -> bool:
@@ -657,7 +832,26 @@ async def _handle_ssh(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     session = _honeypot_session(service_key, addr)
     try:
         # Send SSH banner
-        writer.write(b"SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6\r\n")
+        ssh_banner = b"SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6\r\n"
+        if is_ai_disguise_enabled(service_key):
+            ai_banner = await ai_disguise_generate(
+                service_key, port, addr, session,
+                protocol="SSH server",
+                method="BANNER",
+                path="/banner",
+                instruction=(
+                    "生成一行真实的 SSH 服务器标识横幅，格式必须是 SSH-2.0-<软件版本>，"
+                    "只输出这一行，不要解释，不要 markdown 代码块。"
+                ),
+                content_type_hint="text/plain; charset=utf-8",
+                risk_score=65,
+                signals=["ssh_connect"],
+            )
+            if ai_banner is not None and ai_banner.ok and ai_banner.body.strip():
+                line = _plain_text_body(ai_banner.body, max_chars=180).splitlines()[0].strip()
+                if line.startswith("SSH-2.0-") and len(line) <= 180:
+                    ssh_banner = (line + "\r\n").encode("utf-8")
+        writer.write(ssh_banner)
         await writer.drain()
         _log_event(service_key, port, addr, "ssh_connect", {"protocol": "ssh"},
                    session_id=session)
@@ -812,10 +1006,31 @@ async def _handle_mysql(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
     session = _honeypot_session(service_key, addr)
     ps = _ps_open(service_key, addr, port)
     try:
-        writer.write(mysql_packet(build_mysql_greeting(os.urandom(20)), 0))
+        mysql_version = MYSQL_BANNER_VERSION
+        if is_ai_disguise_enabled(service_key):
+            ai_version = await ai_disguise_generate(
+                service_key, port, addr, session,
+                protocol="MySQL protocol handshake v10",
+                method="GREETING",
+                path="/greeting",
+                instruction=(
+                    "生成一个真实 MySQL 5.7.x 风格的服务器版本字符串（例如 5.7.44-log），"
+                    "只输出版本号本身，不要解释，不要 markdown 代码块。"
+                ),
+                content_type_hint="text/plain; charset=utf-8",
+                risk_score=65,
+                signals=["mysql_connect"],
+            )
+            if ai_version is not None and ai_version.ok and ai_version.body.strip():
+                candidate = _plain_text_body(ai_version.body, max_chars=120).splitlines()[0].strip().split()[0][:32]
+                if re.match(r"^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9._-]*$", candidate):
+                    mysql_version = candidate
+        writer.write(mysql_packet(build_mysql_greeting(os.urandom(20), version=mysql_version), 0))
         await writer.drain()
-        _log_event(service_key, port, addr, "mysql_connect", {"protocol": "mysql"},
-                   session_id=session)
+        _log_event(service_key, port, addr, "mysql_connect", {
+            "protocol": "mysql", "server_version": mysql_version,
+            "ai_disguise": mysql_version != MYSQL_BANNER_VERSION,
+        }, session_id=session)
         _ps_log(ps, server_line="server greeting (mysql handshake v10)")
 
         header = await asyncio.wait_for(reader.readexactly(4), timeout=15)
@@ -1091,7 +1306,24 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                     "password_len": len(credential["password"]),
                 }, session_id=session, credential=credential)
                 _ps_log(ps, auth={"username": credential["username"], "accepted": False})
-                writer.write(b"-ERR invalid password\r\n")
+                auth_reply = b"-ERR invalid password\r\n"
+                if is_ai_disguise_enabled(service_key):
+                    ai_auth = await ai_disguise_generate(
+                        service_key, port, addr, session,
+                        protocol="Redis RESP",
+                        method="AUTH",
+                        path="/",
+                        query="AUTH",
+                        instruction="生成一行真实的 Redis 错误应答，必须以 -ERR 开头、CRLF 结尾，只输出这一行。",
+                        content_type_hint="text/plain; charset=utf-8",
+                        risk_score=65,
+                        signals=["redis_auth_fail"],
+                    )
+                    if ai_auth is not None and ai_auth.ok and ai_auth.body.strip():
+                        line = _plain_text_body(ai_auth.body, max_chars=300).splitlines()[0].strip()
+                        if line.startswith("-") and len(line) <= 300:
+                            auth_reply = (line + "\r\n").encode("utf-8")
+                writer.write(auth_reply)
             elif command in ("SET", "SETEX", "HSET", "LPUSH", "RPUSH", "SADD", "EXPIRE",
                              "PERSIST", "RENAME", "EXPIREAT", "PEXPIRE"):
                 writer.write(b"+OK\r\n")
@@ -1180,6 +1412,27 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                     "used_memory_human:1.00M\r\nrole:master\r\n"
                     "rdb_last_save_time:1764540000\r\n"
                 )
+                if is_ai_disguise_enabled(service_key):
+                    ai_info = await ai_disguise_generate(
+                        service_key, port, addr, session,
+                        protocol="Redis RESP",
+                        method="INFO",
+                        path="/",
+                        query=" ".join(command_args[:3]),
+                        instruction=(
+                            "生成 Redis INFO 命令返回的 key:value 文本行（如 redis_version、os、"
+                            "tcp_port、uptime_in_seconds、used_memory_human、role），只输出正文，"
+                            "不要 RESP 头，不要 markdown 代码块。"
+                        ),
+                        content_type_hint="text/plain; charset=utf-8",
+                        risk_score=65,
+                        signals=["redis_command"],
+                    )
+                    if ai_info is not None and ai_info.ok and ai_info.body.strip():
+                        info = _plain_text_body(ai_info.body, max_chars=4000).replace("\r\n", "\n")
+                        info = info.replace("\n", "\r\n")
+                        if not info.endswith("\r\n"):
+                            info += "\r\n"
                 writer.write(_resp_bulk(info))
             elif command == "COMMAND":
                 sub = (command_args[0].upper() if command_args else "")
@@ -1206,7 +1459,24 @@ async def _handle_redis(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
                 _ps_log(ps, server_line=writer.take_reply())
                 break
             else:
-                writer.write(b"-ERR unknown command\r\n")
+                unknown_reply = b"-ERR unknown command\r\n"
+                if is_ai_disguise_enabled(service_key):
+                    ai_unknown = await ai_disguise_generate(
+                        service_key, port, addr, session,
+                        protocol="Redis RESP",
+                        method=command or "UNKNOWN",
+                        path="/",
+                        query=" ".join(command_args[:3]),
+                        instruction="生成一行真实的 Redis 未知命令错误应答，必须以 -ERR 开头、CRLF 结尾，只输出这一行。",
+                        content_type_hint="text/plain; charset=utf-8",
+                        risk_score=65,
+                        signals=["redis_command"],
+                    )
+                    if ai_unknown is not None and ai_unknown.ok and ai_unknown.body.strip():
+                        line = _plain_text_body(ai_unknown.body, max_chars=300).splitlines()[0].strip()
+                        if line.startswith("-") and len(line) <= 300:
+                            unknown_reply = (line + "\r\n").encode("utf-8")
+                writer.write(unknown_reply)
             await writer.drain()
             reply = writer.take_reply()
             if reply:
@@ -1277,8 +1547,34 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     writer = _ReplyRecorder(writer)
     session = _honeypot_session(service_key, addr)
     ps = _ps_open(service_key, addr, port)
+
+    async def _ftp_reply(default: bytes, verb: str, arg: str = "") -> bytes:
+        if not is_ai_disguise_enabled(service_key):
+            return default
+        code = default[:3].decode("ascii", errors="ignore") if default[:3].isdigit() else ""
+        result = await ai_disguise_generate(
+            service_key, port, addr, session,
+            protocol="FTP control channel",
+            method=verb,
+            path="/",
+            query=arg[:200],
+            instruction=(
+                f"生成真实 FTP 服务器对命令 {verb} 的应答；必须保留状态码 {code} 开头，"
+                "只输出一行符合 FTP 协议的纯文本，不要解释，不要 markdown 代码块。"
+            ),
+            content_type_hint="text/plain; charset=utf-8",
+            risk_score=65,
+            signals=["ftp_command"],
+        )
+        if result is not None and result.ok and result.body.strip():
+            line = _plain_text_body(result.body, max_chars=400).splitlines()[0].strip()
+            if code and line.startswith(code) and len(line) <= 400:
+                return (line + "\r\n").encode("utf-8")
+        return default
+
     try:
-        writer.write(b"220 ProFTPD 1.3.8 Server ready.\r\n")
+        greeting = await _ftp_reply(b"220 ProFTPD 1.3.8 Server ready.\r\n", "CONNECT", "")
+        writer.write(greeting)
         await writer.drain()
         _ps_log(ps, server_line=writer.take_reply())
         _log_event(service_key, port, addr, "ftp_connect", {"protocol": "ftp"},
@@ -1313,7 +1609,9 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 
             if verb == "USER":
                 username = arg
-                writer.write(b"331 Password required for " + arg.encode() + b"\r\n")
+                writer.write(await _ftp_reply(
+                    b"331 Password required for " + arg.encode() + b"\r\n", "USER", arg
+                ))
             elif verb == "PASS":
                 if not username:
                     writer.write(b"503 Login with USER first.\r\n")
@@ -1328,26 +1626,26 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     # working session keeps attackers engaged far longer than
                     # an instant 530 rejection.
                     logged_in = True
-                    writer.write(b"230 Login successful.\r\n")
+                    writer.write(await _ftp_reply(b"230 Login successful.\r\n", "PASS", ""))
             elif verb == "QUIT":
-                writer.write(b"221 Goodbye.\r\n")
+                writer.write(await _ftp_reply(b"221 Goodbye.\r\n", "QUIT", ""))
                 await writer.drain()
                 _ps_log(ps, server_line=writer.take_reply())
                 break
             elif verb == "FEAT":
                 writer.write(b"211-Features:\r\n UTF8\r\n PASV\r\n211 End\r\n")
             elif verb == "SYST":
-                writer.write(b"215 UNIX Type: L8\r\n")
+                writer.write(await _ftp_reply(b"215 UNIX Type: L8\r\n", "SYST", ""))
             elif verb == "PWD":
-                writer.write(f'257 "{cwd}" is the current directory\r\n'.encode())
+                writer.write(await _ftp_reply(f'257 "{cwd}" is the current directory\r\n'.encode(), "PWD", ""))
             elif verb == "TYPE":
-                writer.write(b"200 Type set to " + (arg.encode() or b"I") + b"\r\n")
+                writer.write(await _ftp_reply(b"200 Type set to " + (arg.encode() or b"I") + b"\r\n", "TYPE", arg))
             elif verb == "NOOP":
-                writer.write(b"200 NOOP ok.\r\n")
+                writer.write(await _ftp_reply(b"200 NOOP ok.\r\n", "NOOP", ""))
             elif verb == "CWD":
                 target = "/" + arg.strip("/") if arg.strip("/") else "/"
                 cwd = target if target in FTP_DIRS else cwd
-                writer.write(b"250 CWD command successful\r\n")
+                writer.write(await _ftp_reply(b"250 CWD command successful\r\n", "CWD", arg))
             elif verb in ("PASV", "EPSV"):
                 if not logged_in:
                     writer.write(b"530 Please login with USER and PASS.\r\n")
@@ -1515,7 +1813,7 @@ async def _handle_ftp(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
             elif verb == "HELP":
                 writer.write(b"214-Commands supported:\r\n USER PASS QUIT FEAT SYST PWD CWD LIST NLST PASV EPSV SIZE MDTM RETR STOR APPE DELE MKD RMD RNFR RNTO STAT OPTS\r\n214 End\r\n")
             else:
-                writer.write(b"500 Unknown command.\r\n")
+                writer.write(await _ftp_reply(b"500 Unknown command.\r\n", verb, arg))
             await writer.drain()
             reply = writer.take_reply()
             if reply:
@@ -1694,14 +1992,36 @@ async def _handle_elasticsearch(reader: asyncio.StreamReader, writer: asyncio.St
                 method, path, headers, body = await _read_http_request(reader)
             except (asyncio.IncompleteReadError, TimeoutError, asyncio.LimitOverrunError):
                 break
-            status, content_type, response_body = _es_response(method, path, body)
+            ai_result = await ai_disguise_generate(
+                service_key, port, addr, session,
+                protocol="Elasticsearch REST API (HTTP)",
+                method=method,
+                path=path.split("?", 1)[0],
+                query=path.split("?", 1)[1] if "?" in path else "",
+                headers=headers,
+                body_text=body.decode("utf-8", errors="replace")[:2048],
+                instruction=(
+                    "生成符合 Elasticsearch 7.x REST API 的真实 HTTP 响应：首页集群信息、"
+                    "_cat/_cluster/_nodes 等接口返回真实格式 JSON 或文本；保持 Content-Type 与真实服务一致。"
+                ),
+                content_type_hint="application/json; charset=utf-8",
+                risk_score=65,
+                signals=["elasticsearch_request"],
+            )
+            if ai_result is not None and ai_result.ok:
+                status = ai_result.status_code
+                content_type = ai_result.content_type.split(";", 1)[0].strip() or "application/json"
+                response_body = ai_result.body
+            else:
+                status, content_type, response_body = _es_response(method, path, body)
             _log_event(service_key, port, addr, "elasticsearch_request", {
                 "method": method, "path": path[:300],
                 "auth_present": bool(headers.get("authorization")),
                 "body": body.decode("utf-8", errors="replace")[:2048],
+                "ai_disguise": bool(ai_result is not None and ai_result.ok),
             }, session_id=session)
             _ps_log(ps, client_line=f"{method} {path[:200]}",
-                    server_line=f"{status} elasticsearch json response")
+                    server_line=f"{status} elasticsearch {'ai ' if ai_result is not None and ai_result.ok else ''}response")
             try:
                 from app.services.lateral import scan_command
 
@@ -1710,7 +2030,7 @@ async def _handle_elasticsearch(reader: asyncio.StreamReader, writer: asyncio.St
             except Exception:  # noqa: BLE001, S110 — detection must not break the protocol
                 pass
             keep_alive = headers.get("connection", "").lower() != "close"
-            reason = "OK" if status == 200 else ("Not Found" if status == 404 else "Error")
+            reason = _http_status_reason(status)
             response = (
                 f"HTTP/1.1 {status} {reason}\r\n"
                 f"Content-Type: {content_type}\r\n"
@@ -1762,15 +2082,39 @@ async def _handle_nginx_admin(reader: asyncio.StreamReader, writer: asyncio.Stre
         }, session_id=session)
         _ps_log(ps, client_line=request_line[:300])
 
+        ai_result = await ai_disguise_generate(
+            service_key, port, addr, session,
+            protocol="Nginx Admin Console (HTTP)",
+            method=method,
+            path=path.split("?", 1)[0],
+            query=path.split("?", 1)[1] if "?" in path else "",
+            headers=headers,
+            body_text=body_bytes.decode("utf-8", errors="replace")[:2048],
+            instruction=(
+                "生成真实 Nginx 管理后台的 HTTP 响应：GET 登录页返回完整运维控制台 HTML；"
+                "POST /login 返回真实 JSON 响应（成功或认证失败均可，字段要像真实后台）。"
+            ),
+            content_type_hint="text/html; charset=utf-8",
+            risk_score=65,
+            signals=["nginx_admin_request"],
+        )
         if method == "POST" and "/login" in path:
             creds = parse_credential_form(body_bytes, headers.get("content-type", ""))
             _log_event(service_key, port, addr, "nginx_admin_login", {
                 "username": creds["username"],
                 "password_len": len(creds["password"]),
                 "body": body_bytes.decode("utf-8", errors="replace")[:400],
+                "ai_disguise": bool(ai_result is not None and ai_result.ok),
             }, session_id=session, credential=creds)
             if creds["username"]:
                 _ps_log(ps, auth={"username": creds["username"], "accepted": False})
+
+        if ai_result is not None and ai_result.ok:
+            status = ai_result.status_code
+            status_line = f"HTTP/1.1 {status} {_http_status_reason(status)}"
+            content_type = ai_result.content_type or "text/html; charset=utf-8"
+            body = ai_result.body
+        elif method == "POST" and "/login" in path:
             body = json.dumps({"error": "Invalid credentials"}, separators=(",", ":"))
             status_line = "HTTP/1.1 401 Unauthorized"
             content_type = "application/json"
@@ -1819,7 +2163,29 @@ async def _handle_telnet(reader: asyncio.StreamReader, writer: asyncio.StreamWri
     session = _honeypot_session(service_key, addr)
     ps = _ps_open(service_key, addr, port)
     try:
-        writer.write(b"\r\nUbuntu 22.04.4 LTS web-prod-01 ttyS0\r\n\r\nweb-prod-01 login: ")
+        login_banner = "\r\nUbuntu 22.04.4 LTS web-prod-01 ttyS0\r\n\r\nweb-prod-01 login: "
+        if is_ai_disguise_enabled(service_key):
+            ai_banner = await ai_disguise_generate(
+                service_key, port, addr, session,
+                protocol="Telnet (Linux login service)",
+                method="CONNECT",
+                path="/login",
+                instruction=(
+                    "生成真实 Linux 主机 Telnet 服务的登录横幅（发行版、主机名、tty 信息），"
+                    "以 'login: ' 结尾；只输出纯文本横幅，不要解释，不要 markdown 代码块。"
+                ),
+                content_type_hint="text/plain; charset=utf-8",
+                risk_score=65,
+                signals=["telnet_connect"],
+            )
+            if ai_banner is not None and ai_banner.ok and ai_banner.body.strip():
+                text = _plain_text_body(ai_banner.body, max_chars=1000).replace("\r\n", "\n")
+                if "login:" not in text.lower():
+                    text = text.rstrip() + "\r\n\r\nweb-prod-01 login: "
+                login_banner = "\r\n" + text
+                if not login_banner.endswith("login: "):
+                    login_banner = login_banner.rstrip() + " login: "
+        writer.write(login_banner.encode("utf-8"))
         await writer.drain()
         _log_event(service_key, port, addr, "telnet_connect", {"protocol": "telnet"},
                    session_id=session)
@@ -1856,8 +2222,27 @@ async def _handle_telnet(reader: asyncio.StreamReader, writer: asyncio.StreamWri
                 await writer.drain()
                 continue
             output = shell.run(line)
+            ai_used = False
+            if is_ai_disguise_enabled(service_key):
+                ai_out = await ai_disguise_generate(
+                    service_key, port, addr, session,
+                    protocol="Telnet shell (Linux)",
+                    method="CMD",
+                    path="/shell",
+                    query=line[:400],
+                    instruction=(
+                        "模拟真实 Linux 主机执行该命令后的输出，只返回 stdout/stderr 纯文本，"
+                        "不要解释，不要 markdown 代码块。"
+                    ),
+                    content_type_hint="text/plain; charset=utf-8",
+                    risk_score=65,
+                    signals=["telnet_command"],
+                )
+                if ai_out is not None and ai_out.ok and ai_out.body.strip():
+                    output = _plain_text_body(ai_out.body, max_chars=8000)
+                    ai_used = True
             _log_event(service_key, port, addr, "telnet_command",
-                       {"command": line[:500]}, session_id=session)
+                       {"command": line[:500], "ai_disguise": ai_used}, session_id=session)
             _ps_log(ps, client_line=line, server_line=output)
             writer.write(((output + "\r\n") if output else "").encode()
                          + shell.prompt.encode())
@@ -1898,8 +2283,8 @@ def _modbus_exception(fc: int, code: int = 0x01) -> bytes:
     return bytes([(fc | 0x80) & 0xFF, code])
 
 
-def _modbus_device_id_response(code: int, object_id: int) -> bytes:
-    objects = sorted(MODBUS_DEVICE_ID.items())
+def _modbus_device_id_response(code: int, object_id: int, device_id: dict | None = None) -> bytes:
+    objects = sorted((device_id or MODBUS_DEVICE_ID).items())
     if code == 1:
         objects = [objects[0]]
     elif code == 2:
@@ -1975,8 +2360,39 @@ async def _handle_modbus(reader: asyncio.StreamReader, writer: asyncio.StreamWri
                 response = pdu[:5]
                 detail.update(address=address, count=count)
             elif fc == 0x2B and len(pdu) >= 4 and pdu[1] == 0x0E:
-                response = _modbus_device_id_response(pdu[2], pdu[3])
-                detail.update(mei="read_device_identification", code=pdu[2])
+                ai_device_id = None
+                if is_ai_disguise_enabled(service_key):
+                    ai_id = await ai_disguise_generate(
+                        service_key, port, addr, session,
+                        protocol="Modbus/TCP (MEI Read Device Identification)",
+                        method="MODBUS",
+                        path="/device-identification",
+                        query=f"unit={uid}",
+                        instruction=(
+                            "返回一个 JSON 对象，字段为 vendor、product、version、model，"
+                            "模拟真实工业 PLC 的设备标识，只输出 JSON，不要解释。"
+                        ),
+                        content_type_hint="application/json; charset=utf-8",
+                        risk_score=65,
+                        signals=["modbus_request"],
+                    )
+                    if ai_id is not None and ai_id.ok and ai_id.body.strip():
+                        try:
+                            parsed_id = json.loads(_plain_text_body(ai_id.body, max_chars=1000))
+                            if isinstance(parsed_id, dict):
+                                vals = {
+                                    0: str(parsed_id.get("vendor") or "")[:40],
+                                    1: str(parsed_id.get("product") or "")[:40],
+                                    2: str(parsed_id.get("version") or "")[:40],
+                                    3: str(parsed_id.get("model") or "")[:40],
+                                }
+                                if all(vals.values()):
+                                    ai_device_id = vals
+                        except Exception:
+                            ai_device_id = None
+                response = _modbus_device_id_response(pdu[2], pdu[3], device_id=ai_device_id)
+                detail.update(mei="read_device_identification", code=pdu[2],
+                              ai_disguise=bool(ai_device_id))
             else:
                 response = _modbus_exception(fc, 0x01)
             _log_event(service_key, port, addr, "modbus_request", detail, session_id=session)
@@ -2026,13 +2442,25 @@ def _smb2_negotiate_response(message_id: int) -> bytes:
     return _smb2_header(0, message_id) + body
 
 
-def _ntlm_challenge() -> bytes:
+def _ntlm_challenge(target_name: str = "") -> bytes:
+    name_b = (target_name or "").encode("utf-16le")[:64]
+    if not name_b:
+        return (
+            b"NTLMSSP\x00" + struct.pack("<I", 2)
+            + struct.pack("<HHI", 0, 0, 0x30)
+            + struct.pack("<I", 0x00008201)
+            + secrets.token_bytes(8) + b"\x00" * 8
+            + struct.pack("<HHI", 0, 0, 0x30)
+        )
+    target_info = struct.pack("<HH", 2, len(name_b)) + name_b + struct.pack("<HH", 0, 0)
+    info_offset = 48 + len(name_b)
     return (
         b"NTLMSSP\x00" + struct.pack("<I", 2)
-        + struct.pack("<HHI", 0, 0, 0x30)
+        + struct.pack("<HHI", len(name_b), len(name_b), 48)
         + struct.pack("<I", 0x00008201)
         + secrets.token_bytes(8) + b"\x00" * 8
-        + struct.pack("<HHI", 0, 0, 0x30)
+        + struct.pack("<HHI", len(target_info), len(target_info), info_offset)
+        + name_b + target_info
     )
 
 
@@ -2102,7 +2530,26 @@ async def _handle_smb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
                     if ntlm_type == 1:
                         _ps_log(ps, client_line="SMB2 SESSION_SETUP (NTLMSSP Type 1)",
                                 server_line="SMB2 SESSION_SETUP (NTLMSSP Challenge)")
-                        challenge = _ntlm_challenge()
+                        smb_target_name = ""
+                        if is_ai_disguise_enabled(service_key):
+                            ai_name = await ai_disguise_generate(
+                                service_key, port, addr, session,
+                                protocol="SMB2 / NTLM authentication",
+                                method="SESSION_SETUP",
+                                path="/",
+                                instruction=(
+                                    "生成一个真实的企业 Windows 域或文件服务器名称（如 CORP、FS01），"
+                                    "只输出名称本身，不要解释，不要 markdown 代码块。"
+                                ),
+                                content_type_hint="text/plain; charset=utf-8",
+                                risk_score=65,
+                                signals=["smb_login"],
+                            )
+                            if ai_name is not None and ai_name.ok and ai_name.body.strip():
+                                candidate = _plain_text_body(ai_name.body, max_chars=64).splitlines()[0].strip()
+                                candidate = re.sub(r"[^A-Za-z0-9._-]", "", candidate)[:30]
+                                smb_target_name = candidate
+                        challenge = _ntlm_challenge(smb_target_name)
                         body = struct.pack("<HHHH", 9, 0, 72, len(challenge)) + challenge
                         _smb2_send(writer, SMB2_MORE_PROCESSING, 1, message_id,
                                    body, session_id=session_id or 0x1234)

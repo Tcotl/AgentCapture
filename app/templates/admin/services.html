@@ -85,6 +85,9 @@
     text-align: center; box-sizing: border-box;
   }
   .sv-port-form button { width: auto; white-space: nowrap; }
+  .sv-mode-form { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .sv-mode-form select { width: auto; min-width: 108px; height: 32px; padding: 0 8px; font-size: 12px; }
+  .sv-mode-form button { width: auto; white-space: nowrap; }
 
   @media (max-width: 1180px) {
     .sv-readouts { gap: 18px; }
@@ -155,7 +158,7 @@
         <table>
           <thead>
             <tr>
-              <th style="width:36px"><input type="checkbox" class="bulk-select-all" style="cursor:pointer"></th><th>Key</th><th>{{ _( '名称' ) }}</th><th>{{ _( '分类' ) }}</th><th>{{ _( '协议' ) }}</th><th>{{ _( '端口' ) }}</th><th>{{ _( '状态' ) }}</th><th>{{ _( '操作' ) }}</th>
+              <th style="width:36px"><input type="checkbox" class="bulk-select-all" style="cursor:pointer"></th><th>Key</th><th>{{ _( '名称' ) }}</th><th>{{ _( '分类' ) }}</th><th>{{ _( '协议' ) }}</th><th>{{ _( '端口' ) }}</th><th>{{ _( '状态' ) }}</th><th>{{ _( '响应方式' ) }}</th><th>{{ _( '操作' ) }}</th>
             </tr>
           </thead>
           <tbody>
@@ -196,6 +199,15 @@
                 {% endif %}
               </td>
               <td>
+                <form method="post" action="/admin/services/{{ item.id }}/response-mode" class="sv-mode-form">
+                  <select name="response_mode" aria-label="{{ _('响应方式') }}">
+                    <option value="honeypot"{% if (item.response_mode or 'honeypot') == 'honeypot' %} selected{% endif %}>{{ _('蜜罐响应') }}</option>
+                    <option value="ai_disguise"{% if item.response_mode == 'ai_disguise' %} selected{% endif %}>{{ _('AI 伪装响应') }}</option>
+                  </select>
+                  <button type="submit" class="secondary btn-sm">{{ _('切换') }}</button>
+                </form>
+              </td>
+              <td>
                 <div class="actions-inline">
                   {% if item.service_key in supported %}
                     {% if item.service_key in running %}
@@ -217,7 +229,7 @@
               </td>
             </tr>
             {% else %}
-            {{ empty_state(_('暂无服务'), _('新增服务后会在这里显示。'), 8, 'SV') }}
+            {{ empty_state(_('暂无服务'), _('新增服务后会在这里显示。'), 9, 'SV') }}
             {% endfor %}
           </tbody>
         </table>

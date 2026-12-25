@@ -132,6 +132,11 @@
   .emb-kv span { display: block; font-size: 10.5px; color: var(--muted-foreground); letter-spacing: 0.04em; }
   .emb-kv code, .emb-kv b { display: block; margin-top: 4px; font-family: "Fira Code", monospace; font-size: 11.5px; color: var(--foreground); font-weight: 500; word-break: break-all; }
   .emb-policy-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .emb-mode-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .emb-mode-row .label { font-size: 10.5px; color: var(--muted-foreground); }
+  .emb-mode-row form { display: inline-flex; align-items: center; gap: 6px; margin: 0; width: auto; }
+  .emb-mode-row select { width: auto; min-width: 118px; height: 28px; padding: 0 8px; font-size: 12px; }
+  .emb-mode-row button { width: auto; }
   .emb-policy-row .label { font-size: 10.5px; color: var(--muted-foreground); margin-right: 2px; }
   .emb-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
   .emb-access {
@@ -224,6 +229,17 @@
             <span class="pill">{{ _(item.decoy_policy) }}</span>
             <span class="pill">JSONP: {{ item.jsonp_template_key or _('未绑定') }}</span>
             <span class="pill">{{ _('风险处置：') }}{{ item.risk_policy|decision_zh }}</span>
+          </div>
+          <div class="emb-mode-row">
+            <span class="label">{{ _('响应方式') }}</span>
+            {% if item.response_mode == 'ai_disguise' %}{{ badge(_('AI 伪装响应'), 'success') }}{% else %}{{ badge(_('蜜罐响应'), 'default') }}{% endif %}
+            <form method="post" action="/admin/internet-systems/{{ item.id }}/response-mode">
+              <select name="response_mode" aria-label="{{ _('响应方式') }}">
+                <option value="honeypot"{% if item.response_mode != 'ai_disguise' %} selected{% endif %}>{{ _('蜜罐响应') }}</option>
+                <option value="ai_disguise"{% if item.response_mode == 'ai_disguise' %} selected{% endif %}>{{ _('AI 伪装响应') }}</option>
+              </select>
+              <button type="submit" class="secondary btn-sm">{{ _('切换') }}</button>
+            </form>
           </div>
           <div class="emb-access">
             <div class="emb-access-head">
@@ -344,8 +360,11 @@ curl -s https://your.site/portal/api/content | head -c 120  # {{ _('应返回接
         <div class="grid-2"><input name="name" placeholder="{{ _('系统名称，如 OA门户') }}" required><input name="domain" placeholder="{{ _('业务域名，如 oa.example.com') }}" required></div>
         <div class="grid-2"><input name="upstream_url" placeholder="{{ _('原业务上游，如 http://10.0.1.20:8080') }}" required><input name="owner" placeholder="{{ _('负责人/团队') }}"></div>
         <div class="grid-2">
-          <select name="deploy_mode"><option>{{ _( '反向代理无损接入' ) }}</option><option>{{ _( '旁路镜像监测' ) }}</option><option>{{ _( 'CDN/SLB 回源接入' ) }}</option><option>{{ _( '测试域名预接入' ) }}</option></select>
+          <select name="response_mode"><option value="honeypot" selected>{{ _('蜜罐响应') }}</option><option value="ai_disguise">{{ _('AI 伪装响应') }}</option></select>
           <input name="tags_csv" placeholder="{{ _('标签，如 生产,公网,OA') }}">
+        </div>
+        <div class="grid-2">
+          <select name="deploy_mode"><option>{{ _( '反向代理无损接入' ) }}</option><option>{{ _( '旁路镜像监测' ) }}</option><option>{{ _( 'CDN/SLB 回源接入' ) }}</option><option>{{ _( '测试域名预接入' ) }}</option></select>
         </div>
         <textarea name="notes" placeholder="{{ _('接入备注：DNS/SLB 切流计划、回滚窗口、测试账号或业务影响评估') }}"></textarea>
         <div class="internet-help">{{ _( '登记后生成按接入方式定制的 Nginx 配置（含欺骗路径转发段与接入自检命令）。TLS、灰度与蜜饵策略等细节在系统卡片的「编辑」中调整。' ) }}</div>
@@ -381,7 +400,11 @@ curl -s https://your.site/portal/api/content | head -c 120  # {{ _('应返回接
           <select name="jsonp_template_key"><option value="">{{ _( '不绑定 JSONP 模版' ) }}</option>{% for tmpl in jsonp_templates %}<option value="{{ tmpl.method_key }}" {% if item.jsonp_template_key == tmpl.method_key %}selected{% endif %}>{{ _(tmpl.name) }}</option>{% endfor %}</select>
           <select name="risk_policy"><option value="observe" {% if item.risk_policy == 'observe' %}selected{% endif %}>{{ _( 'observe 观察' ) }}</option><option value="challenge" {% if item.risk_policy == 'challenge' %}selected{% endif %}>{{ _( 'challenge 挑战' ) }}</option><option value="isolate" {% if item.risk_policy == 'isolate' %}selected{% endif %}>{{ _( 'isolate 隔离' ) }}</option><option value="block" {% if item.risk_policy == 'block' %}selected{% endif %}>{{ _( 'block 阻断' ) }}</option></select>
         </div>
-        <div class="grid-2"><input name="tags_csv" value="{{ item.tags|join(',') }}" placeholder="{{ _('标签') }}"><select name="is_enabled"><option value="1" {% if item.is_enabled %}selected{% endif %}>{{ _( '启用' ) }}</option><option value="0" {% if not item.is_enabled %}selected{% endif %}>{{ _( '暂停' ) }}</option></select></div>
+        <div class="grid-4">
+          <select name="response_mode"><option value="honeypot" {% if item.response_mode != 'ai_disguise' %}selected{% endif %}>{{ _('蜜罐响应') }}</option><option value="ai_disguise" {% if item.response_mode == 'ai_disguise' %}selected{% endif %}>{{ _('AI 伪装响应') }}</option></select>
+          <input name="tags_csv" value="{{ item.tags|join(',') }}" placeholder="{{ _('标签') }}">
+          <select name="is_enabled"><option value="1" {% if item.is_enabled %}selected{% endif %}>{{ _( '启用' ) }}</option><option value="0" {% if not item.is_enabled %}selected{% endif %}>{{ _( '暂停' ) }}</option></select>
+        </div>
         <textarea name="notes" placeholder="{{ _( '接入备注' ) }}">{{ _(item.notes) }}</textarea>
         <div class="internet-help"><strong>{{ _( '配置预览' ) }}</strong><pre class="internet-config-preview">{{ item.config_preview }}</pre></div>
         <div class="internet-modal-footer"><button type="button" class="secondary" onclick="closeInternetModal('internet-edit-{{ item.id }}')">{{ _( '取消' ) }}</button><button type="submit">{{ _( '保存修改' ) }}</button></div>

@@ -1,0 +1,156 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_macros.html' import page_header, metric_card, section_header with context %}
+{% block content %}
+{{ page_header('PF', _('平台配置'), _('平台级配置：本地大模型地址、模型名称与诱导提示词；端口蜜罐与嵌入式蜜罐可在各自管理页切换「蜜罐响应 / AI 伪装响应」。')) }}
+
+{% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>{% endif %}
+{% if ai_err %}<div class="panel page-banner error" style="margin-bottom:14px">{{ ai_err }}</div>{% endif %}
+
+<style>
+  .pc-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr); gap: 16px; align-items: start; }
+  .pc-prompt { min-height: 190px; font-family: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; }
+  .pc-hint { color: var(--muted-foreground); font-size: 12px; line-height: 1.7; margin: 0; }
+  .pc-hint code { font-size: 11.5px; }
+  .pc-test-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .pc-test-row .fl { margin: 0; }
+  .pc-test-row input, .pc-test-row select { min-width: 120px; }
+  .pc-test-result { display: none; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--secondary); padding: 12px; }
+  .pc-test-result pre { margin: 8px 0 0; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; line-height: 1.6; }
+  .pc-status { margin-left: 8px; font-size: 12px; color: var(--muted-foreground); }
+  @media (max-width: 1180px) { .pc-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="cards tight" style="margin-bottom:16px">
+  {{ metric_card(_('当前模型'), config.model or '—', 'info', config.endpoint_resolved or config.endpoint) }}
+  {{ metric_card(_('模型地址'), config.endpoint, 'default') }}
+  {{ metric_card(_('最大 Token 数'), config.max_tokens, 'default', _('超时 ') ~ config.timeout_seconds ~ ' s') }}
+  {{ metric_card(_('最大响应'), config.max_response_kb ~ ' KB', 'default', _('温度 ') ~ config.temperature) }}
+</div>
+
+<div class="pc-grid">
+  <section class="panel">
+    {{ section_header(_('本地 AI 模型配置'), _('用于端口蜜罐与嵌入式蜜罐的「AI 伪装响应」；修改保存后立即生效。')) }}
+    <form method="post" action="/admin/platform-config/ai-lure/save" class="stack">
+      <div class="grid-2">
+        <label class="field-label"><span>{{ _('本地模型地址') }}</span>
+          <input name="endpoint" value="{{ config.endpoint }}" placeholder="http://127.0.0.1:11434" required>
+        </label>
+        <label class="field-label"><span>{{ _('模型名称') }}</span>
+          <input name="model" value="{{ config.model }}" placeholder="qwen2.5:7b" required>
+        </label>
+      </div>
+      {% if config.endpoint_resolved %}
+      <p class="pc-hint">{{ _('解析后的请求地址：') }}<code>{{ config.endpoint_resolved }}</code>{{ _('（Ollama / vLLM / LM Studio 等 OpenAI 兼容接口，也支持 Ollama 原生 /api/chat）') }}</p>
+      {% endif %}
+      <label class="field-label"><span>{{ _('API Key（可选）') }}</span>
+        <input type="password" name="api_key" placeholder="{{ _('留空保持已保存的 Key') }}" autocomplete="off">
+        {% if config.api_key_set %}<span class="muted" style="font-size:11.5px">{{ _('已保存 API Key（留空保持不变）') }}</span>{% endif %}
+      </label>
+      <div class="grid-4">
+        <label class="field-label"><span>{{ _('超时时间（秒）') }}</span>
+          <input type="number" name="timeout_seconds" value="{{ config.timeout_seconds }}" min="2" max="60">
+        </label>
+        <label class="field-label"><span>{{ _('最大 Token 数') }}</span>
+          <input type="number" name="max_tokens" value="{{ config.max_tokens }}" min="64" max="4096">
+        </label>
+        <label class="field-label"><span>{{ _('温度') }}</span>
+          <input type="number" name="temperature" value="{{ config.temperature }}" min="0" max="1.5" step="0.05">
+        </label>
+        <label class="field-label"><span>{{ _('最大响应大小（KB）') }}</span>
+          <input type="number" name="max_response_kb" value="{{ config.max_response_kb }}" min="4" max="512">
+        </label>
+      </div>
+      <label class="field-label"><span>{{ _('诱导提示词（系统提示）') }}</span>
+        <textarea class="pc-prompt" name="system_prompt" placeholder="{{ _('留空使用内置默认提示词') }}">{{ config.system_prompt }}</textarea>
+      </label>
+      <p class="pc-hint">{{ _('留空保存将恢复内置默认提示词；系统会自动追加严格的 JSON 输出格式要求。提示词中请不要包含真实凭据或真实人员信息。') }}</p>
+      <p class="pc-hint">{{ _('提示：若 AgentCapture 运行在 Docker 容器内，本地模型部署在宿主机时请填写宿主机可达地址（例如 http://host.docker.internal:11434 或宿主机内网 IP）。') }}</p>
+      <p class="pc-hint">{{ _('响应方式在各蜜罐页面切换：端口服务蜜罐管理 → 每行「响应方式」；嵌入式蜜罐管理 → 每个系统卡片的「响应方式」。') }}</p>
+      <div><button type="submit" class="primary">{{ _('保存配置') }}</button></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    {{ section_header(_('模型试生成'), _('用一条模拟攻击请求测试当前保存的本地模型配置，不会影响线上流量。')) }}
+    <div class="pc-test-row">
+      <label class="fl"><span>{{ _('方法') }}</span>
+        <select id="ai-test-method" style="width:96px">
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+        </select>
+      </label>
+      <label class="fl" style="flex:1;min-width:120px"><span>{{ _('路径') }}</span>
+        <input id="ai-test-path" value="/api/v1/users" aria-label="{{ _('测试请求路径') }}">
+      </label>
+      <label class="fl" style="flex:1;min-width:150px"><span>{{ _('查询参数') }}</span>
+        <input id="ai-test-query" value="id=1' OR '1'='1" aria-label="{{ _('测试查询参数') }}">
+      </label>
+      <button type="button" class="primary btn-sm" id="ai-test-btn" style="width:auto;height:32px">{{ _('测试生成虚假响应') }}</button>
+    </div>
+    <span class="pc-status" id="ai-test-status"></span>
+    <div class="pc-test-result" id="ai-test-result">
+      <div id="ai-test-meta" style="font-size:12px;line-height:1.8"></div>
+      <pre id="ai-test-body"></pre>
+    </div>
+    <p class="pc-hint" style="margin-top:12px">{{ _('模型测试只验证本地模型是否可达以及响应格式是否合法；正式生效需在端口或嵌入式蜜罐中切换为「AI 伪装响应」。') }}</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('ai-test-btn');
+  var statusEl = document.getElementById('ai-test-status');
+  var box = document.getElementById('ai-test-result');
+  var metaEl = document.getElementById('ai-test-meta');
+  var bodyEl = document.getElementById('ai-test-body');
+  var pathEl = document.getElementById('ai-test-path');
+  var queryEl = document.getElementById('ai-test-query');
+  var methodEl = document.getElementById('ai-test-method');
+  var I18N = {
+    querying: {{ _('生成中…') | tojson }},
+    done: {{ _('生成完成') | tojson }},
+    failed: {{ _('生成失败') | tojson }},
+    networkError: {{ _('测试请求失败（网络错误）') | tojson }}
+  };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    statusEl.textContent = I18N.querying;
+    box.style.display = 'none';
+    fetch('/' + {{ admin_access_path | tojson }} + '/api' + '/' + 'admin/ai-lure/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        method: methodEl.value,
+        path: pathEl.value.trim(),
+        query: queryEl.value.trim()
+      })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      btn.disabled = false;
+      box.style.display = 'block';
+      if (!d.ok) {
+        statusEl.textContent = I18N.failed;
+        metaEl.innerHTML = '<span style="color:var(--danger,#fb7185)">' + esc(d.error || I18N.failed) + '</span>'
+          + (d.endpoint_resolved ? '<div class="muted">' + esc(d.endpoint_resolved) + '</div>' : '');
+        bodyEl.style.display = 'none';
+        bodyEl.textContent = '';
+      } else {
+        statusEl.textContent = I18N.done;
+        metaEl.innerHTML = '<strong>HTTP ' + esc(d.status_code) + '</strong> · <code>' + esc(d.content_type) + '</code>'
+          + ' · ' + esc(d.model) + ' · ' + esc(d.latency_ms) + ' ms'
+          + '<div class="muted">' + esc(d.endpoint_resolved || '') + '</div>';
+        bodyEl.style.display = 'block';
+        bodyEl.textContent = d.body_preview || '';
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      statusEl.textContent = I18N.networkError;
+    });
+  });
+})();
+</script>
+{% endblock %}

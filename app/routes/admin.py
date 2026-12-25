@@ -492,6 +492,7 @@ NAV_GROUPS = [
         "title": "平台设置",
         "items": [
             ("系统设置", "/admin/profile"),
+            ("平台配置", "/admin/platform-config"),
             ("用户管理", "/admin/users"),
             ("第三方数源接入", "/admin/api-tokens"),
             ("登录日志", "/admin/login-logs"),
@@ -676,6 +677,7 @@ NAV_ICONS = {
     "/admin/c2/agents": "chart-bar",
     "/admin/c2/console": "list",
     "/admin/profile": "settings",
+    "/admin/platform-config": "settings",
     "/admin/users": "user",
     "/admin/api-tokens": "db-cloud",
     "/admin/login-logs": "file-text",
@@ -721,6 +723,7 @@ NAV_DESCRIPTIONS = {
     "/admin/login-logs": "登录成功与失败记录",
     "/admin/users": "账号、角色与密码",
     "/admin/profile": "个人资料、密码与控制台安全路径",
+    "/admin/platform-config": "平台级配置：本地 AI 模型与诱导提示词",
 }
 
 
@@ -1797,6 +1800,7 @@ def _internet_system_rows(
                 "tls_mode": item.tls_mode,
                 "failover_mode": item.failover_mode,
                 "inject_policy": item.inject_policy,
+                "response_mode": getattr(item, "response_mode", "honeypot") or "honeypot",
                 "decoy_policy": item.decoy_policy,
                 "jsonp_template_key": item.jsonp_template_key or "",
                 "risk_policy": item.risk_policy,
@@ -5605,6 +5609,51 @@ def apply_playbook_from_services(
     return _redirect(f"/admin/services{_qs(error=str(result.get('error')))}")
 
 
+@router.post("/admin/services/{service_id}/response-mode")
+def update_honeypot_service_response_mode(
+    service_id: int,
+    request: Request,
+    response_mode: str = Form("honeypot"),
+    db: Session = Depends(get_db),
+):
+    """Switch a port honeypot between 蜜罐响应 and AI 伪装响应."""
+    user = _require_admin(request, db)
+    item = db.get(ServiceCatalog, service_id)
+    if not item:
+        return _redirect("/admin/services")
+    mode = (response_mode or "").strip().lower()
+    if mode not in ("honeypot", "ai_disguise"):
+        return _redirect("/admin/services" + _qs(error="响应方式无效"))
+    item.response_mode = mode
+    db.add(item)
+    db.commit()
+    try:
+        from app.services.honeypot_services import invalidate_response_mode_cache
+
+        invalidate_response_mode_cache(item.service_key)
+    except Exception:
+        pass
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="services",
+        target_type="service",
+        target_ref=item.service_key,
+        detail_json={"response_mode": mode},
+    )
+    msg = (
+        f"{item.service_key} response mode set to AI disguise"
+        if mode == "ai_disguise" and current_lang() == "en"
+        else f"{item.service_key} 响应方式已切换为 AI 伪装响应"
+        if mode == "ai_disguise"
+        else f"{item.service_key} response mode set to honeypot"
+        if current_lang() == "en"
+        else f"{item.service_key} 响应方式已切换为蜜罐响应"
+    )
+    return _redirect(f"/admin/services{_qs(hp_ok=msg)}")
+
+
 @router.post("/admin/services/{service_id}/start")
 def start_honeypot_service(
     service_id: int,
@@ -8024,6 +8073,15 @@ def internet_topology_delete_config(
     return _redirect("/admin/internet-topology")
 
 
+def _invalidate_guard_caches() -> None:
+    try:
+        from app.middleware import guard as guard_mod
+
+        guard_mod.invalidate_caches()
+    except Exception:
+        pass
+
+
 @router.get("/admin/internet-systems", response_class=HTMLResponse)
 def admin_internet_systems(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
@@ -8056,6 +8114,7 @@ def create_internet_system(
     tls_mode: str = Form("沿用原证书"),
     failover_mode: str = Form("异常自动旁路"),
     inject_policy: str = Form("高风险请求注入"),
+    response_mode: str = Form("honeypot"),
     decoy_policy: str = Form("蜜饵路径 + 假接口"),
     jsonp_template_key: str = Form(""),
     risk_policy: str = Form("observe"),
@@ -8065,6 +8124,9 @@ def create_internet_system(
     db: Session = Depends(get_db),
 ):
     user = _require_admin(request, db)
+    response_mode = (response_mode or "honeypot").strip().lower()
+    if response_mode not in ("honeypot", "ai_disguise"):
+        response_mode = "honeypot"
     normalized_domain = _normalize_system_domain(domain)
     normalized_upstream = _normalize_upstream_url(upstream_url)
     if not normalized_domain or not normalized_upstream:
@@ -8089,6 +8151,7 @@ def create_internet_system(
     item.tls_mode = tls_mode.strip() or "沿用原证书"
     item.failover_mode = failover_mode.strip() or "异常自动旁路"
     item.inject_policy = inject_policy.strip() or "高风险请求注入"
+    item.response_mode = response_mode
     item.decoy_policy = decoy_policy.strip() or "蜜饵路径 + 假接口"
     item.jsonp_template_key = jsonp_template_key.strip()
     item.risk_policy = risk_policy.strip() or "observe"
@@ -8097,6 +8160,7 @@ def create_internet_system(
     item.is_enabled = _form_bool(is_enabled)
     db.add(item)
     db.commit()
+    _invalidate_guard_caches()
     log_execution(
         db,
         actor_username=user.username,
@@ -8121,6 +8185,7 @@ def update_internet_system(
     tls_mode: str = Form("沿用原证书"),
     failover_mode: str = Form("异常自动旁路"),
     inject_policy: str = Form("高风险请求注入"),
+    response_mode: str = Form(""),
     decoy_policy: str = Form("蜜饵路径 + 假接口"),
     jsonp_template_key: str = Form(""),
     risk_policy: str = Form("observe"),
@@ -8133,6 +8198,13 @@ def update_internet_system(
     item = db.get(InternetSystem, system_id)
     if not item:
         raise HTTPException(status_code=404)
+    raw_mode = (response_mode or "").strip().lower()
+    if not raw_mode:
+        response_mode = getattr(item, "response_mode", "honeypot") or "honeypot"
+    elif raw_mode in ("honeypot", "ai_disguise"):
+        response_mode = raw_mode
+    else:
+        response_mode = "honeypot"
     normalized_domain = _normalize_system_domain(domain)
     normalized_upstream = _normalize_upstream_url(upstream_url)
     if not normalized_domain or not normalized_upstream:
@@ -8153,6 +8225,7 @@ def update_internet_system(
     item.tls_mode = tls_mode.strip() or "沿用原证书"
     item.failover_mode = failover_mode.strip() or "异常自动旁路"
     item.inject_policy = inject_policy.strip() or "高风险请求注入"
+    item.response_mode = response_mode
     item.decoy_policy = decoy_policy.strip() or "蜜饵路径 + 假接口"
     item.jsonp_template_key = jsonp_template_key.strip()
     item.risk_policy = risk_policy.strip() or "observe"
@@ -8161,6 +8234,7 @@ def update_internet_system(
     item.is_enabled = _form_bool(is_enabled)
     db.add(item)
     db.commit()
+    _invalidate_guard_caches()
     log_execution(
         db,
         actor_username=user.username,
@@ -8168,6 +8242,38 @@ def update_internet_system(
         module="internet-systems",
         target_type="internet-system",
         target_ref=normalized_domain,
+    )
+    return _redirect("/admin/internet-systems")
+
+
+@router.post("/admin/internet-systems/{system_id}/response-mode")
+def set_internet_system_response_mode(
+    system_id: int,
+    request: Request,
+    response_mode: str = Form("honeypot"),
+    db: Session = Depends(get_db),
+):
+    """Switch an embedded honeypot between 蜜罐响应 and AI 伪装响应."""
+    user = _require_admin(request, db)
+    item = db.get(InternetSystem, system_id)
+    if not item:
+        raise HTTPException(status_code=404)
+    mode = (response_mode or "").strip().lower()
+    if mode not in ("honeypot", "ai_disguise"):
+        return _redirect("/admin/internet-systems" + _qs(path_error="响应方式无效"))
+    item.response_mode = mode
+    item.updated_at = datetime.now(timezone.utc)
+    db.add(item)
+    db.commit()
+    _invalidate_guard_caches()
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="internet-systems",
+        target_type="internet-system",
+        target_ref=item.domain,
+        detail_json={"response_mode": mode},
     )
     return _redirect("/admin/internet-systems")
 
@@ -8182,6 +8288,7 @@ def toggle_internet_system(system_id: int, request: Request, db: Session = Depen
     item.updated_at = datetime.now(timezone.utc)
     db.add(item)
     db.commit()
+    _invalidate_guard_caches()
     log_execution(
         db,
         actor_username=user.username,
@@ -13746,6 +13853,9 @@ def admin_ai_lure(request: Request, db: Session = Depends(get_db)):
     from app.services import ai_lure
 
     cfg = ai_lure.get_config(db)
+    logs, sessions = ai_lure.recent_traffic_and_sessions(
+        db, log_limit=150, session_limit=50
+    )
     return _render(
         request,
         "admin/ai_lure.html",
@@ -13755,11 +13865,80 @@ def admin_ai_lure(request: Request, db: Session = Depends(get_db)):
             "nav_base": "/admin/ai-lure",
             "config": cfg.public_dict(),
             "stats": ai_lure.stats(db),
-            "logs": ai_lure.list_logs(db, limit=50),
+            "logs": logs,
+            "sessions": sessions,
+            "saved": request.query_params.get("saved", ""),
+        },
+    )
+
+
+@router.get("/admin/platform-config", response_class=HTMLResponse)
+def admin_platform_config(request: Request, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services import ai_lure
+
+    cfg = ai_lure.get_config(db)
+    return _render(
+        request,
+        "admin/platform_config.html",
+        {
+            "title": "平台配置",
+            "current_user": user,
+            "nav_base": "/admin/platform-config",
+            "config": cfg.public_dict(),
             "saved": request.query_params.get("saved", ""),
             "ai_err": request.query_params.get("ai_err", ""),
         },
     )
+
+
+@router.post("/admin/platform-config/ai-lure/save")
+async def admin_platform_config_save(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import ai_lure
+
+    form = await request.form()
+    existing = ai_lure.get_config(db)
+    values = {
+        "enabled": True,
+        "endpoint": form.get("endpoint", existing.endpoint),
+        "model": form.get("model", existing.model),
+        "api_key": form.get("api_key", ""),
+        "timeout_seconds": form.get("timeout_seconds", existing.timeout_seconds),
+        "max_tokens": form.get("max_tokens", existing.max_tokens),
+        "temperature": form.get("temperature", existing.temperature),
+        "trigger_mode": existing.trigger_mode,
+        "min_risk_score": existing.min_risk_score,
+        "scope": existing.scope,
+        "max_response_kb": form.get("max_response_kb", existing.max_response_kb),
+        "system_prompt": form.get("system_prompt", ""),
+    }
+    try:
+        cfg = ai_lure.save_config(db, values, actor=user.username)
+    except ValueError as exc:
+        return _redirect(f"/admin/platform-config{_qs(ai_err=str(exc))}")
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="platform-config",
+        target_type="ai-lure-config",
+        target_ref="local-llm",
+        detail_json={
+            "model": cfg.model,
+            "endpoint": cfg.endpoint,
+            "timeout_seconds": cfg.timeout_seconds,
+            "max_tokens": cfg.max_tokens,
+            "temperature": cfg.temperature,
+            "max_response_kb": cfg.max_response_kb,
+        },
+    )
+    saved = (
+        "Platform AI model configuration saved"
+        if current_lang() == "en"
+        else "平台 AI 模型配置已保存"
+    )
+    return _redirect(f"/admin/platform-config{_qs(saved=saved)}")
 
 
 @router.post("/admin/ai-lure/save")
