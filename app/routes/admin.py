@@ -11972,6 +11972,21 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
     templates = get_task_templates(agent_platform)
     nl_templates = get_nl_task_templates(agent_platform)
     agent_platform_label = platform_label(agent_platform)
+    from app.services.i18n import gettext_for
+
+    _t = gettext_for(current_lang())
+    if agent_identity_kind(agent) == "evidence":
+        agent_type_label = _t("RCE 证据")
+    elif agent_channel(agent) in ("mcp", "mcp-inspector"):
+        agent_type_label = _t("MCP 控制")
+    elif is_recruited:
+        agent_type_label = _t("Portal 控制")
+    else:
+        agent_type_label = _t("植入 Beacon")
+    agent_product = str(metadata.get("agent_product") or "").strip()
+    if agent_product:
+        agent_type_label = f"{agent_type_label} · {agent_product}"
+    agent_header_description = f"{agent_type_label} · {agent.source_ip or '-'}"
     # passed as data and rendered with tojson (never raw JSON inside <script>)
     initial_tasks = [serialize_task_full(t) for t in reversed(tasks)]
     return _render(
@@ -11985,6 +12000,8 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "nl_templates": nl_templates,
             "agent_platform": agent_platform,
             "agent_platform_label": agent_platform_label,
+            "agent_type_label": agent_type_label,
+            "agent_header_description": agent_header_description,
             "type_stats": type_stats,
             "is_recruited": is_recruited,
             "agent_plane": _agent_plane(agent),
@@ -12003,7 +12020,7 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "attest_history": attest_history,
             "attest_meta": attest_meta,
             "user": user,
-            "title": f"Agent {agent_id[:12]}",
+            "title": agent_header_description,
             "nav_base": "/admin/c2/agents",
         },
     )

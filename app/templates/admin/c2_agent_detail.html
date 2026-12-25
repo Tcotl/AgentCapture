@@ -145,7 +145,7 @@
 </style>
 
 {% set evidence = agent_identity_kind == 'evidence' %}
-{{ page_header('C2', _('Agent C2 控制台'), (agent.hostname or agent.agent_id[:16]), actions='<a class="chip" href="/admin/c2/agents">' ~ _('← 返回 Agent C2 管理') ~ '</a>') }}
+{{ page_header('C2', _('Agent C2 控制台'), agent_header_description | default(agent.source_ip or '-'), actions='<a class="chip" href="/admin/c2/agents">' ~ _('← 返回 Agent C2 管理') ~ '</a>') }}
 
 <div class="chat-layout">
   <section class="panel chat-panel">
