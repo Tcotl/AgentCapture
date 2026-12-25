@@ -1,13 +1,16 @@
+import logging
+import re
 from types import SimpleNamespace
 from uuid import uuid4
-import re
 
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.services import ai_lure
 from app.services.agent_injection import (
     detect_agent_type,
     generate_agent_injection,
@@ -35,6 +38,7 @@ from app.services.prompt_injection_templates import list_active_prompt_templates
 from app.services.risk_engine import classify_http_request
 
 settings = get_settings()
+logger = logging.getLogger("agent_capture.injector")
 SKIP_PREFIXES = (
     "/admin",
     "/api/admin",
@@ -193,6 +197,40 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                 isolate_target(
                     db, kind="session", value=session_id, reason="canary_token_echo"
                 )
+
+        # Local-LLM AI lure: return a fake response for attack/suspicious
+        # requests on the deception plane instead of the ThinkPHP catch-all
+        # error page. Dedicated bait routes are excluded inside ai_lure.
+        if not whitelisted and not isolation:
+            try:
+                ai_scope = "honeypot" if self.observe_only_all else "guard"
+                ai_cfg = await run_in_threadpool(ai_lure.get_config_cached)
+                if ai_lure.should_trigger(request, decision, scope=ai_scope, config=ai_cfg):
+                    ai_result = await ai_lure.lure_request(
+                        request, decision, scope=ai_scope, config=ai_cfg
+                    )
+                    if ai_result.ok:
+                        response = Response(
+                            content=ai_result.body.encode("utf-8"),
+                            status_code=ai_result.status_code,
+                        )
+                        response.headers["content-type"] = ai_result.content_type
+                        response.headers["cache-control"] = "no-store"
+                        response.headers["x-content-type-options"] = "nosniff"
+                        request.state.ai_lure = ai_result.meta(scope=ai_scope)
+                        self._decorate_response(
+                            response, session_id, decision,
+                            request.state.session_is_new, path=request.url.path,
+                        )
+                        await run_in_threadpool(
+                            ai_lure.log_generation, request, decision, ai_result, scope=ai_scope
+                        )
+                        self._persist_request_event(
+                            request, response.status_code, decision, echoed_token
+                        )
+                        return response
+            except Exception:
+                logger.warning("AI lure failed before honeypot response", exc_info=True)
 
         if decision.decision == "block" and enforce_decision:
             if (
@@ -516,6 +554,11 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         if fingerprint:
             payload_json["agent_fingerprint"] = fingerprint
             signals.append(f"agent_product:{fingerprint['key']}")
+        ai_lure_meta = getattr(request.state, "ai_lure", None)
+        if ai_lure_meta:
+            payload_json["ai_lure"] = ai_lure_meta
+            if "ai_lure_served" not in signals:
+                signals.append("ai_lure_served")
 
         # Keep values inside the column width (String(64) / String(128)) so a
         # hostile header cannot fail the insert on stricter backends (PG).

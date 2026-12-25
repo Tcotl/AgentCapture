@@ -34,6 +34,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.services import ai_lure
 from app.services.agent_fingerprint import identify_from_headers
 from app.services.agent_injection import generate_block_page, generate_isolation_page
 from app.services.canary import issue_canary_token, matches_canary_token
@@ -381,6 +382,41 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         if canary_echo:
             await run_in_threadpool(_isolate, "canary_token_echo", False)
 
+        # Local-LLM AI lure: for attack/suspicious requests return an
+        # LLM-crafted fake response instead of a block page or the real
+        # upstream. Fail-open: errors continue through the normal guard flow.
+        if not whitelisted:
+            try:
+                ai_cfg = await run_in_threadpool(ai_lure.get_config_cached)
+                if ai_lure.should_trigger(request, decision, scope="guard", config=ai_cfg):
+                    ai_result = await ai_lure.lure_request(
+                        request, decision, scope="guard", config=ai_cfg
+                    )
+                    if ai_result.ok:
+                        resp = Response(
+                            content=ai_result.body.encode("utf-8"),
+                            status_code=ai_result.status_code,
+                        )
+                        resp.headers["content-type"] = ai_result.content_type
+                        resp.headers["cache-control"] = "no-store"
+                        resp.headers["x-content-type-options"] = "nosniff"
+                        self._decorate(resp, session_id)
+                        await run_in_threadpool(
+                            ai_lure.log_generation, request, decision, ai_result, scope="guard"
+                        )
+                        await run_in_threadpool(
+                            self._persist,
+                            request,
+                            session_id,
+                            ai_result.status_code,
+                            decision,
+                            echoed,
+                            ai_lure_meta=ai_result.meta(scope="guard"),
+                        )
+                        return resp
+            except Exception:
+                logger.warning("AI lure failed before guard response", exc_info=True)
+
         if decision.decision == "block":
             body = None
             status = 403
@@ -554,13 +590,26 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
         await run_in_threadpool(self._persist_isolated, request, session_id, reason)
         return resp
 
-    def _persist(self, request: Request, session_id: str, status_code: int, decision, token_echo) -> None:
+    def _persist(
+        self,
+        request: Request,
+        session_id: str,
+        status_code: int,
+        decision,
+        token_echo,
+        *,
+        ai_lure_meta: dict | None = None,
+    ) -> None:
         signals = list(decision.signals)
         fingerprint = identify_from_headers(dict(request.headers))
         payload_json: dict = {}
         if fingerprint:
             payload_json["agent_fingerprint"] = fingerprint
             signals.append(f"agent_product:{fingerprint['key']}")
+        if ai_lure_meta:
+            payload_json["ai_lure"] = ai_lure_meta
+            if "ai_lure_served" not in signals:
+                signals.append("ai_lure_served")
         session_id_c = str(request.state.session_id)[:64]
         token_echo_c = (token_echo or "")[:128]
         with SessionLocal() as db:

@@ -16,6 +16,7 @@ GROUPS = [
     "soc",
     "bigscreen",
     "audit",
+    "ai_lure",
 ]
 
 # Longest-prefix translations for dynamically composed titles, e.g.

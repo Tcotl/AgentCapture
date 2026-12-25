@@ -119,7 +119,7 @@
     if (!ip) { box.style.display = 'block'; box.innerHTML = '<span style="color:var(--warning,#fbbf24)">' + esc(I18N.enterIp) + '</span>'; return; }
     btn.disabled = true;
     status.textContent = I18N.querying;
-    fetch('/' + {{ admin_access_path | tojson }} + '/api/admin/api-tokens/lookup', {
+    fetch('/' + {{ admin_access_path | tojson }} + '/api' + '/' + 'admin/api-tokens/lookup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ip: ip, provider: providerSel ? providerSel.value : '' })

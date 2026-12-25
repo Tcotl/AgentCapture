@@ -448,6 +448,7 @@ NAV_GROUPS = [
         "title": "反制溯源",
         "items": [
             ("蜜罐会话回放", "/admin/honeypot-sessions"),
+            ("AI 模型诱导", "/admin/ai-lure"),
             ("文件蜜饵下载记录", "/admin/payload-tracking"),
             ("凭证蜜饵登录记录", "/admin/credentials"),
             ("提示词注入触发记录", "/admin/agent-interactions"),
@@ -652,6 +653,7 @@ NAV_ICONS = {
     "/admin/alerts": "bell-ring",
     "/admin/intel": "shield",
     "/admin/honeypot-sessions": "history",
+    "/admin/ai-lure": "bot",
     "/admin/payload-tracking": "download",
     "/admin/credentials": "key",
     "/admin/agent-interactions": "message",
@@ -714,6 +716,7 @@ NAV_DESCRIPTIONS = {
     "/admin/c2/agents": "Agent C2 管理：Agent 身份清单与对话控制",
     "/admin/sensors": "传感器网络：员工 Agent 蜜标探针（只读）与命中归因",
     "/admin/honeypot-sessions": "交互式蜜罐会话与逐命令回放",
+    "/admin/ai-lure": "本地大模型为攻击请求生成虚假响应",
     "/admin/execution-history": "后台操作流水",
     "/admin/login-logs": "登录成功与失败记录",
     "/admin/users": "账号、角色与密码",
@@ -13732,3 +13735,128 @@ async def api_msf_payload_generate(request: Request, db: Session = Depends(get_d
         target_ref=artifact["filename"],
     )
     return {"ok": True, **artifact}
+
+# ---------------------------------------------------------------------------
+# AI 模型诱导 (local-LLM fake attack responses)
+# ---------------------------------------------------------------------------
+
+@router.get("/admin/ai-lure", response_class=HTMLResponse)
+def admin_ai_lure(request: Request, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services import ai_lure
+
+    cfg = ai_lure.get_config(db)
+    return _render(
+        request,
+        "admin/ai_lure.html",
+        {
+            "title": "AI 模型诱导",
+            "current_user": user,
+            "nav_base": "/admin/ai-lure",
+            "config": cfg.public_dict(),
+            "stats": ai_lure.stats(db),
+            "logs": ai_lure.list_logs(db, limit=50),
+            "saved": request.query_params.get("saved", ""),
+            "ai_err": request.query_params.get("ai_err", ""),
+        },
+    )
+
+
+@router.post("/admin/ai-lure/save")
+async def admin_ai_lure_save(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import ai_lure
+
+    form = await request.form()
+    values = {
+        "enabled": form.get("enabled") == "on",
+        "endpoint": form.get("endpoint", ""),
+        "model": form.get("model", ""),
+        "api_key": form.get("api_key", ""),
+        "timeout_seconds": form.get("timeout_seconds", ""),
+        "max_tokens": form.get("max_tokens", ""),
+        "temperature": form.get("temperature", ""),
+        "trigger_mode": form.get("trigger_mode", ""),
+        "min_risk_score": form.get("min_risk_score", ""),
+        "scope": form.get("scope", ""),
+        "max_response_kb": form.get("max_response_kb", ""),
+        "system_prompt": form.get("system_prompt", ""),
+    }
+    try:
+        cfg = ai_lure.save_config(db, values, actor=user.username)
+    except ValueError as exc:
+        return _redirect(f"/admin/ai-lure{_qs(ai_err=str(exc))}")
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="ai-lure",
+        target_type="ai-lure-config",
+        target_ref="config",
+        detail_json={
+            "enabled": cfg.enabled,
+            "scope": cfg.scope,
+            "trigger_mode": cfg.trigger_mode,
+            "model": cfg.model,
+            "endpoint": cfg.endpoint,
+        },
+    )
+    saved = (
+        "AI lure configuration saved"
+        if current_lang() == "en"
+        else "AI 模型诱导配置已保存"
+    )
+    return _redirect(f"/admin/ai-lure{_qs(saved=saved)}")
+
+
+@router.post("/admin/ai-lure/logs/clear")
+def admin_ai_lure_clear_logs(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import ai_lure
+
+    removed = ai_lure.clear_logs(db)
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="delete",
+        module="ai-lure",
+        target_type="ai-lure-log",
+        target_ref="all",
+        detail_json={"removed": removed},
+    )
+    saved = (
+        f"Cleared {removed} AI lure log(s)"
+        if current_lang() == "en"
+        else f"已清空 {removed} 条 AI 诱导记录"
+    )
+    return _redirect(f"/admin/ai-lure{_qs(saved=saved)}")
+
+
+@router.post("/api/admin/ai-lure/test")
+async def api_admin_ai_lure_test(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import ai_lure
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    method = str(body.get("method") or "GET")
+    path = str(body.get("path") or "/api/v1/users")
+    query = str(body.get("query") or "id=1' OR '1'='1")
+    result = await ai_lure.test_generate(method=method, path=path, query=query)
+    cfg = ai_lure.get_config(db)
+    return JSONResponse({
+        "ok": result.ok,
+        "status_code": result.status_code,
+        "content_type": result.content_type,
+        "body_preview": result.body[:4000],
+        "body_length": len(result.body),
+        "latency_ms": result.latency_ms,
+        "cached": result.cached,
+        "model": result.model,
+        "error": result.error,
+        "endpoint_resolved": ai_lure.endpoint_preview(cfg.endpoint),
+    })

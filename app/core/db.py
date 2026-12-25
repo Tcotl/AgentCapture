@@ -53,6 +53,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
+    from app.models.ai_lure import AiLureConfig, AiLureLog  # noqa: F401
     from app.models.api_token import ApiToken  # noqa: F401
     from app.models.artifact_lure import ArtifactBait  # noqa: F401
     from app.models.attack_cost import AttackCostSample  # noqa: F401
