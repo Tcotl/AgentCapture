@@ -58,7 +58,7 @@
             </td>
             <td>
               <div class="actions-inline">
-                <a class="chip primary" href="/admin/c2/agents/{{ agent.agent_id }}">{{ _('进入控制') }}</a>
+                <a class="chip primary btn-sm" href="/admin/c2/agents/{{ agent.agent_id }}" style="text-decoration:none">{{ _('进入控制') }}</a>
                 <form method="post" action="/admin/c2/agents/{{ agent.agent_id }}/delete" style="margin:0" onsubmit="return confirm('{{ _('确认删除?') }}')">
                   <button class="secondary btn-sm" type="submit">{{ _('删除') }}</button>
                 </form>
