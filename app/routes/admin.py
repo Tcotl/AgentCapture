@@ -112,6 +112,7 @@ from app.services.c2_service import (
     serialize_task_full,
     task_type_stats,
 )
+from app.services.agent_presets import detect_agent_platform, platform_label
 from app.services.node_runtime import node_detail_bundle, node_listing_with_runtime, queue_node_task
 from app.services.prompt_injection_templates import variables_from_csv
 from app.services.deployed_server import register_deployed, unregister_deployed
@@ -11945,8 +11946,6 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
         raise HTTPException(status_code=404, detail="evidence identity is not a control agent")
     tasks = list_tasks(db, agent_id=agent_id, limit=100)
     task_count = agent_task_count(db, agent_id)
-    templates = get_task_templates()
-    nl_templates = get_nl_task_templates()
     type_stats = task_type_stats(db, agent_id)
     metadata = agent.metadata_json or {}
     is_recruited = bool(metadata.get("recruit_src") or metadata.get("recruited_via"))
@@ -11969,6 +11968,10 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
     profile_map = get_profile_map(db, agent_id)
     profile_status = profile_task_status(db, agent_id)
     profile_done = sum(1 for s in PROFILE_SECTIONS if s["key"] in profile_map)
+    agent_platform = detect_agent_platform(agent, profile_map=profile_map, tasks=tasks)
+    templates = get_task_templates(agent_platform)
+    nl_templates = get_nl_task_templates(agent_platform)
+    agent_platform_label = platform_label(agent_platform)
     # passed as data and rendered with tojson (never raw JSON inside <script>)
     initial_tasks = [serialize_task_full(t) for t in reversed(tasks)]
     return _render(
@@ -11980,6 +11983,8 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
             "task_count": task_count,
             "templates": templates,
             "nl_templates": nl_templates,
+            "agent_platform": agent_platform,
+            "agent_platform_label": agent_platform_label,
             "type_stats": type_stats,
             "is_recruited": is_recruited,
             "agent_plane": _agent_plane(agent),
@@ -12259,7 +12264,9 @@ def admin_c2_send_template(
     agent = get_agent(db, agent_id)
     if agent and not agent_control_capable(agent):
         raise HTTPException(status_code=409, detail=_err("该身份仅为证据记录，没有可读任务通道"))
-    templates = get_task_templates()
+    templates = get_task_templates(
+        detect_agent_platform(agent) if agent else "linux"
+    )
     tmpl = next((t for t in templates if t["id"] == template_id), None)
 
     task_type = "cmd"
@@ -12485,7 +12492,8 @@ def api_admin_c2_beacon_detail(agent_id: str, request: Request, db: Session = De
     if not agent:
         return {"error": "not found"}
     tasks = list_tasks(db, agent_id=agent_id, limit=50)
-    templates = get_task_templates()
+    agent_platform = detect_agent_platform(agent, tasks=tasks)
+    templates = get_task_templates(agent_platform)
     return {
         "beacon": {
             "id": agent.agent_id,
@@ -12505,6 +12513,8 @@ def api_admin_c2_beacon_detail(agent_id: str, request: Request, db: Session = De
             else "implant",
             "poll_interval": agent.poll_interval,
             "task_count": agent_task_count(db, agent_id),
+            "platform": agent_platform,
+            "platform_label": platform_label(agent_platform),
         },
         "tasks": [
             {

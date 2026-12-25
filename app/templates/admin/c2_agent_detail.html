@@ -50,19 +50,48 @@
 .st-completed { color:var(--success); border-color:rgba(52,211,153,.4); }
 .st-failed { color:var(--danger); border-color:rgba(251,113,133,.4); }
 
-/* presets + composer */
-.chat-presets { display:flex; gap:8px; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--border); }
-.chat-presets[hidden], .composer-hint[hidden], .chat-composer[hidden] { display:none !important; }
-.preset-chip { cursor:pointer; font-size:11px; padding:5px 12px; border-radius:99px; border:1px solid var(--border); color:var(--foreground); background:var(--secondary); transition:color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; user-select:none; }
-.preset-chip:hover { color:#67e8f9; border-color:rgba(34,211,238,.45); box-shadow:0 0 12px rgba(34,211,238,.12); }
-.preset-chip.nl { border-color:rgba(52,211,153,.3); }
-.preset-chip.nl:hover { color:#6ee7b7; border-color:rgba(52,211,153,.5); }
-[data-theme="light"] .preset-chip { background:#ffffff; border-color:rgba(15,23,42,.16); color:#334155; }
-[data-theme="light"] .preset-chip:hover { color:#0e7490; border-color:rgba(14,116,144,.5); box-shadow:0 1px 6px rgba(15,23,42,.08); }
-[data-theme="light"] .preset-chip.nl { border-color:rgba(5,150,105,.35); }
-[data-theme="light"] .preset-chip.nl:hover { color:#047857; border-color:rgba(5,150,105,.55); }
-.preset-group { font-size:10px; color:var(--muted-foreground); align-self:center; letter-spacing:.12em; margin-right:2px; }
-.preset-break { flex-basis:100%; height:0; }
+/* presets dropdown + composer */
+.chat-presets { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--border); }
+.chat-presets[hidden], .composer-hint[hidden], .chat-composer[hidden], .preset-menu[hidden] { display:none !important; }
+.preset-trigger {
+  display:inline-flex; align-items:center; gap:8px; width:auto !important; height:32px;
+  padding:0 12px !important; border-radius:6px; font-size:12px !important; font-weight:500;
+  cursor:pointer;
+}
+.preset-trigger .preset-ic { width:14px; height:14px; flex:0 0 auto; opacity:.78; }
+.preset-trigger .preset-chev { width:12px; height:12px; flex:0 0 auto; opacity:.68; transition:transform 160ms ease; }
+.preset-trigger[aria-expanded="true"] .preset-chev { transform:rotate(180deg); }
+.preset-platform {
+  display:inline-flex; align-items:center; height:18px; padding:0 6px; border-radius:99px;
+  font-size:10px; font-weight:600; letter-spacing:.02em; color:#1677ff;
+  background:rgba(22,119,255,.10); border:1px solid rgba(22,119,255,.22);
+}
+[data-theme="dark"] .preset-platform { color:#91caff; background:rgba(22,119,255,.18); border-color:rgba(22,119,255,.36); }
+.preset-trigger-note { font-size:10.5px; color:var(--muted-foreground); }
+.preset-menu {
+  position:fixed; z-index:950; display:flex; align-items:flex-start; flex-wrap:wrap; gap:14px;
+  padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--card);
+  box-shadow:0 14px 36px rgba(15,23,42,.20); max-height:min(70vh, 440px); overflow-y:auto;
+}
+[data-theme="light"] .preset-menu { background:#ffffff; border-color:rgba(15,23,42,.10); box-shadow:0 14px 36px rgba(15,23,42,.14); }
+.preset-col { display:flex; flex-direction:column; gap:2px; min-width:188px; }
+.preset-col-head { display:flex; align-items:center; gap:6px; padding:2px 8px 6px; font-size:10px; font-weight:600; letter-spacing:.10em; text-transform:uppercase; color:var(--muted-foreground); white-space:nowrap; }
+.preset-dot { width:6px; height:6px; border-radius:50%; background:#22c55e; flex:0 0 auto; }
+.preset-dot.sh { background:#3b82f6; }
+.preset-item {
+  display:flex; align-items:center; min-height:32px; padding:5px 8px; border-radius:6px;
+  font-size:12px; line-height:1.35; color:var(--foreground); cursor:pointer; user-select:none;
+  transition:background 120ms ease, color 120ms ease;
+}
+.preset-item:hover, .preset-item:focus-visible { background:rgba(22,119,255,.09); color:#69b1ff; outline:none; }
+.preset-item:active { background:rgba(22,119,255,.15); }
+[data-theme="light"] .preset-item:hover, [data-theme="light"] .preset-item:focus-visible { background:#eff6ff; color:#1677ff; }
+.preset-item-text { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width: 720px) {
+  .preset-trigger-note { display:none; }
+  .preset-menu { flex-direction:column; gap:8px; }
+  .preset-col { min-width:min(220px, calc(100vw - 48px)); }
+}
 
 .chat-composer {
   display:flex; flex-direction:column; gap:10px;
@@ -152,19 +181,31 @@
     </div>
 
     <div class="chat-presets" id="chat-presets"{% if evidence %} hidden{% endif %}>
-      {% if is_recruited %}
-      <span class="preset-group">{{ _('NL 预设') }}</span>
-      {% for t in nl_templates %}
-      <span class="preset-chip nl" data-command="{{ t.command }}" data-type="{{ t.task_type }}">{{ _(t.label) }}</span>
-      {% endfor %}
-      <span class="preset-break" aria-hidden="true"></span>
-      <span class="preset-group">SHELL</span>
-      {% endif %}
-      {% for t in templates %}
-      {% if t.task_type != 'uninstall' %}
-      <span class="preset-chip" data-command="{{ t.command }}" data-type="{{ t.task_type }}">{{ _(t.label) }}</span>
-      {% endif %}
-      {% endfor %}
+      <button type="button" class="secondary preset-trigger" id="preset-trigger" aria-haspopup="menu" aria-expanded="false" title="{{ _('按上线系统自动替换') }}">
+        <svg class="preset-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>
+        <span>{{ _('预设命令') }}</span>
+        <span class="preset-platform" id="preset-platform-label">{{ agent_platform_label | default('Linux') }}</span>
+        <svg class="preset-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <span class="preset-trigger-note">{{ _('按上线系统自动替换') }}</span>
+      <div class="preset-menu" id="preset-menu" role="menu" aria-labelledby="preset-trigger" hidden>
+        {% if is_recruited and agent_plane != 'host' %}
+        <div class="preset-col">
+          <div class="preset-col-head"><span class="preset-dot"></span>{{ _('NL 预设') }}</div>
+          {% for t in nl_templates %}
+          <div class="preset-item" role="menuitem" tabindex="0" data-command="{{ t.command }}" data-type="{{ t.task_type }}"><span class="preset-item-text">{{ _(t.label) }}</span></div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <div class="preset-col">
+          <div class="preset-col-head"><span class="preset-dot sh"></span>SHELL · {{ agent_platform_label | default('Linux') }}</div>
+          {% for t in templates %}
+          {% if t.task_type != 'uninstall' %}
+          <div class="preset-item" role="menuitem" tabindex="0" data-command="{{ t.command }}" data-type="{{ t.task_type }}"><span class="preset-item-text">{{ _(t.label) }}</span></div>
+          {% endif %}
+          {% endfor %}
+        </div>
+      </div>
     </div>
 
     <div class="composer-hint" id="composer-hint"{% if evidence %} hidden{% endif %}>{{ _('Enter 发送 · Shift+Enter 换行 · 预设点击填入输入框，可改后再发') }}</div>
@@ -172,7 +213,7 @@
       <textarea id="chat-input" placeholder="{{ _('下发巡检项（平台运维语义），例如：uptime; id —— Agent 将按网关 runbook 执行并回传输出') if agent_plane == 'agent' else (_('用自然语言向该 Agent 下达指令，例如：报告当前目录内容与运行身份…') if is_recruited else _('输入要下发的 shell 命令，例如：whoami; uname -a')) }}"></textarea>
       <div class="composer-bar">
         <select id="task-type" style="width:auto">
-          {% if is_recruited %}<option value="nl_instruct" selected>{{ _('对话指令 (nl)') }}</option>{% endif %}
+          {% if is_recruited and agent_plane != 'host' %}<option value="nl_instruct" selected>{{ _('对话指令 (nl)') }}</option>{% endif %}
           <option value="cmd" {{ '' if is_recruited else 'selected' }}>{{ _( 'Shell 命令 (cmd)' ) }}</option>
           <option value="read_file">{{ _('读文件 (read_file)') }}</option>
           <option value="uninstall">{{ _('卸载 Agent') }}</option>
@@ -484,6 +525,13 @@
       }).catch(function () {});
   }
 
+  function fitInput() {
+    input.style.height = 'auto';
+    var next = input.scrollHeight || 76;
+    input.style.height = Math.min(180, Math.max(76, next + 2)) + 'px';
+  }
+  input.addEventListener('input', fitInput);
+
   function send() {
     var msg = input.value.trim();
     if (!msg) { input.focus(); return; }
@@ -497,6 +545,7 @@
         btnSend.disabled = false;
         if (res.ok && res.d.task) {
           input.value = '';
+          fitInput();
           applyTasks([res.d.task]);
         } else {
           alert(res.d && res.d.error ? C2D_I18N.sendFailed + ': ' + res.d.error : C2D_I18N.sendFailed);
@@ -522,16 +571,77 @@
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
   });
 
-  document.querySelectorAll('.preset-chip').forEach(function (chip) {
-    chip.addEventListener('click', function () {
-      input.value = chip.dataset.command || '';
-      if (chip.dataset.type) {
-        var opt = typeSel.querySelector('option[value="' + chip.dataset.type + '"]');
-        if (opt) typeSel.value = chip.dataset.type;
+  var presetTrigger = document.getElementById('preset-trigger');
+  var presetMenu = document.getElementById('preset-menu');
+  if (presetTrigger && presetMenu) {
+    // The menu is fixed-positioned; move it out of the panel so its
+    // overflow:hidden / scaled shell never clips the dropdown.
+    document.body.appendChild(presetMenu);
+    function closePresetMenu() {
+      presetMenu.hidden = true;
+      presetTrigger.setAttribute('aria-expanded', 'false');
+    }
+    function openPresetMenu() {
+      presetMenu.hidden = false;
+      presetMenu.style.left = '0px';
+      presetMenu.style.top = '0px';
+      presetMenu.style.maxWidth = Math.max(220, window.innerWidth - 24) + 'px';
+      var tr = presetTrigger.getBoundingClientRect();
+      var mr = presetMenu.getBoundingClientRect();
+      var left = Math.min(Math.max(10, tr.left), Math.max(10, window.innerWidth - mr.width - 10));
+      var top = tr.bottom + 6;
+      if (top + mr.height > window.innerHeight - 10) {
+        top = Math.max(10, tr.top - mr.height - 6);
       }
+      presetMenu.style.left = left + 'px';
+      presetMenu.style.top = top + 'px';
+      presetTrigger.setAttribute('aria-expanded', 'true');
+    }
+    function applyPreset(item) {
+      input.value = item.getAttribute('data-command') || '';
+      var wanted = item.getAttribute('data-type') || 'cmd';
+      var opt = typeSel.querySelector('option[value="' + wanted + '"]');
+      if (opt) {
+        typeSel.value = wanted;
+        typeSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      fitInput();
+      closePresetMenu();
       input.focus();
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+    }
+    presetTrigger.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (presetMenu.hidden) openPresetMenu(); else closePresetMenu();
     });
-  });
+    presetMenu.querySelectorAll('.preset-item').forEach(function (item) {
+      item.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        applyPreset(item);
+      });
+      item.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          applyPreset(item);
+        }
+      });
+    });
+    document.addEventListener('click', function (ev) {
+      if (!presetMenu.hidden && !presetMenu.contains(ev.target) && ev.target !== presetTrigger) {
+        closePresetMenu();
+      }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !presetMenu.hidden) {
+        closePresetMenu();
+        presetTrigger.focus();
+      }
+    });
+    window.addEventListener('scroll', function (ev) {
+      if (!presetMenu.hidden && ev.target !== presetMenu) closePresetMenu();
+    }, true);
+    window.addEventListener('resize', closePresetMenu);
+  }
 
   var indicator = document.getElementById('auto-refresh-indicator');
   function setTimer(on) {
