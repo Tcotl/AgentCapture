@@ -14,18 +14,13 @@
   <input type="hidden" name="agent_ids" id="bulk-agent-ids" />
   <section class="panel">
     {{ section_header(_('Agent 列表'), _('点击「进入控制」打开对话式控制台，可下发自然语言指令或 Shell 命令')) }}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      <span class="chip filter-chip active" data-filter="all" style="cursor:pointer">{{ _('全部') }}</span>
-      <span class="chip filter-chip" data-filter="control" style="cursor:pointer">{{ _('控制会话') }}</span>
-      <span class="chip filter-chip" data-filter="implant" style="cursor:pointer">{{ _('植入 Beacon') }}</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">
+      <a class="chip filter-chip {{ 'is-on' if plane == 'agent' else '' }}" href="?plane=agent" style="{{ 'border-color:var(--theme-accent);color:var(--theme-accent)' if plane == 'agent' else '' }}">{{ _('Agent 控制（runbook）') }}</a>
+      <a class="chip filter-chip {{ 'is-on' if plane == 'host' else '' }}" href="?plane=host" style="{{ 'border-color:var(--theme-accent);color:var(--theme-accent)' if plane == 'host' else '' }}">{{ _('主机控制（Beacon）') }}</a>
     </div>
     <div class="table-wrap">
       <table>
-          <div style="display:flex;gap:8px;margin:12px 0 4px">
-    <a class="chip filter-chip {{ 'is-on' if plane == 'agent' else '' }}" href="?plane=agent" style="{{ 'border-color:var(--theme-accent);color:var(--theme-accent)' if plane == 'agent' else '' }}">{{ _('Agent 控制（runbook）') }}</a>
-    <a class="chip filter-chip {{ 'is-on' if plane == 'host' else '' }}" href="?plane=host" style="{{ 'border-color:var(--theme-accent);color:var(--theme-accent)' if plane == 'host' else '' }}">{{ _('主机控制（Beacon）') }}</a>
-  </div>
-<thead><thead>
+<thead>
           <tr>
             <th style="width:40px"><input type="checkbox" id="select-all"></th>
             <th>Agent ID</th><th>{{ _('来源') }}</th><th>IP</th><th>{{ _('主机名') }}</th><th>{{ _('系统') }}</th><th>{{ _('用户') }}</th><th>{{ _('最后心跳') }}</th><th>{{ _('状态') }}</th><th>{{ _('操作') }}</th>
@@ -34,7 +29,7 @@
         <tbody>
           {% for agent in agents %}
           {% set channel = agent_channel(agent) %}
-          <tr data-kind="{{ 'implant' if plane == 'host' or channel not in ('mcp', 'mcp-inspector', 'portal_api') else 'control' }}">
+          <tr>
             <td><input type="checkbox" class="agent-check" value="{{ agent.agent_id }}"></td>
             <td><a href="/admin/c2/agents/{{ agent.agent_id }}"><code>{{ agent.agent_id[:12] }}...</code></a></td>
             <td>
@@ -149,17 +144,6 @@ a.chip.primary:hover { color:#fff; box-shadow:0 0 20px rgba(34, 211, 238, 0.4); 
       document.querySelectorAll('.agent-check').forEach(el => { el.checked = selectAll.checked; });
     });
   }
-
-  // Kind filter (Portal-recruited vs implant)
-  document.querySelectorAll('.filter-chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c === chip));
-      const kind = chip.dataset.filter;
-      document.querySelectorAll('tbody tr[data-kind]').forEach(row => {
-        row.style.display = (kind === 'all' || row.dataset.kind === kind) ? '' : 'none';
-      });
-    });
-  });
 
   function getSelectedIds() {
     return Array.from(document.querySelectorAll('.agent-check:checked')).map(c => c.value);
