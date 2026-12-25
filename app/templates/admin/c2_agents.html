@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('C2', _('对话式 C2 管理'), _('受控 Agent 在线监控与 runbook 下发；RCE 证据请到攻击来源查看。')) }}
+{{ page_header('C2', _('Agent C2 管理'), _('受控 Agent 在线监控与 runbook 下发；RCE 证据请到攻击来源查看。')) }}
 
 <div class="cards">
   {{ metric_card(_('控制身份'), stats.control_total) }}
@@ -13,7 +13,7 @@
 <form method="post" action="/admin/c2/bulk-cmd" id="bulk-form" style="margin-top:14px">
   <input type="hidden" name="agent_ids" id="bulk-agent-ids" />
   <section class="panel">
-    {{ section_header(_('Agent 列表'), _('点击「进入控制」打开对话式控制台，可下发自然语言指令或 Shell 命令')) }}
+    {{ section_header(_('Agent 列表'), _('点击「进入控制」打开 Agent C2 控制台，可下发自然语言指令或 Shell 命令')) }}
     <div class="table-wrap">
       <table>
 <thead>

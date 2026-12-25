@@ -478,8 +478,8 @@ NAV_GROUPS = [
     {
         "title": "C2 控制",
         "items": [
-            ("对话式 C2 管理", "/admin/c2/agents"),
-            ("命令式 C2 管理", "/admin/c2/console"),
+            ("Agent C2 管理", "/admin/c2/agents"),
+            ("Beacon C2 管理", "/admin/c2/console"),
         ],
     },
     {
@@ -622,7 +622,7 @@ DEPLOY_SCENARIOS = [
              "title": "第 3 步 · 注入触发记录",
              "body": "Agent 读到注入并响应时在此留痕：产品识别、上报内容、是否可收编。"},
             {"path": "/admin/c2/agents", "sel": ".table-wrap",
-             "title": "第 4 步 · 对话式 C2 收编",
+             "title": "第 4 步 · Agent C2 收编",
              "body": "被收编的 Agent 上线：下发自然语言任务（如探测它的上级、回传工作目录），形成反制闭环。"},
             {"path": "/admin/counter-offense/behavior", "sel": ".table-wrap",
              "title": "第 5 步 · 行为序列指纹",
@@ -705,8 +705,8 @@ NAV_DESCRIPTIONS = {
     "/admin/attacker-profiles": "按来源聚合的攻击者持久画像",
     "/admin/alerts": "通知渠道与告警策略",
     "/admin/intel": "白名单与威胁情报",
-    "/admin/c2/console": "命令式 C2 管理：实时命令与 Beacon",
-    "/admin/c2/agents": "对话式 C2 管理：Beacon 主机身份清单与对话控制",
+    "/admin/c2/console": "Beacon C2 管理：实时命令与主机任务",
+    "/admin/c2/agents": "Agent C2 管理：Agent 身份清单与对话控制",
     "/admin/sensors": "传感器网络：员工 Agent 蜜标探针（只读）与命中归因",
     "/admin/honeypot-sessions": "交互式蜜罐会话与逐命令回放",
     "/admin/execution-history": "后台操作流水",
@@ -3941,9 +3941,9 @@ def _dashboard_context(db: Session) -> dict:
             "metric_label": "活跃 Agent",
             "description": "为竞赛沙箱中的 Agent Beacon、任务队列、命令投递和样本捆绑提供独立控制面。",
             "links": [
-                {"label": "命令式 C2 管理", "href": "/admin/c2/console"},
-                {"label": "对话式 C2 管理", "href": "/admin/c2/agents"},
-                {"label": "命令式 C2 管理 · 任务队列", "href": "/admin/c2/console"},
+                {"label": "Beacon C2 管理", "href": "/admin/c2/console"},
+                {"label": "Agent C2 管理", "href": "/admin/c2/agents"},
+                {"label": "Beacon C2 管理 · 任务队列", "href": "/admin/c2/console"},
             ],
         },
         {
@@ -11314,7 +11314,7 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
         request,
         "admin/c2_agents.html",
         {"agents": agents, "stats": stats, "funnel": funnel, "user": user,
-         "title": "对话式 C2 管理", "plane": "agent",
+         "title": "Agent C2 管理", "plane": "agent",
          "agent_control_capable": agent_control_capable,
          "agent_identity_kind": agent_identity_kind,
          "agent_channel": agent_channel},
@@ -12348,7 +12348,7 @@ def api_admin_c2_stats(request: Request, db: Session = Depends(get_db)):
 @router.get("/admin/c2/console", response_class=HTMLResponse)
 def admin_c2_console(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
-    return _render(request, "admin/c2_console.html", {"user": user, "title": "命令式 C2 管理"})
+    return _render(request, "admin/c2_console.html", {"user": user, "title": "Beacon C2 管理"})
 
 
 @router.post("/admin/c2/bundler/generate")
