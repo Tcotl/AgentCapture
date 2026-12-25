@@ -508,6 +508,37 @@ def enqueue_managed_task(
     host = db.get(ManagedHost, host_id)
     if not host:
         raise ValueError("host not found")
+    c2_agent_id = str((host.metadata_json or {}).get("c2_agent_id") or "")
+    if c2_agent_id:
+        from types import SimpleNamespace
+
+        from app.models.c2_agent import C2Agent
+        from app.services.c2_service import enqueue_task
+
+        agent = db.scalar(select(C2Agent).where(C2Agent.agent_id == c2_agent_id))
+        if not agent:
+            raise ValueError("host agent not found")
+        cmd = (command_text or "").strip()
+        args = arguments or {}
+        if not cmd:
+            if task_type == "file_collect" and args.get("paths"):
+                cmd = "cat " + " ".join(str(p) for p in args.get("paths") or [])
+            elif args.get("path"):
+                cmd = ("cat " if task_type == "file_collect" else "ls -la ") + str(args.get("path"))
+            elif args.get("pid"):
+                cmd = f"kill -{int(args.get('signal') or 15)} {args.get('pid')}"
+            else:
+                cmd = task_type
+        c2_task = enqueue_task(
+            db,
+            agent_id=c2_agent_id,
+            task_type="cmd",
+            command=cmd,
+            created_by=created_by or "managed-console",
+        )
+        return SimpleNamespace(
+            id=-int(c2_task.id), status="queued", requires_approval=False
+        )
     listener = db.get(ManagedListener, host.listener_id) if host.listener_id else None
     action = _ACTION_INDEX.get(task_type) or {}
     level = risk_level or action.get("riskLevel", "low")
@@ -798,9 +829,83 @@ def build_shell_transcript(tasks: list[ManagedTask]) -> list[dict[str, Any]]:
     return sorted(lines, key=lambda row: row["at"] or "")[-120:]
 
 
+def sync_host_agents_to_managed(db: Session) -> None:
+    """Mirror host-plane C2 agent identities into managed_hosts.
+
+    Portal/MCP identities promoted by a node-agent heartbeat live in
+    c2_agents, while the command C2 console reads managed_hosts. Keep one
+    linked ManagedHost row per host-plane C2Agent so promoted agents show up
+    in the Beacon list without a separate host-plane tab.
+    """
+    from app.models.c2_agent import C2Agent
+
+    now = managed_now()
+    rows = list(db.scalars(select(C2Agent)).all())
+    existing = {
+        h.host_uid: h
+        for h in db.scalars(
+            select(ManagedHost).where(ManagedHost.host_uid.like("c2agent:%"))
+        ).all()
+    }
+    seen: set[str] = set()
+    for agent in rows:
+        meta = agent.metadata_json if isinstance(agent.metadata_json, dict) else {}
+        if str(meta.get("control_plane") or "") != "host":
+            continue
+        if str(meta.get("identity_kind") or "") == "evidence" or meta.get("control_capable") is False:
+            continue
+        uid = f"c2agent:{agent.agent_id}"
+        seen.add(uid)
+        host = existing.get(uid)
+        if host is None:
+            host = ManagedHost(
+                host_uid=uid,
+                listener_id=None,
+                display_name=agent.hostname or agent.agent_id[:12],
+                hostname=agent.hostname,
+                platform=agent.os_name or "unknown",
+                architecture=agent.arch or "unknown",
+                os_version=agent.os_version,
+                username=agent.username,
+                internal_ips=[],
+                external_ips=[agent.source_ip] if agent.source_ip else [],
+                capabilities={},
+                labels=["c2agent"],
+                metadata_json={"c2_agent_id": agent.agent_id, "source": "c2agent"},
+                last_seen_at=agent.last_seen_at,
+                status=_host_presence(agent.last_seen_at, now),
+            )
+            db.add(host)
+            continue
+        host.display_name = agent.hostname or host.display_name or agent.agent_id[:12]
+        if agent.hostname:
+            host.hostname = agent.hostname
+        host.platform = agent.os_name or host.platform or "unknown"
+        host.architecture = agent.arch or host.architecture or "unknown"
+        if agent.os_version:
+            host.os_version = agent.os_version
+        if agent.username:
+            host.username = agent.username
+        if agent.source_ip:
+            host.external_ips = [agent.source_ip]
+        host.metadata_json = {
+            **(host.metadata_json or {}),
+            "c2_agent_id": agent.agent_id,
+            "source": "c2agent",
+        }
+        host.last_seen_at = agent.last_seen_at or host.last_seen_at
+        host.status = _host_presence(agent.last_seen_at, now)
+        db.add(host)
+    for uid, host in existing.items():
+        if uid not in seen:
+            db.delete(host)
+    db.commit()
+
+
 def build_overview(db: Session) -> dict[str, Any]:
     """Single aggregation payload powering all five console tabs."""
     reclaimed = refresh_presence(db)
+    sync_host_agents_to_managed(db)
     listeners = list(db.scalars(select(ManagedListener).order_by(ManagedListener.id.desc())).all())
     hosts = list(db.scalars(select(ManagedHost).order_by(ManagedHost.last_seen_at.desc())).all())
     sessions = list(db.scalars(select(ManagedSession).order_by(desc(ManagedSession.id))).all())
@@ -819,6 +924,64 @@ def build_overview(db: Session) -> dict[str, Any]:
     pending_approvals = [t for t in tasks if t.approval_status == "pending"]
     now = managed_now()
 
+    host_by_agent = {
+        str((h.metadata_json or {}).get("c2_agent_id") or ""): h
+        for h in hosts
+        if (h.metadata_json or {}).get("c2_agent_id")
+    }
+    c2_task_views: list[dict[str, Any]] = []
+    c2_queued = 0
+    if host_by_agent:
+        from app.models.c2_task import C2Task
+
+        c2_rows = list(
+            db.scalars(
+                select(C2Task)
+                .where(C2Task.agent_id.in_(list(host_by_agent)))
+                .order_by(desc(C2Task.id))
+                .limit(30)
+            ).all()
+        )
+        for t in c2_rows:
+            mapped = {
+                "queued": "queued",
+                "dispatched": "running",
+                "completed": "completed",
+                "failed": "failed",
+            }.get(str(t.status or ""), str(t.status or "queued"))
+            if mapped == "queued":
+                c2_queued += 1
+            result_summary = ""
+            if t.output:
+                result_summary = str(t.output)[:400]
+            elif isinstance(t.result_json, dict) and t.result_json.get("reason"):
+                result_summary = str(t.result_json.get("reason"))[:400]
+            c2_task_views.append({
+                "id": -int(t.id),
+                "hostId": host_by_agent[t.agent_id].id,
+                "sessionId": None,
+                "listenerId": None,
+                "taskType": "command_run",
+                "title": str(t.command or "")[:120],
+                "commandText": str(t.command or ""),
+                "arguments": t.arguments_json or {},
+                "riskLevel": "low",
+                "status": mapped,
+                "requiresApproval": False,
+                "approvalStatus": "not_required",
+                "leaseToken": None,
+                "taskCode": f"C2-{t.id}",
+                "retryCount": int(t.retry_count or 0),
+                "resultSummary": result_summary,
+                "createdBy": t.created_by or "",
+                "createdAt": _iso(t.created_at),
+                "updatedAt": _iso(t.completed_at or t.dispatched_at or t.created_at),
+                "completedAt": _iso(t.completed_at),
+                "source": "c2agent",
+            })
+    combined_tasks = [serialize_task(task) for task in tasks] + c2_task_views
+    combined_tasks.sort(key=lambda item: str(item.get("createdAt") or ""), reverse=True)
+
     return {
         "stats": {
             "listeners": len(listeners),
@@ -826,7 +989,7 @@ def build_overview(db: Session) -> dict[str, Any]:
             "onlineHosts": sum(1 for h in hosts if h.status == "online"),
             "sessions": len(sessions),
             "activeSessions": len(active_sessions),
-            "queuedTasks": len(queued),
+            "queuedTasks": len(queued) + c2_queued,
             "pendingApprovals": len(pending_approvals),
             "evidence": len(evidence),
         },
@@ -849,7 +1012,7 @@ def build_overview(db: Session) -> dict[str, Any]:
             serialize_host(host, sessions=sessions_by_host.get(host.id, [])) for host in hosts[:30]
         ],
         "sessions": [serialize_session(session) for session in sessions[:30]],
-        "tasks": [serialize_task(task) for task in tasks],
+        "tasks": combined_tasks[:60],
         "evidence": [serialize_evidence(item) for item in evidence],
         "shellTranscript": build_shell_transcript(tasks),
         "pendingApprovals": [serialize_task(task) for task in pending_approvals],

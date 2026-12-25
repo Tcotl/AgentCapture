@@ -14,10 +14,6 @@
   <input type="hidden" name="agent_ids" id="bulk-agent-ids" />
   <section class="panel">
     {{ section_header(_('Agent 列表'), _('点击「进入控制」打开对话式控制台，可下发自然语言指令或 Shell 命令')) }}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">
-      <a class="chip filter-chip {{ 'is-on' if plane == 'agent' else '' }}" href="?plane=agent" style="{{ 'border-color:var(--theme-accent);color:var(--theme-accent)' if plane == 'agent' else '' }}">{{ _('Agent 控制（runbook）') }}</a>
-      <a class="chip filter-chip {{ 'is-on' if plane == 'host' else '' }}" href="?plane=host" style="{{ 'border-color:var(--theme-accent);color:var(--theme-accent)' if plane == 'host' else '' }}">{{ _('主机控制（Beacon）') }}</a>
-    </div>
     <div class="table-wrap">
       <table>
 <thead>
@@ -50,7 +46,7 @@
             <td>
               {{ agent.username or '-' }}
               {% if agent.privileges == 'root' %}<span class="badge badge-danger" style="margin-left:4px">root</span>{% endif %}
-              {% if plane == 'agent' and (agent.metadata_json or {}).get('control_plane') != 'host' %}
+              {% if (agent.metadata_json or {}).get('control_plane') != 'host' %}
               <span class="badge badge-info" style="margin-left:4px" title="{{ _('可经部署 Beacon 提升为主机控制（详情页快捷动作）') }}">{{ _('可提升') }}</span>
               {% endif %}
             </td>
@@ -71,27 +67,14 @@
           </tr>
           {% endfor %}
           {% if not agents %}
-          {% if plane == 'agent' %}
           {{ empty_state(_('暂无受控 Agent'), _('Portal/MCP 注册或主机 Beacon 上线后出现在此处；RCE 证据请到攻击来源查看。'), 10, 'AC') }}
-          {% else %}
-          {{ empty_state(_('暂无注册 Agent'), _('植入 Beacon 部署后的主机控制身份将出现在此处；LLM Agent 身份请前往 Agent 控制台。'), 10, 'C2') }}
-          {% endif %}
           {% endif %}
         </tbody>
       </table>
     </div>
   </section>
 
-  {% if plane == 'host' %}
-<section class="panel" style="margin-top:16px;padding:12px 14px;font-size:12px;line-height:1.7;color:var(--muted-foreground)">
-  <strong style="color:var(--foreground)">{{ _('主机持久控制通道') }}</strong>
-  · {{ _('启用监听器') }} <b class="c2-mono">{{ host_listeners }}</b>
-  · {{ _('在线主机 Agent') }} <b class="c2-mono">{{ host_online }}</b>
-  <div style="margin-top:4px">{{ _('主机持久控制需要先创建并启用监听器，再在目标主机常驻安装生成的 Beacon；AI Agent 请使用 Agent 控制（runbook）平面。') }}</div>
-</section>
-{% endif %}
-
-{% if plane == 'agent' and funnel %}
+  {% if funnel %}
   <section class="panel" style="margin-top:16px">
     {{ section_header(_('AI Agent 转化漏斗'), _('近 7 天：发现 → 注册 → 心跳/工具调用 → 任务结果。')) }}
     <div class="c2-funnel">

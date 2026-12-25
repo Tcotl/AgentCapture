@@ -11275,13 +11275,14 @@ async def api_admin_create_sensor(request: Request, db: Session = Depends(get_db
 def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
     plane = (request.query_params.get("plane") or "agent").strip().lower()
-    if plane not in ("agent", "host"):
-        plane = "agent"
+    if plane == "host":
+        # Host-plane identities now live in the command C2 console.
+        return RedirectResponse("/admin/c2/console", status_code=303)
     expire_stale_c2_tasks(db)
     refresh_c2_presence(db)
     agents = [
         a for a in list_agents(db, limit=200)
-        if _agent_plane(a) == plane and agent_control_capable(a)
+        if _agent_plane(a) == "agent" and agent_control_capable(a)
     ]
     stats = agent_stats(db)
     funnel_events = {
@@ -11309,21 +11310,11 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
         {"key": key, "label": label, "count": int(counts.get(key, 0) or 0)}
         for key, label in funnel_events.items()
     ]
-    host_online = sum(1 for a in agents if a.status == "active") if plane == "host" else 0
-    host_listeners = int(
-        db.scalar(
-            select(func.count()).select_from(C2Listener).where(
-                C2Listener.is_enabled.is_(True), C2Listener.status == "active"
-            )
-        )
-        or 0
-    )
     return _render(
         request,
         "admin/c2_agents.html",
         {"agents": agents, "stats": stats, "funnel": funnel, "user": user,
-         "title": "对话式 C2 管理", "plane": plane,
-         "host_online": host_online, "host_listeners": host_listeners,
+         "title": "对话式 C2 管理", "plane": "agent",
          "agent_control_capable": agent_control_capable,
          "agent_identity_kind": agent_identity_kind,
          "agent_channel": agent_channel},
@@ -12635,15 +12626,22 @@ async def api_managed_host_note(
     metadata = dict(host.metadata_json or {})
     if "note" in body:
         metadata["note"] = str(body.get("note") or "")[:500]
+    interval_value = None
     if "beaconIntervalSeconds" in body:
         try:
-            metadata["beaconIntervalSeconds"] = max(
-                1, min(int(body["beaconIntervalSeconds"]), 3600)
-            )
+            interval_value = max(1, min(int(body["beaconIntervalSeconds"]), 3600))
+            metadata["beaconIntervalSeconds"] = interval_value
         except (TypeError, ValueError):
             pass
     host.metadata_json = metadata
     db.add(host)
+    c2_agent_id = str(metadata.get("c2_agent_id") or "")
+    if c2_agent_id and interval_value is not None:
+        from app.models.c2_agent import C2Agent
+        agent = db.scalar(select(C2Agent).where(C2Agent.agent_id == c2_agent_id))
+        if agent:
+            agent.poll_interval = interval_value
+            db.add(agent)
     db.commit()
     log_execution(
         db,
@@ -12675,10 +12673,18 @@ def api_managed_host_delete(
             {"detail": f"host has {task_count} tasks; retry with force=true"},
             status_code=409,
         )
+    c2_agent_id = str((host.metadata_json or {}).get("c2_agent_id") or "")
     db.query(ManagedTask).filter(ManagedTask.host_id == host_id).delete()
     db.query(ManagedEvidence).filter(ManagedEvidence.host_id == host_id).delete()
     db.query(ManagedSession).filter(ManagedSession.host_id == host_id).delete()
     db.delete(host)
+    if c2_agent_id:
+        from app.models.c2_agent import C2Agent
+        from app.models.c2_task import C2Task
+        db.query(C2Task).filter(C2Task.agent_id == c2_agent_id).delete()
+        agent = db.scalar(select(C2Agent).where(C2Agent.agent_id == c2_agent_id))
+        if agent:
+            db.delete(agent)
     db.commit()
     log_execution(
         db,
@@ -12931,6 +12937,30 @@ async def api_managed_task_review(task_id: int, request: Request, db: Session = 
     action = str(body.get("action") or "")
     if action not in {"approve", "reject", "cancel"}:
         raise HTTPException(status_code=400, detail="action must be approve/reject/cancel")
+    if task_id < 0:
+        from app.models.c2_task import C2Task
+        c2_task = db.get(C2Task, -task_id)
+        if not c2_task or action != "cancel" or c2_task.status not in ("queued", "dispatched"):
+            raise HTTPException(
+                status_code=409, detail=f"task cannot be {action}d in its current state"
+            )
+        c2_task.status = "failed"
+        c2_task.completed_at = datetime.now(timezone.utc)
+        c2_task.result_json = {
+            **(c2_task.result_json or {}),
+            "reason": "cancelled by operator",
+        }
+        db.add(c2_task)
+        db.commit()
+        log_execution(
+            db,
+            actor_username=user.username,
+            action="task_cancel",
+            module="managed-console",
+            target_type="task",
+            target_ref=str(task_id),
+        )
+        return {"ok": True, "task": {"id": task_id, "status": "failed"}}
     task = review_task(
         db,
         task_id=task_id,
