@@ -3,6 +3,100 @@
 {% block content %}
 {{ page_header('EH', _('执行历史'), _('记录后台管理动作、节点调度、模板变更、API 测试与用户操作，作为平台审计入口。')) }}
 
+{% macro render_detail(detail) -%}
+  {% if detail is mapping and detail|length > 0 -%}
+    <dl class="eh-detail">
+      {% for key, value in detail.items() -%}
+      <div class="eh-detail-row">
+        <dt>{{ key }}</dt>
+        <dd>{% if value is none %}<span class="eh-empty">—</span>{% elif value is boolean %}<span class="eh-bool">{{ 'true' if value else 'false' }}</span>{% elif value is mapping or (value is sequence and value is not string) %}{% if value is mapping or value|length > 0 %}<pre class="eh-json">{{ value | tojson(indent=2) }}</pre>{% else %}<span class="eh-empty">—</span>{% endif %}{% elif value is string %}{% if value|length %}<span class="eh-val">{{ value }}</span>{% else %}<span class="eh-empty">—</span>{% endif %}{% else %}<span class="eh-val">{{ value }}</span>{% endif %}</dd>
+      </div>
+      {%- endfor %}
+    </dl>
+  {%- elif detail is mapping -%}
+    <span class="eh-empty">—</span>
+  {%- elif detail -%}
+    <code class="eh-raw">{{ detail }}</code>
+  {%- else -%}
+    <span class="eh-empty">—</span>
+  {%- endif %}
+{%- endmacro %}
+
+<style>
+  .eh-table table { table-layout: fixed; }
+  .eh-table td:last-child,
+  .eh-table th:last-child {
+    text-align: left;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .eh-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 7px 9px;
+    max-height: 152px;
+    overflow: auto;
+    border: 1px solid var(--ant-border-secondary, var(--border));
+    border-radius: 6px;
+    background: var(--ant-fill-secondary, var(--card));
+    text-align: left;
+  }
+  .eh-detail-row {
+    display: grid;
+    grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+  }
+  .eh-detail dt {
+    margin: 0;
+    font-family: var(--ant-font-code, ui-monospace, monospace);
+    font-size: 11px;
+    line-height: 1.55;
+    color: var(--ant-text-tertiary, var(--muted-foreground));
+    white-space: nowrap;
+  }
+  .eh-detail dd {
+    margin: 0;
+    min-width: 0;
+    font-family: var(--ant-font-code, ui-monospace, monospace);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ant-text, var(--foreground));
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .eh-detail dd > .eh-val {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .eh-detail dd .eh-json {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .eh-empty { color: var(--ant-text-tertiary, var(--muted-foreground)); }
+  .eh-bool { color: var(--ant-color-primary, var(--info)); font-weight: 500; }
+  .eh-raw {
+    display: block;
+    padding: 6px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--ant-border-secondary, var(--border));
+    background: var(--ant-fill-secondary, var(--card));
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
+
 <section class="panel">
   {{ section_header(_('执行记录'), _('按时间排序展示用户、模块、动作、对象与详情'), '<a class="chip" href="' ~ export_href ~ '">' ~ _('导出 CSV') ~ '</a>') }}
   <form method="get" action="/admin/execution-history" style="display:flex;flex-wrap:nowrap;gap:8px;align-items:center;margin-bottom:14px">
@@ -16,8 +110,11 @@
       <a class="chip primary" href="/admin/execution-history" data-filter-action="clear">{{ _('重置') }}</a>
     </div>
   </form>
-  <div class="table-wrap">
+  <div class="table-wrap eh-table">
     <table>
+      <colgroup>
+        <col style="width: 15%"><col style="width: 8%"><col style="width: 11%"><col style="width: 15%"><col style="width: 17%"><col style="width: 8%"><col style="width: 26%">
+      </colgroup>
       <thead><tr><th>{{ _('时间') }}</th><th>{{ _('用户') }}</th><th>{{ _('模块') }}</th><th>{{ _('动作') }}</th><th>{{ _('对象') }}</th><th>{{ _('状态') }}</th><th>{{ _('详情') }}</th></tr></thead>
       <tbody>
         {% for item in items %}
@@ -26,9 +123,9 @@
           <td><strong>{{ item.actor_username }}</strong></td>
           <td>{{ badge(item.module, 'info') }}</td>
           <td>{{ item.action }}</td>
-          <td><code>{{ item.target_ref }}</code></td>
+          <td><code title="{{ item.target_ref }}">{{ item.target_ref }}</code></td>
           <td>{% if item.status == 'success' %}{{ badge(_('成功'), 'success') }}{% elif item.status == 'failed' %}{{ badge(_('失败'), 'danger') }}{% else %}{{ badge(item.status|status_zh if item.status else '—', 'warning') }}{% endif %}</td>
-          <td><pre style="margin:0;max-width:340px;max-height:120px;overflow:auto;font-size:11px">{{ item.detail_json }}</pre></td>
+          <td>{{ render_detail(item.detail_json) }}</td>
         </tr>
         {% else %}
         {{ empty_state(_('暂无执行历史'), _('发生后台操作后会自动记录。'), 7, 'EH') }}
