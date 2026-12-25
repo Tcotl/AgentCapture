@@ -699,5 +699,11 @@ EN = {
     "近 7 天：发现 → 注册 → 心跳/工具调用 → 任务结果。": "Last 7 days: discovery → registration → heartbeat/tool call → task result.",
     "该身份来自 ThinkPHP RCE 证据记录，没有可读任务通道，不能接收控制任务。请等待 Portal/MCP 控制身份注册后再操作。": "This identity is a ThinkPHP RCE evidence record with no readable task channel; it cannot receive control tasks. Wait for a Portal/MCP control identity registration before operating.",
     "该身份是 ThinkPHP RCE 证据记录，仅用于来源与漏洞利用溯源，不提供任务领取或心跳通道。": "This identity is a ThinkPHP RCE evidence record for source and exploit attribution only; it has no task or heartbeat channel.",
-    "仅记录漏洞利用来源，没有心跳/任务通道": "Records exploit source only; no heartbeat or task channel."
+    "仅记录漏洞利用来源，没有心跳/任务通道": "Records exploit source only; no heartbeat or task channel.",
+
+    # Agent C2 roster: persistent-control quick action
+    "持久化控制": "Persistent Control",
+    "下发中…": "Dispatching…",
+    "持久化控制任务已下发，等待 Agent 下次心跳执行": "Persistent-control task dispatched; waiting for the Agent's next heartbeat.",
+    "确认向该 Agent 下发持久化控制任务（部署 Beacon，提升为主机控制）？": "Dispatch a persistent-control task to this Agent (deploy a Beacon to upgrade it to host control)?",
 }

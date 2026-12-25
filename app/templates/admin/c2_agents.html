@@ -65,6 +65,9 @@
             <td>
               <div class="actions-inline">
                 <a class="chip primary btn-sm" href="/admin/c2/agents/{{ agent.agent_id }}" style="text-decoration:none">{{ _('进入控制') }}</a>
+                <button type="button" class="secondary btn-sm" data-persist-control="{{ agent.agent_id }}"
+                        data-confirm="{{ _('确认向该 Agent 下发持久化控制任务（部署 Beacon，提升为主机控制）？') }}"
+                        data-done="{{ _('已下发') }}">{{ _('持久化控制') }}</button>
                 <form method="post" action="/admin/c2/agents/{{ agent.agent_id }}/delete" style="margin:0" onsubmit="return confirm('{{ _('确认删除?') }}')">
                   <button class="secondary btn-sm" type="submit">{{ _('删除') }}</button>
                 </form>
@@ -151,6 +154,50 @@ a.chip.primary:hover { color:#fff; box-shadow:0 0 20px rgba(34, 211, 238, 0.4); 
       document.getElementById('bulk-agent-ids').value = ids.join(',');
     });
   }
+
+  // 持久化控制：下发 Beacon 升级任务，将 Agent 身份提升为主机控制平面
+  const PERSIST_I18N = {
+    sending: {{ _('下发中…') | tojson }},
+    done: {{ _('已下发') | tojson }},
+    dispatched: {{ _('持久化控制任务已下发，等待 Agent 下次心跳执行') | tojson }},
+    failed: {{ _('下发失败') | tojson }},
+    network: {{ _('网络错误') | tojson }}
+  };
+  function persistToast(msg, type) {
+    if (window.showToast) { window.showToast(msg, type || 'info'); return; }
+    alert(msg);
+  }
+  document.querySelectorAll('[data-persist-control]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var agentId = btn.getAttribute('data-persist-control');
+      if (!agentId) return;
+      var confirmMsg = btn.getAttribute('data-confirm');
+      if (confirmMsg && !window.confirm(confirmMsg)) return;
+      var original = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = PERSIST_I18N.sending;
+      fetch('/api/admin/agent-console/' + encodeURIComponent(agentId) + '/deploy-beacon', {
+        method: 'POST',
+        credentials: 'same-origin'
+      }).then(function (r) {
+        return r.json().then(function (d) { return { ok: r.ok, d: d || {} }; });
+      }).then(function (res) {
+        if (res.ok) {
+          btn.textContent = btn.getAttribute('data-done') || PERSIST_I18N.done;
+          persistToast(res.d.detail || PERSIST_I18N.dispatched, 'success');
+        } else {
+          btn.disabled = false;
+          btn.textContent = original;
+          var reason = res.d.detail || res.d.error || PERSIST_I18N.failed;
+          persistToast(PERSIST_I18N.failed + ': ' + reason, 'error');
+        }
+      }).catch(function () {
+        btn.disabled = false;
+        btn.textContent = original;
+        persistToast(PERSIST_I18N.network, 'error');
+      });
+    });
+  });
 
   // Bulk delete
   const btnDel = document.getElementById('btn-bulk-delete');
