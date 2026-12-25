@@ -551,6 +551,8 @@ table { font-size: 14px !important; color: var(--ant-text); border-collapse: sep
 .table-wrap th.numeric, .table-wrap td.numeric { text-align: center; }
 .content .table-wrap td:last-child,
 .table-wrap td:last-child { text-align: right; }
+.content .table-wrap td:last-child,
+.table-wrap td:last-child { overflow: visible; text-overflow: clip; }
 .content .table-wrap.compact th,
 .content .table-wrap.compact td { padding: 8px 12px !important; font-size: 13px !important; }
 .content .table-wrap th .th-resizer { right: -4px; }

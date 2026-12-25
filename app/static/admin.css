@@ -2471,10 +2471,6 @@ body.col-resizing .th-resizer::after { background: rgba(255, 255, 255, 0.75); }
 .table-wrap td:last-child {
   text-align: right;
   white-space: nowrap;
-  /* Action cells hold buttons/chips, never prose: do not turn clipped
-     controls into a misleading trailing ellipsis. */
-  overflow: visible;
-  text-overflow: clip;
 }
 .table-wrap .actions-inline > form {
   display: inline-flex;
