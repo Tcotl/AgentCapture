@@ -321,6 +321,30 @@ a:hover { color: var(--ant-color-primary-hover); }
   border-color: transparent !important;
 }
 .cmdk-kbd { font-family: var(--ant-font-code); border-color: var(--ant-border); background: var(--ant-fill); color: var(--ant-text-secondary); }
+/* The global .utility-icon-btn width (32px) is for square icon-only buttons;
+   the command-palette trigger also carries a shortcut badge, so let it grow
+   and keep the search glyph from shrinking to zero width. */
+.utility-icon-btn.cmdk-open-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  flex: 0 0 auto;
+  gap: 6px !important;
+  padding: 0 8px !important;
+}
+.utility-icon-btn.cmdk-open-btn > svg {
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px !important;
+  flex: 0 0 15px !important;
+  display: block !important;
+}
+.utility-icon-btn.cmdk-open-btn > .cmdk-kbd {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .health-pop {
   background: var(--ant-bg-elevated) !important;
   border: 1px solid var(--ant-border-secondary) !important;

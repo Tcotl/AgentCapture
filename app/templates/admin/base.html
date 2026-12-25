@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/static/agentcapture-logo.svg?v=default" />
     <link rel="shortcut icon" type="image/svg+xml" href="/static/agentcapture-logo.svg?v=default" />
     <link rel="stylesheet" href="/static/admin.css?v=0.0.19" />
-    <link rel="stylesheet" href="/static/antd.css?v=0.1.1" />
+    <link rel="stylesheet" href="/static/antd.css?v=0.1.2" />
     <script>
       // Apply the stored theme & sidebar state before first paint to avoid a flash.
       (function () {
@@ -726,17 +726,32 @@
         if (nextInput) nextInput.value = window.location.pathname + window.location.search;
       }
 
+      function detectShortcutLabel() {
+        // Prefer explicit UA tokens over navigator.platform: some embedded
+        // browsers/emulators report MacIntel while running on Windows/Linux.
+        const ua = navigator.userAgent || "";
+        const uad = navigator.userAgentData && navigator.userAgentData.platform
+          ? navigator.userAgentData.platform : "";
+        const plat = `${uad} ${navigator.platform || ""}`;
+        if (/Windows|Win32|Win64/i.test(ua) || /Win/i.test(plat)) return "Ctrl+K";
+        if (/Linux|X11|Android/i.test(ua) || /Linux|X11/i.test(plat)) return "Ctrl+K";
+        if (/Macintosh|Mac OS|Mac_PowerPC/i.test(ua) || /Mac/i.test(plat)) return "⌘K";
+        if (/iPhone|iPad|iPod/i.test(ua) || /iPhone|iPad|iPod/i.test(plat)) return "⌘K";
+        return "Ctrl+K";
+      }
+
       function initCmdkHint() {
-        // Template ships the macOS ⌘K badge; Windows/Linux show Ctrl+K
-        // (the keydown handler already accepts both modifiers).
+        // Render the shortcut badge for the visitor's OS (macOS ⌘K,
+        // Windows/Linux Ctrl+K). The keydown handler accepts both modifiers.
         const kbd = document.getElementById("cmdk-kbd");
         if (!kbd) return;
-        const ua = navigator.userAgent || "";
-        const isApple = /Mac|iPhone|iPad|iPod/i.test(ua) || navigator.platform === "MacIntel";
-        if (isApple) return;
-        kbd.textContent = "Ctrl+K";
+        const shortcut = detectShortcutLabel();
+        kbd.textContent = shortcut;
         const btn = document.getElementById("cmdk-open");
-        if (btn) btn.title = btn.title.replace("⌘K", "Ctrl+K");
+        if (btn) {
+          btn.title = btn.title.replace(/⌘K|Ctrl\+K/g, shortcut);
+          btn.setAttribute("data-shortcut", shortcut);
+        }
       }
 
       function initHealthChip() {
