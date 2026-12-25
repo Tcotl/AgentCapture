@@ -3186,18 +3186,6 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   margin-right: 3px; }
 [data-theme="light"] .cmdk-overlay { background: rgba(15, 23, 42, .35); }
 
-/* ── glossary tooltips ──────────────────────────────────────────── */
-.glossary-term { border-bottom: 1px dashed var(--ring); cursor: help; position: relative;
-  outline: none; }
-.glossary-term::after { content: none; }
-.glossary-term:hover::after, .glossary-term:focus::after {
-  content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 85;
-  width: max-content; max-width: 340px; white-space: normal; font-weight: 400;
-  background: var(--popover); color: var(--popover-foreground);
-  border: 1px solid var(--border-strong); border-radius: 10px; padding: 9px 11px;
-  font-size: 11.5px; line-height: 1.65; box-shadow: var(--shadow-card); }
-[data-theme="light"] .glossary-term { border-bottom-color: #6366f1; }
-
 /* ── admin drawer (attack detail / session quick view) ──────────── */
 .ac-drawer-overlay { position: fixed; inset: 0; z-index: 92; background: rgba(2, 6, 23, .5); }
 .ac-drawer-overlay[hidden] { display: none; }

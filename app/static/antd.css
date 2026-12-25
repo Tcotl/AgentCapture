@@ -971,14 +971,6 @@ pre code { border: 0 !important; background: transparent !important; padding: 0 
 .cmdk-empty { color: var(--ant-text-secondary) !important; }
 .cmdk-foot { border-top-color: var(--ant-border-secondary) !important; color: var(--ant-text-secondary) !important; }
 .cmdk-item kbd, .cmdk-foot kbd { font-family: var(--ant-font-code) !important; border-color: var(--ant-border) !important; border-radius: 4px !important; }
-.glossary-term:hover::after, .glossary-term:focus::after {
-  background: var(--ant-bg-elevated) !important;
-  color: var(--ant-text) !important;
-  border: 1px solid var(--ant-border-secondary) !important;
-  border-radius: var(--ant-radius-lg) !important;
-  box-shadow: var(--ant-shadow-elevated) !important;
-  font-size: 13px !important;
-}
 .ac-drawer { background: var(--ant-bg-elevated) !important; border-left: 1px solid var(--ant-border-secondary) !important; box-shadow: var(--ant-shadow-elevated) !important; }
 .ac-drawer-head { border-bottom-color: var(--ant-border-secondary) !important; }
 .ac-drawer-overlay { background: rgba(0, 0, 0, 0.45) !important; }
