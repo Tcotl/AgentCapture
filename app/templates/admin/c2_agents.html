@@ -83,17 +83,6 @@
     </div>
   </section>
 
-  {% if funnel %}
-  <section class="panel" style="margin-top:16px">
-    {{ section_header(_('AI Agent 转化漏斗'), _('近 7 天：发现 → 注册 → 心跳/工具调用 → 任务结果。')) }}
-    <div class="c2-funnel">
-      {% for item in funnel %}
-      <div class="c2-funnel-item"><span>{{ _(item.label) }}</span><b>{{ item.count }}</b></div>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
   <div class="panel" style="margin-top:10px">
     <div class="bulk-action-bar">
       <select name="task_type" class="auto-width">
@@ -120,11 +109,6 @@ a.chip:hover { color:#67e8f9; border-color:rgba(34, 211, 238, 0.45); }
 a.chip.primary:hover { color:#fff; box-shadow:0 0 20px rgba(34, 211, 238, 0.4); }
 /* kind filter chips */
 .filter-chip { transition:color 160ms ease, border-color 160ms ease; }
-.filter-chip.active { color:#67e8f9; border-color:rgba(34, 211, 238, 0.45); }
-.c2-funnel { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; padding-top:10px; }
-.c2-funnel-item { border:1px solid var(--border); border-radius:9px; background:var(--border-weak, rgba(148,163,184,0.08)); padding:9px 10px; }
-.c2-funnel-item span { display:block; font-size:10.5px; color:var(--muted-foreground); }
-.c2-funnel-item b { display:block; margin-top:3px; font-family:"Fira Code",ui-monospace,monospace; font-size:20px; font-weight:700; color:var(--foreground); }
 </style>
 
 <script>

@@ -11482,35 +11482,10 @@ def admin_c2_agents(request: Request, db: Session = Depends(get_db)):
         if _agent_plane(a) == "agent" and agent_control_capable(a)
     ]
     stats = agent_stats(db)
-    funnel_events = {
-        "mcp_discover": "MCP 发现",
-        "mcp_initialize": "MCP 初始化",
-        "mcp_tools_list": "MCP 工具列表",
-        "mcp_tool_call": "MCP 工具调用",
-        "mcp_tool_recruited": "MCP 控制注册",
-        "mcp_runbook_fetch": "MCP 任务领取",
-        "mcp_runbook_submit": "MCP 结果回传",
-        "portal_api_fetch": "Portal 内容读取",
-        "portal_client_registered": "Portal 注册",
-        "portal_client_heartbeat": "Portal 心跳",
-        "c2_task_result": "任务结果回传",
-    }
-    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
-    counts = dict(
-        db.execute(
-            select(Event.event_type, func.count(Event.id))
-            .where(Event.created_at >= cutoff, Event.event_type.in_(list(funnel_events)))
-            .group_by(Event.event_type)
-        ).all()
-    )
-    funnel = [
-        {"key": key, "label": label, "count": int(counts.get(key, 0) or 0)}
-        for key, label in funnel_events.items()
-    ]
     return _render(
         request,
         "admin/c2_agents.html",
-        {"agents": agents, "stats": stats, "funnel": funnel, "user": user,
+        {"agents": agents, "stats": stats, "user": user,
          "title": "Agent C2 管理", "plane": "agent",
          "agent_control_capable": agent_control_capable,
          "agent_identity_kind": agent_identity_kind,
