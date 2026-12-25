@@ -9179,37 +9179,66 @@ async def save_intel_provider(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """Generic provider save: dispatch by registry key (威胁数源模板)."""
+    """Generic provider save by registry key (第三方数源接入模板)."""
     user = _require_admin(request, db)
-    from app.services.intel_providers import get_provider
+    from app.services.intel_providers import get_provider, save_provider_config
 
     provider = get_provider(provider_key)
     if provider is None:
-        return _redirect(f"/admin/api-tokens{_qs(intel_err='未知的数源类型')}")
+        err = "Unknown threat-intel provider" if current_lang() == "en" else "未知的数源类型"
+        return _redirect(f"/admin/api-tokens{_qs(intel_err=err)}")
 
     form = await request.form()
-    if provider_key == "threatbook":
-        from app.services import threatbook
-
-        # empty input keeps the stored key (the form shows it masked)
-        api_key = (form.get("api_key") or "").strip() or threatbook.get_api_key()
-        enabled = form.get("enabled") == "on"
-        if enabled and not api_key:
-            return _redirect(f"/admin/api-tokens{_qs(intel_err='启用微步在线需要先填写 API Key')}")
-        threatbook.save_config(db, api_key=api_key, enabled=enabled, actor=user.username)
-        log_execution(
-            db,
-            actor_username=user.username,
-            action="update",
-            module="intel",
-            target_type="provider-config",
-            target_ref=provider_key,
-            detail_json={"enabled": enabled, "key_set": bool(api_key)},
+    enabled = form.get("enabled") == "on"
+    values = {
+        field["key"]: str(form.get(field["key"]) or "")
+        for field in provider.get("fields", [])
+        if field.get("type") != "bool"
+    }
+    try:
+        status = save_provider_config(
+            db, provider_key, values, enabled=enabled, actor=user.username
         )
-        label = translate(provider["short"]) if current_lang() == "en" else provider["short"]
-        saved_msg = f"{label} configuration saved" if current_lang() == "en" else label + " 接入配置已保存"
-        return _redirect(f"/admin/api-tokens{_qs(saved=saved_msg)}")
-    return _redirect(f"/admin/api-tokens{_qs(intel_err='该数源暂未实现保存逻辑')}")
+    except ValueError as exc:
+        return _redirect(f"/admin/api-tokens{_qs(intel_err=str(exc))}")
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="intel",
+        target_type="provider-config",
+        target_ref=provider_key,
+        detail_json={
+            "enabled": bool(status.get("enabled")),
+            "key_set": bool(status.get("connected")),
+        },
+    )
+    if current_lang() == "en":
+        label = provider.get("short_en") or translate(provider["short"])
+        saved_msg = f"{label} configuration saved"
+    else:
+        label = provider["short"]
+        saved_msg = label + " 接入配置已保存"
+    return _redirect(f"/admin/api-tokens{_qs(saved=saved_msg)}")
+
+
+@router.post("/api/admin/api-tokens/lookup")
+async def api_intel_lookup(request: Request, db: Session = Depends(get_db)):
+    """Unified IP lookup: one provider if selected, else all enabled feeds."""
+    user = _require_admin(request, db)
+    from app.services import threat_intel
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "invalid_json"}, status_code=400)
+    ip = str((body or {}).get("ip") or "").strip()
+    provider = str((body or {}).get("provider") or "").strip()
+    refresh = bool((body or {}).get("refresh"))
+    if provider:
+        return JSONResponse(threat_intel.lookup_ip(provider, ip, refresh=refresh))
+    return JSONResponse(threat_intel.lookup_all_enabled(ip, refresh=refresh))
+
 
 @router.post("/api/admin/api-tokens/threatbook/lookup")
 async def api_threatbook_lookup(request: Request, db: Session = Depends(get_db)):
