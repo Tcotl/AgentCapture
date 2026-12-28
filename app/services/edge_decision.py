@@ -271,7 +271,12 @@ def decide(db, payload: dict[str, Any]) -> dict[str, Any]:
             "target": (steer_target or "")[:255],
         }
     block_ttl = int(settings.edge_block_ttl_seconds or 300) if decision in ("block", "steer") else 0
-    if decision in ("block", "steer") and settings.edge_auto_block_enabled and not whitelisted:
+    if (
+        decision in ("block", "steer")
+        and settings.edge_auto_block_enabled
+        and not whitelisted
+        and block is None
+    ):
         add_block(
             db,
             ip=ip,
