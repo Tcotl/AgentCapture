@@ -464,6 +464,7 @@ NAV_GROUPS = [
             ("Web 应用蜜罐管理", "/admin/templates"),
             ("MCP Server 蜜罐管理", "/admin/counter-offense/mcp"),
             ("嵌入式蜜罐管理", "/admin/internet-systems"),
+            ("WAF 适配", "/admin/waf-integrations"),
             ("端口服务蜜罐管理", "/admin/services"),
             ("子节点接入", "/admin/nodes/onboarding"),
             ("传感器网络", "/admin/sensors"),
@@ -665,6 +666,7 @@ NAV_ICONS = {
     "/admin/templates": "template",
     "/admin/counter-offense/mcp": "terminal",
     "/admin/internet-systems": "globe",
+    "/admin/waf-integrations": "shield-alert",
     "/admin/services": "wrench",
     "/admin/nodes/onboarding": "plug",
     "/admin/nodes": "server",
@@ -702,6 +704,7 @@ NAV_DESCRIPTIONS = {
     "/admin/services": "端口协议与服务型蜜罐",
     "/admin/templates": "Web 应用蜜罐模板",
     "/admin/internet-systems": "嵌入式蜜罐管理：业务系统无损接入与灰度注入",
+    "/admin/waf-integrations": "社区版 WAF 适配：雷池、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec 配置生成与日志接入",
     "/admin/decoy-management": "蜜饵模板、分发路径与部署",
     "/admin/prompt-injection": "提示词注入模板与内容维护",
     "/admin/jsonp-templates": "JSONP 请求方法与回调模板",
@@ -14013,4 +14016,137 @@ async def api_admin_ai_lure_test(request: Request, db: Session = Depends(get_db)
         "model": result.model,
         "error": result.error,
         "endpoint_resolved": ai_lure.endpoint_preview(cfg.endpoint),
+    })
+
+
+# ---------------------------------------------------------------------------
+# Community WAF integrations (SafeLine / ModSecurity / Coraza / BunkerWeb /
+# CrowdSec): config artifacts, log ingest settings and login-bruteforce steer.
+# ---------------------------------------------------------------------------
+
+@router.get("/admin/waf-integrations", response_class=HTMLResponse)
+def admin_waf_integrations(request: Request, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    from app.services import waf_integrations as waf
+
+    lang = current_lang()
+    ingest_url = str(request.base_url).rstrip("/") + "/api/waf/events"
+    return _render(request, "admin/waf_integrations.html", {
+        "title": "WAF 适配",
+        "current_user": user,
+        "nav_base": "/admin/waf-integrations",
+        "adapters": waf.list_adapters(lang),
+        "settings": waf.get_waf_settings(db),
+        "recent_events": waf.list_recent_waf_events(db, 20),
+        "ingest_url": ingest_url,
+        "login_paths_default": waf.DEFAULT_LOGIN_PATHS,
+        "saved": request.query_params.get("saved", ""),
+        "error": request.query_params.get("error", ""),
+    })
+
+
+@router.post("/admin/waf-integrations/settings")
+async def admin_waf_integrations_settings(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import waf_integrations as waf
+
+    form = await request.form()
+    en = current_lang() == "en"
+    try:
+        threshold = int(str(form.get("threshold") or "5").strip())
+        window = int(str(form.get("window_seconds") or "60").strip())
+        ttl = int(str(form.get("ttl_seconds") or "600").strip())
+    except ValueError:
+        msg = "threshold, window and TTL must be numbers" if en else "阈值、时间窗与 TTL 必须是数字"
+        return _redirect(f"/admin/waf-integrations{_qs(error=msg)}")
+    if not (1 <= threshold <= 1000 and 5 <= window <= 86400 and 1 <= ttl <= 86400):
+        msg = "threshold/window/TTL out of range" if en else "阈值、时间窗或 TTL 超出范围"
+        return _redirect(f"/admin/waf-integrations{_qs(error=msg)}")
+    values = {
+        "enabled": form.get("enabled") == "on",
+        "auto_steer": form.get("auto_steer") == "on",
+        "threshold": threshold,
+        "window_seconds": window,
+        "ttl_seconds": ttl,
+        "target": str(form.get("target") or "").strip(),
+        "login_paths": str(form.get("login_paths") or "").strip(),
+    }
+    cfg = waf.save_waf_settings(db, values, actor=user.username)
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="waf-integrations",
+        target_type="waf-settings",
+        target_ref="community",
+        detail_json={
+            "enabled": cfg["enabled"],
+            "auto_steer": cfg["auto_steer"],
+            "threshold": cfg["threshold"],
+            "window_seconds": cfg["window_seconds"],
+            "ttl_seconds": cfg["ttl_seconds"],
+            "target": cfg["target"],
+        },
+    )
+    saved = "WAF integration settings saved" if en else "WAF 适配设置已保存"
+    return _redirect(f"/admin/waf-integrations{_qs(saved=saved)}")
+
+
+@router.post("/api/admin/waf-integrations/artifacts")
+async def api_admin_waf_artifacts(request: Request, db: Session = Depends(get_db)):
+    _require_user(request, db)
+    from app.services import waf_integrations as waf
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    adapter = str(body.get("adapter") or "safeline").strip().lower()
+    try:
+        artifacts = waf.render_artifacts(
+            adapter,
+            domain=str(body.get("domain") or "oa.example.com").strip(),
+            business_upstream=str(body.get("business_upstream") or "").strip(),
+            waf_upstream=str(body.get("waf_upstream") or "").strip(),
+            honeypot_upstream=str(body.get("honeypot_upstream") or "").strip(),
+            edge_decision_url=str(body.get("edge_decision_url") or "").strip(),
+            ingest_url=str(request.base_url).rstrip("/") + "/api/waf/events",
+            login_paths=str(body.get("login_paths") or waf.DEFAULT_LOGIN_PATHS).strip(),
+            lang=current_lang(),
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    return JSONResponse({"ok": True, "artifacts": artifacts})
+
+
+@router.post("/api/admin/waf-integrations/test-event")
+async def api_admin_waf_test_event(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import waf_integrations as waf
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    adapter = str(body.get("adapter") or "safeline").strip().lower()
+    if adapter not in waf.ADAPTERS:
+        return JSONResponse({"ok": False, "error": "unknown adapter"}, status_code=422)
+    sample = waf.sample_event(adapter)
+    result = waf.ingest_events(db, adapter, [sample], dry_run=True)
+    norm = (result.get("normalized") or [{}])[0]
+    return JSONResponse({
+        "ok": True,
+        "adapter": adapter,
+        "normalized": norm,
+        "would_steer": bool(result.get("would_steer")),
+        "settings": {
+            "threshold": waf.get_waf_settings(db)["threshold"],
+            "window_seconds": waf.get_waf_settings(db)["window_seconds"],
+            "target": waf.get_waf_settings(db)["target"],
+        },
+        "tested_by": user.username,
     })

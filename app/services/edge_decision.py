@@ -259,9 +259,16 @@ def decide(db, payload: dict[str, Any]) -> dict[str, Any]:
 
     steer = None
     if decision == "steer":
+        steer_pool = settings.edge_steer_pool or "tarpit"
+        steer_target = settings.edge_steer_target or ""
+        # A WAF/Edge block entry can carry its own honeypot target (for
+        # example a login-bruteforce steer created by /api/waf/events).
+        if block is not None and isinstance(block.meta_json, dict):
+            steer_pool = str(block.meta_json.get("pool") or steer_pool)
+            steer_target = str(block.meta_json.get("target") or steer_target)
         steer = {
-            "pool": (settings.edge_steer_pool or "tarpit")[:64],
-            "target": (settings.edge_steer_target or "")[:255],
+            "pool": (steer_pool or "tarpit")[:64],
+            "target": (steer_target or "")[:255],
         }
     block_ttl = int(settings.edge_block_ttl_seconds or 300) if decision in ("block", "steer") else 0
     if decision in ("block", "steer") and settings.edge_auto_block_enabled and not whitelisted:

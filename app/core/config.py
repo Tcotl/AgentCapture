@@ -72,6 +72,17 @@ class Settings(BaseSettings):
     edge_steer_enabled: bool = False
     edge_steer_pool: str = "tarpit"
     edge_steer_target: str = ""
+    # WAF community adapters: log/event ingest, login brute-force detection
+    # and Edge steer. Runtime values can be overridden from the console.
+    waf_ingest_enabled: bool = True
+    waf_ingest_token: str = ""  # falls back to NODE_AUTH_TOKEN when empty
+    waf_max_batch: int = 200
+    waf_auto_steer_enabled: bool = True
+    waf_bruteforce_threshold: int = 5
+    waf_bruteforce_window_seconds: int = 60
+    waf_lure_ttl_seconds: int = 600
+    waf_lure_target: str = ""
+    waf_login_paths: str = "/admin,/login,/signin,/wp-login.php,/user/login,/api/login,/oauth/token"
     # Internal-depth telemetry (Zeek/Suricata/NetFlow/EDR-lite ingestion).
     internal_detection_enabled: bool = True
     internal_sensor_token: str = ""  # falls back to NODE_AUTH_TOKEN when empty

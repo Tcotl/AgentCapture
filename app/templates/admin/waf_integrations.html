@@ -1,0 +1,324 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
+{% block content %}
+{{ page_header('shield-alert', _('WAF 适配'), _('社区版 WAF 适配：雷池 SafeLine、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec；生成配置、接入日志并联动登录爆破诱捕。')) }}
+
+{% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>{% endif %}
+{% if error %}<div class="panel page-banner error" style="margin-bottom:14px">{{ error }}</div>{% endif %}
+
+<style>
+  .waf-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:12px; margin-bottom:16px; }
+  .waf-card { padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
+  .waf-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .waf-card-head strong { font-size:14px; }
+  .waf-muted { color:var(--muted-foreground); font-size:12px; line-height:1.6; margin:0; }
+  .waf-warn { color:#fbbf24; font-size:12px; line-height:1.6; margin:0; }
+  .waf-caps { display:flex; flex-wrap:wrap; gap:5px; }
+  .waf-two { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 0.9fr); gap:16px; align-items:start; }
+  .waf-form-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+  .waf-form-grid .full { grid-column:1 / -1; }
+  .waf-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 8px; }
+  .waf-tabs button.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .waf-pre { margin:0; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--secondary); color:var(--foreground); font-family:"Fira Code", ui-monospace, monospace; font-size:11.5px; line-height:1.55; max-height:420px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+  .waf-endpoint { word-break:break-all; }
+  .waf-check { display:flex; align-items:center; gap:8px; font-size:13px; margin:4px 0; }
+  .waf-check input { width:auto; }
+  .waf-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .waf-small { font-size:11.5px; color:var(--muted-foreground); }
+  @media (max-width:1180px) { .waf-two { grid-template-columns:1fr; } }
+</style>
+
+<div class="cards tight" style="margin-bottom:16px">
+  {{ metric_card(_('适配器'), adapters|length, 'info', _('社区版 WAF 适配')) }}
+  {{ metric_card(_('日志接入'), _('已启用') if settings.enabled else _('已停用'), 'success' if settings.enabled else 'default', _('POST /api/waf/events')) }}
+  {{ metric_card(_('登录爆破阈值'), settings.threshold ~ ' / ' ~ settings.window_seconds ~ 's', 'warning', _('自动 steer/封禁')) }}
+  {{ metric_card(_('诱捕目标'), settings.target or _('未配置'), 'default', _('steer 目标')) }}
+</div>
+
+<section class="panel" style="margin-bottom:16px">
+  {{ section_header(_('支持的 WAF 适配器'), _('雷池与主流开源 WAF 共用适配框架；点击卡片快速选择配置生成器。')) }}
+  <div class="waf-grid">
+    {% for a in adapters %}
+    <div class="panel waf-card" data-adapter="{{ a.key }}">
+      <div class="waf-card-head">
+        <strong>{{ a.name }}</strong>
+        {{ badge(a.kind, 'info') }}
+      </div>
+      <p class="waf-muted">{{ a.deployment }}</p>
+      <div class="waf-caps">
+        {% for c in a.capabilities %}<span class="pill">{{ c }}</span>{% endfor %}
+      </div>
+      <p class="waf-muted">{{ _('日志来源：') }}{{ a.log_sources }}</p>
+      <p class="waf-warn">{{ a.limitation }}</p>
+      <div>
+        <button type="button" class="secondary btn-sm" data-pick-adapter="{{ a.key }}">{{ _('用此适配器生成配置') }}</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="waf-two">
+  <section class="panel">
+    {{ section_header(_('接入配置生成'), _('生成 Edge Router、WAF 配置、日志转发和验证命令；不修改业务服务器。')) }}
+    <form id="waf-artifact-form" class="stack" onsubmit="return false">
+      <div class="waf-form-grid">
+        <label class="field-label"><span>{{ _('WAF 适配器') }}</span>
+          <select id="waf-adapter">
+            {% for a in adapters %}
+            <option value="{{ a.key }}" {% if a.key == 'safeline' %}selected{% endif %}>{{ a.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field-label"><span>{{ _('业务域名') }}</span>
+          <input id="waf-domain" value="oa.example.com" placeholder="oa.example.com">
+        </label>
+        <label class="field-label"><span>{{ _('业务上游') }}</span>
+          <input id="waf-business-upstream" value="http://10.0.0.30:80" placeholder="http://10.0.0.30:80">
+        </label>
+        <label class="field-label"><span>{{ _('WAF 上游') }}</span>
+          <input id="waf-upstream" value="https://10.0.0.10:443" placeholder="https://10.0.0.10:443">
+        </label>
+        <label class="field-label"><span>{{ _('蜜罐上游') }}</span>
+          <input id="waf-honeypot-upstream" value="http://10.0.0.20:48777" placeholder="http://10.0.0.20:48777">
+        </label>
+        <label class="field-label"><span>{{ _('Edge Decision 地址') }}</span>
+          <input id="waf-edge-decision" value="http://ac:4877/api/edge/decision" placeholder="http://ac:4877/api/edge/decision">
+        </label>
+        <label class="field-label full"><span>{{ _('登录路径（逗号分隔）') }}</span>
+          <input id="waf-login-paths" value="{{ login_paths_default }}" placeholder="/admin,/login,/signin">
+        </label>
+      </div>
+      <div class="waf-actions">
+        <button type="button" class="primary" id="waf-generate-btn">{{ _('生成配置') }}</button>
+        <button type="button" class="secondary btn-sm" id="waf-copy-btn">{{ _('复制当前片段') }}</button>
+        <span class="waf-small" id="waf-artifact-status"></span>
+      </div>
+    </form>
+    <div class="waf-tabs" id="waf-artifact-tabs" hidden>
+      <button type="button" class="secondary btn-sm active" data-art="edge_router">{{ _('Edge Router') }}</button>
+      <button type="button" class="secondary btn-sm" data-art="waf_config">{{ _('WAF 配置') }}</button>
+      <button type="button" class="secondary btn-sm" data-art="log_forwarding">{{ _('日志转发') }}</button>
+      <button type="button" class="secondary btn-sm" data-art="verify">{{ _('验证命令') }}</button>
+    </div>
+    <pre class="waf-pre" id="waf-artifact-pre">{{ _('选择适配器并点击「生成配置」。') }}</pre>
+  </section>
+
+  <section class="panel">
+    {{ section_header(_('日志接入与登录爆破设置'), _('日志事件进入 AgentCapture；同一 IP 登录失败达到阈值后触发 Edge steer/封禁。')) }}
+    <form method="post" action="/admin/waf-integrations/settings" class="stack">
+      <label class="waf-check"><input type="checkbox" name="enabled" {% if settings.enabled %}checked{% endif %}> {{ _('启用 /api/waf/events 日志接入') }}</label>
+      <label class="waf-check"><input type="checkbox" name="auto_steer" {% if settings.auto_steer %}checked{% endif %}> {{ _('登录爆破达到阈值后自动 steer/封禁') }}</label>
+      <div class="waf-form-grid">
+        <label class="field-label"><span>{{ _('失败阈值（次）') }}</span>
+          <input type="number" name="threshold" min="1" max="1000" value="{{ settings.threshold }}">
+        </label>
+        <label class="field-label"><span>{{ _('统计窗口（秒）') }}</span>
+          <input type="number" name="window_seconds" min="5" max="86400" value="{{ settings.window_seconds }}">
+        </label>
+        <label class="field-label"><span>{{ _('封禁 / steer TTL（秒）') }}</span>
+          <input type="number" name="ttl_seconds" min="1" max="86400" value="{{ settings.ttl_seconds }}">
+        </label>
+        <label class="field-label"><span>{{ _('蜜罐 steer 目标') }}</span>
+          <input name="target" value="{{ settings.target }}" placeholder="http://10.0.0.20:48777">
+        </label>
+        <label class="field-label full"><span>{{ _('登录路径（逗号分隔）') }}</span>
+          <input name="login_paths" value="{{ settings.login_paths }}" placeholder="/admin,/login">
+        </label>
+      </div>
+      <div><button type="submit" class="primary">{{ _('保存设置') }}</button></div>
+    </form>
+    <p class="waf-muted" style="margin-top:10px">{{ _('提示：') }}{{ _('蜜罐 steer 目标留空时回退 EDGE_STEER_TARGET；两者都为空则退化为 block。') }}</p>
+  </section>
+</div>
+
+<section class="panel" style="margin-top:16px">
+  {{ section_header(_('日志接入端点'), _('WAF 或日志采集器把结构化事件推送到 AgentCapture。')) }}
+  <p class="waf-muted waf-endpoint"><strong>{{ _('端点：') }}</strong><code>{{ ingest_url }}</code></p>
+  <p class="waf-muted">{{ _('鉴权头：') }}<code>X-WAF-Token</code> / <code>X-Edge-Token</code> / <code>X-Node-Token</code>；{{ _('未配置 WAF_INGEST_TOKEN 时回退 NODE_AUTH_TOKEN。') }}</p>
+  <div class="waf-actions">
+    <select id="waf-test-adapter" style="width:auto;min-width:190px">
+      {% for a in adapters %}
+      <option value="{{ a.key }}" {% if a.key == 'safeline' %}selected{% endif %}>{{ a.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="button" class="secondary btn-sm" id="waf-test-btn">{{ _('测试事件解析（dry-run）') }}</button>
+    <span class="waf-small" id="waf-test-status"></span>
+  </div>
+  <pre class="waf-pre" id="waf-test-result" style="margin-top:10px;max-height:220px">{{ _('点击「测试事件解析」查看归一化结果，不会落库或封禁。') }}</pre>
+</section>
+
+<section class="panel" style="margin-top:16px">
+  {{ section_header(_('最近 WAF 事件'), _('最近 20 条 waf_event / waf_login_failure 事件。')) }}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ _('时间') }}</th>
+          <th>{{ _('适配器') }}</th>
+          <th>{{ _('来源 IP') }}</th>
+          <th>{{ _('Host') }}</th>
+          <th>{{ _('路径') }}</th>
+          <th>{{ _('类型') }}</th>
+          <th>{{ _('规则 / 攻击') }}</th>
+          <th>{{ _('决策') }}</th>
+          <th>{{ _('风险') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in recent_events %}
+        {% set payload = e.payload_json or {} %}
+        <tr>
+          <td><code style="font-size:11.5px">{{ e.created_at | dt('%m-%d %H:%M:%S') }}</code></td>
+          <td>{{ payload.get('adapter', '—') }}</td>
+          <td><code style="font-size:11.5px">{{ e.source_ip or '—' }}</code></td>
+          <td>{{ e.site_id or '—' }}</td>
+          <td><code style="font-size:11.5px">{{ e.path or '—' }}</code></td>
+          <td>{{ _('登录失败') if e.event_type == 'waf_login_failure' else _('WAF 事件') }}</td>
+          <td>
+            {% if payload.get('rule_id') %}<code style="font-size:11px">{{ payload.get('rule_id') }}</code>{% endif %}
+            {% if payload.get('attack_type') %}<div class="waf-small">{{ payload.get('attack_type') }}</div>{% endif %}
+          </td>
+          <td>{{ badge(e.decision or 'allow', 'danger' if e.decision == 'block' else 'info') }}</td>
+          <td>{{ e.risk_score }}</td>
+        </tr>
+        {% else %}
+        {{ empty_state(_('暂无 WAF 事件'), _('配置 WAF 日志转发或调用 /api/waf/events 后，事件会显示在这里。'), 9, 'WF') }}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+(function () {
+  var I18N = {
+    generating: {{ _('生成中…') | tojson }},
+    generated: {{ _('配置已生成') | tojson }},
+    failed: {{ _('生成失败') | tojson }},
+    networkError: {{ _('网络错误') | tojson }},
+    copied: {{ _('已复制') | tojson }},
+    copyFailed: {{ _('复制失败') | tojson }},
+    testRunning: {{ _('解析中…') | tojson }},
+    testDone: {{ _('解析完成') | tojson }},
+    testFailed: {{ _('解析失败') | tojson }}
+  };
+  var artifacts = null;
+  var currentArt = 'edge_router';
+  var statusEl = document.getElementById('waf-artifact-status');
+  var preEl = document.getElementById('waf-artifact-pre');
+  var tabsEl = document.getElementById('waf-artifact-tabs');
+  var adapterEl = document.getElementById('waf-adapter');
+  var generateBtn = document.getElementById('waf-generate-btn');
+  var copyBtn = document.getElementById('waf-copy-btn');
+  var testBtn = document.getElementById('waf-test-btn');
+  var testStatus = document.getElementById('waf-test-status');
+  var testResult = document.getElementById('waf-test-result');
+
+  function showArt(key) {
+    currentArt = key;
+    if (!artifacts) return;
+    preEl.textContent = artifacts[key] || '';
+    tabsEl.querySelectorAll('button[data-art]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-art') === key);
+    });
+  }
+
+  document.querySelectorAll('[data-pick-adapter]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.getAttribute('data-pick-adapter');
+      if (adapterEl) adapterEl.value = key;
+      var testSel = document.getElementById('waf-test-adapter');
+      if (testSel) testSel.value = key;
+      if (generateBtn) generateBtn.click();
+      var form = document.getElementById('waf-artifact-form');
+      if (form) form.scrollIntoView({behavior: 'smooth', block: 'center'});
+    });
+  });
+
+  if (tabsEl) {
+    tabsEl.querySelectorAll('button[data-art]').forEach(function (b) {
+      b.addEventListener('click', function () { showArt(b.getAttribute('data-art')); });
+    });
+  }
+
+  if (generateBtn) {
+    generateBtn.addEventListener('click', function () {
+      var payload = {
+        adapter: adapterEl ? adapterEl.value : 'safeline',
+        domain: (document.getElementById('waf-domain') || {}).value || '',
+        business_upstream: (document.getElementById('waf-business-upstream') || {}).value || '',
+        waf_upstream: (document.getElementById('waf-upstream') || {}).value || '',
+        honeypot_upstream: (document.getElementById('waf-honeypot-upstream') || {}).value || '',
+        edge_decision_url: (document.getElementById('waf-edge-decision') || {}).value || '',
+        login_paths: (document.getElementById('waf-login-paths') || {}).value || ''
+      };
+      generateBtn.disabled = true;
+      statusEl.textContent = I18N.generating;
+      fetch('/api/admin/waf-integrations/artifacts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      }).then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d || {}}; }); })
+        .then(function (res) {
+          generateBtn.disabled = false;
+          if (!res.ok || !res.d.artifacts) {
+            statusEl.textContent = I18N.failed + (res.d.error ? ': ' + res.d.error : '');
+            return;
+          }
+          artifacts = res.d.artifacts;
+          tabsEl.hidden = false;
+          statusEl.textContent = I18N.generated;
+          showArt(currentArt);
+        })
+        .catch(function () {
+          generateBtn.disabled = false;
+          statusEl.textContent = I18N.networkError;
+        });
+    });
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var text = preEl ? preEl.textContent : '';
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          statusEl.textContent = I18N.copied;
+        }).catch(function () {
+          statusEl.textContent = I18N.copyFailed;
+        });
+      } else {
+        statusEl.textContent = I18N.copyFailed;
+      }
+    });
+  }
+
+  if (testBtn) {
+    testBtn.addEventListener('click', function () {
+      var sel = document.getElementById('waf-test-adapter');
+      testBtn.disabled = true;
+      testStatus.textContent = I18N.testRunning;
+      fetch('/api/admin/waf-integrations/test-event', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({adapter: sel ? sel.value : 'safeline'})
+      }).then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d || {}}; }); })
+        .then(function (res) {
+          testBtn.disabled = false;
+          if (!res.ok || !res.d.ok) {
+            testStatus.textContent = I18N.testFailed + (res.d.error ? ': ' + res.d.error : '');
+            return;
+          }
+          testStatus.textContent = I18N.testDone;
+          testResult.textContent = JSON.stringify(res.d, null, 2);
+        })
+        .catch(function () {
+          testBtn.disabled = false;
+          testStatus.textContent = I18N.networkError;
+        });
+    });
+  }
+})();
+</script>
+{% endblock %}

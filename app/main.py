@@ -19,6 +19,7 @@ from app.routes.console import router as console_router
 from app.routes.counter_recon import embedded_router as embedded_router
 from app.routes.demo import router as demo_router
 from app.routes.edge_api import router as edge_api_router
+from app.routes.waf_api import router as waf_api_router
 from app.routes.health import router as health_router
 from app.routes.internal_api import router as internal_api_router
 from app.routes.node_agent import router as node_agent_router
@@ -237,6 +238,8 @@ from app.routes.sensor_api import router as sensor_api_router
 app.include_router(node_agent_router)
 # Gateway-facing Edge Decision API (allow/challenge/block/steer + blocklist).
 app.include_router(edge_api_router)
+# Community WAF adapters: log/event ingest + login-bruteforce -> Edge steer.
+app.include_router(waf_api_router)
 # Internal-depth telemetry ingestion (traffic sensors / EDR-lite).
 app.include_router(internal_api_router)
 # SOC Bridge: multi-source telemetry ingest + incident correlation.
