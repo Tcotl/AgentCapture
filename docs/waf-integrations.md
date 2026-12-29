@@ -13,6 +13,8 @@ AgentCapture 社区版不内置 WAF 引擎，而是适配企业已经部署的 W
 
 > Pro 的 HA/多活编排、多租户、SSO、拟真 OA 模板、SafeLine 站点全量 CRUD 不在社区版范围内。
 
+> 完整部署流程（含 SafeLine 管理台映射、OpenAPI Token、访问日志、验证清单）见 [`safeline-native-deploy.md`](safeline-native-deploy.md)。
+
 ## 1. 总体架构
 
 ```
