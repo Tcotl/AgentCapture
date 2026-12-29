@@ -49,30 +49,77 @@
 - 真实业务系统可被本机访问（如 `127.0.0.1:18081`）；
 - 如启用 443，准备域名证书；联调可用自签证书。
 
-## 3. 部署真实 OA（内网）
+## 3. 部署真实 OA（内网，以 O2OA 为例）
 
-`/home/ubuntu/waf-lab/compose.yaml` 中的 `real-oa`：
+联调环境用开源 OA **O2OA**（`o2oa/o2server:9.5.4`）替代静态 mock，容器只绑定 `127.0.0.1:18081:80`，不直接暴露公网。
+
+`/home/ubuntu/o2oa-lab/compose.yaml`：
 
 ```yaml
 services:
-  real-oa:
-    image: nginx:alpine
-    container_name: waf-lab-real-oa
+  o2oa:
+    image: o2oa/o2server:9.5.4
+    container_name: o2oa
     restart: unless-stopped
     ports:
       - "127.0.0.1:18081:80"
     volumes:
-      - ./real-oa/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./real-oa/html:/usr/share/nginx/html:ro
+      - ./data/config:/opt/o2server/config
+      - ./data/local:/opt/o2server/local
+      - ./data/mysql:/var/lib/mysql
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        if [ -z "$$(ls -A /opt/o2server/config)" ]; then
+          cp -a /opt/init/opt/o2server/config/. /opt/o2server/config/
+          cp -a /opt/init/opt/o2server/local/. /opt/o2server/local/
+          cp -a /opt/init/etc/mysql/. /etc/mysql/
+          chown -R mysql:mysql /etc/mysql
+          cp -a /opt/init/var/lib/mysql/. /var/lib/mysql/
+          chown -R mysql:mysql /var/lib/mysql
+        fi
+        service mysql start
+        for i in $$(seq 1 60); do mysqladmin ping --silent && break; sleep 1; done
+        cd /opt/o2server
+        export MALLOC_ARENA_MAX=1
+        exec /opt/o2server/jvm/linux_java11/bin/java \
+          -javaagent:/opt/o2server/console.jar -server -Djava.awt.headless=true \
+          -Xms512m -Xmx1200m -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=30 \
+          -Duser.timezone=GMT+08 -XX:+HeapDumpOnOutOfMemoryError \
+          -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI \
+          --module-path=/opt/o2server/commons/module_java11 \
+          --upgrade-module-path=/opt/o2server/commons/module_java11/compiler.jar:/opt/o2server/commons/module_java11/compiler-management.jar \
+          -jar /opt/o2server/console.jar
 ```
+
+说明：
+
+- 官方 `start_linux.sh` 默认 `-Xms4g -Xmx4g`，小内存 VPS 上会 OOM；示例用 `-Xms512m -Xmx1200m`，按实际内存调整。
+- 首次启动需要初始化 xadmin 密码（8 位以上，含字母、数字、特殊字符 `#?!@$%^&*-`）：
+  ```bash
+  curl -s -X POST http://127.0.0.1:18081/jaxrs/secret/set \
+    -H 'Content-Type: application/json' -d '{"secret":"<strong-password>"}'
+  curl -s http://127.0.0.1:18081/jaxrs/server/execute
+  # 轮询 /jaxrs/server/execute/status；部署全部 war 后 root 返回 200
+  ```
+  联调密码保存在 `/home/ubuntu/o2oa-lab/.admin_pw`（0600），不写入文档。
+- 启动完成后 `GET /` 返回 meta refresh 到 `./x_desktop/index.html`，登录页为 `/x_desktop/index.html`。
+- 登录接口：`POST /x_organization_assemble_authentication/jaxrs/authentication`，JSON `{"credential":"xadmin","password":"..."}`：
+  - 成功：HTTP 200，`type=success`，返回 token；
+  - 失败：HTTP **500**，`type=error`，`message=用户不存在或者密码错误`。
+- 因此 SafeLine 访问日志里 O2OA 登录失败是 `POST ... 500`；日志转发器需要把该路径的 500 也判定为登录失败（见第 6 节）。
 
 验证：
 
 ```bash
-curl -s http://127.0.0.1:18081/ | head
-curl -s -o /dev/null -w '%{http_code}\n' -X POST -d 'username=admin&password=bad' http://127.0.0.1:18081/admin
-# 期望 401
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18081/
+# 期望 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18081/x_desktop/index.html
+# 期望 200
 ```
+
+> 如果换回其他业务系统，只需把 SafeLine 上游指向其内网地址，并调整 `login_paths` 与日志转发器的失败状态码判定。
 
 ## 4. 部署雷池 SafeLine CE
 
@@ -190,7 +237,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4877/healthz
 - 统计窗口：60s；
 - 封禁/steer TTL：600s；
 - 蜜罐 steer 目标：`http://127.0.0.1:80`（容器视角；如 AgentCapture 使用其他地址/端口，填实际蜜罐可达地址）；
-- 登录路径：`/admin,/login`。
+- 登录路径：`/admin,/login,/x_organization_assemble_authentication/jaxrs/authentication`（O2OA 登录接口）。
 
 ### 5.2 配置 SafeLine 原生对接
 
@@ -222,8 +269,8 @@ SafeLine 访问日志路径：`/home/ubuntu/safeline/logs/nginx/lab_access.log`�
 
 联调脚本 `/home/ubuntu/waf-lab/ship_safeline_access.py` 逐行 tail 该日志，筛选：
 
-- `POST` 登录路径（`/admin`、`/login` 等）；
-- 状态码 `401/403/429`；
+- `POST` 登录路径（`/admin`、`/login`、O2OA 的 `/x_organization_assemble_authentication/jaxrs/authentication` 等）；
+- 状态码 `401/403/429`；O2OA 登录接口额外接受 `500`（O2OA 密码错误返回 500）；
 
 转换为 SafeLine 事件并 POST 到 `http://127.0.0.1:4877/api/waf/events`（`X-WAF-Token` 使用 AgentCapture node token 或 `WAF_INGEST_TOKEN`）。以 systemd 常驻：
 
@@ -263,7 +310,7 @@ POST 到 `http://<agentcapture>:4877/api/waf/events`，头 `X-WAF-Token`。
 3. **OpenAPI 连接**：控制台「测试连接」成功。
 4. **攻击记录轮询**：触发一次 SQLi 后，在「最近 WAF 事件」看到 `waf_event`（`rule_id=m_sqli`），重复刷新不重复入库。
 5. **登录爆破 → 自动 steer**：
-   - 同一 IP 对 `/admin` 连续 3 次错误登录（401）；
+   - 同一 IP 对登录接口连续 3 次错误登录（O2OA：`POST /x_organization_assemble_authentication/jaxrs/authentication` 返回 500；mock/其他系统通常为 401）；
    - 查看 AgentCapture `edge_blocks` 出现 `steer` 块；
    - SafeLine 站点 `custom_location` 出现：
      ```nginx
