@@ -11930,6 +11930,8 @@ def admin_c2_agent_detail(agent_id: str, request: Request, db: Session = Depends
     _t = gettext_for(current_lang())
     if agent_identity_kind(agent) == "evidence":
         agent_type_label = _t("RCE 证据")
+    elif agent_channel(agent) == "o2oa_mcp":
+        agent_type_label = _t("O2OA 控制")
     elif agent_channel(agent) in ("mcp", "mcp-inspector"):
         agent_type_label = _t("MCP 控制")
     elif is_recruited:

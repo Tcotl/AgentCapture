@@ -210,7 +210,7 @@ def agent_presence_windows(agent: C2Agent | None) -> tuple[int, int]:
     if meta.get("control_plane") == "host":
         return C2_STALE_AFTER_SECONDS, C2_OFFLINE_AFTER_SECONDS
     channel = (meta.get("channel") or "").strip()
-    if channel in ("mcp", "mcp-inspector") or (agent is not None and agent.payload_type in ("mcp", "mcp-inspector")):
+    if channel in ("mcp", "mcp-inspector", "o2oa_mcp") or (agent is not None and agent.payload_type in ("mcp", "mcp-inspector")):
         return MCP_STALE_AFTER_SECONDS, MCP_OFFLINE_AFTER_SECONDS
     if channel == "portal_api":
         return PORTAL_STALE_AFTER_SECONDS, PORTAL_OFFLINE_AFTER_SECONDS

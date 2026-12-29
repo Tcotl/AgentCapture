@@ -706,4 +706,5 @@ EN = {
     "下发中…": "Dispatching…",
     "持久化控制任务已下发，等待 Agent 下次心跳执行": "Persistent-control task dispatched; waiting for the Agent's next heartbeat.",
     "确认向该 Agent 下发持久化控制任务（部署 Beacon，提升为主机控制）？": "Dispatch a persistent-control task to this Agent (deploy a Beacon to upgrade it to host control)?",
+    "O2OA 控制": "O2OA control",
 }

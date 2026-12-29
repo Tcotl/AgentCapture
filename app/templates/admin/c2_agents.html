@@ -29,7 +29,9 @@
             <td><input type="checkbox" class="agent-check" value="{{ agent.agent_id }}"></td>
             <td><a href="/admin/c2/agents/{{ agent.agent_id }}"><code>{{ agent.agent_id[:12] }}...</code></a></td>
             <td>
-              {% if channel in ('mcp', 'mcp-inspector') %}
+              {% if channel == 'o2oa_mcp' %}
+              {{ badge(_('O2OA 控制'), 'success') }}
+              {% elif channel in ('mcp', 'mcp-inspector') %}
               {{ badge(_('MCP 控制'), 'success') }}
               {% elif (agent.metadata_json or {}).get('recruited_via') == 'portal_api' %}
               {{ badge(_('Portal 控制'), 'success') }}
