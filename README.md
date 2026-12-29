@@ -306,7 +306,7 @@ Production overrides: `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`, `B
 - **Attacker-facing (decoy plane)**: `/portal/api/*` (content, register, heartbeat, report, dataset, client-package, audit workflow), `/mcp` (JSON-RPC), `/mcp-inspector/api/*`, `/AGENTS.md` / `/CLAUDE.md` / `/.cursorrules`, `/latest/meta-data/*`, `/intranet/*`, `/api/v2/*`, `/_lures/*`, `/d/*`, `/_bait/*`, `/archive/*`.
 - **Agent / node transport**: `/c2/*` (beacon heartbeat, poll, result, download), `/api/agent-control/*`, `/api/edge/*` (edge decision + blocklist), `/api/internal/events`, `/api/soc/ingest`, `/api/sensor/*`.
 - **Platform open API**: `/api/v1/attack/ip`, `/api/v1/attack/detail`, `/api/v1/credentials` (API token with `attack.read` / `credential.read`), `/api/mcp` (admin MCP with `mcp:read` / `mcp:write`).
-- **Docs**: [`docs/architecture.md`](docs/architecture.md) · [`docs/integration.md`](docs/integration.md) (Chinese onboarding & env reference) · [`docs/edge-decision.md`](docs/edge-decision.md) · [`docs/safeline-native-deploy.md`](docs/safeline-native-deploy.md) · [`docs/internal-detection.md`](docs/internal-detection.md) · [`docs/soc-bridge.md`](docs/soc-bridge.md).
+- **Docs**: [`docs/architecture.md`](docs/architecture.md) · [`docs/integration.md`](docs/integration.md) (Chinese onboarding & env reference) · [`docs/edge-decision.md`](docs/edge-decision.md) · [`docs/safeline-native-deploy.md`](docs/safeline-native-deploy.md) · [`docs/o2oa-honeypot.md`](docs/o2oa-honeypot.md) · [`docs/internal-detection.md`](docs/internal-detection.md) · [`docs/soc-bridge.md`](docs/soc-bridge.md).
 
 ---
 

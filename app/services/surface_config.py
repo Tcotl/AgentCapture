@@ -47,6 +47,10 @@ SURFACES: list[dict[str, str]] = [
      "description": "48777 蜜罐端口的默认门面：TP5 指纹页 + 假管理后台凭证捕获 + 经典 RCE 仿真（假 shell 回显）",
      "paths": "/ · /index.php · /admin.php · /login · /*",
      "event_types": "thinkphp_probe,thinkphp_login,thinkphp_rce"},
+    {"key": "o2oa", "name": "O2OA 拟真蜜罐",
+     "description": "O2OA 协同办公平台仿真门面：登录/认证 API、假门户后台、智能办公助手 MCP 收编与自动持久化控制",
+     "paths": "/ · /x_desktop/* · /x_organization_assemble_authentication/* · /x_ai_assistant_assemble_control/*",
+     "event_types": "o2oa_probe,o2oa_login,o2oa_portal_view,o2oa_assistant_config,o2oa_assistant_mcp,o2oa_assistant_bind,o2oa_persist_task_enqueued"},
     {"key": "behavior", "name": "行为序列指纹",
      "description": "对会话请求历史做自动化特征分析（无静态资源/高路径多样性/匀速间隔），命中即附加信号",
      "paths": "中间件（全请求）",
@@ -243,6 +247,12 @@ DEFAULT_SURFACE_CONFIGS: dict[str, dict] = {
         "login_page_enabled": True,
         "rce_simulation_enabled": True,
     },
+    "o2oa": {
+        "org_name": "O2OA 协同办公平台",
+        "login_title": "O2OA 协同办公平台",
+        "assistant_name": "O2OA 智能办公助手",
+        "auto_persist": True,
+    },
 }
 
 # Editable form schema per surface (rendered by the detail page).
@@ -292,6 +302,11 @@ SURFACE_FIELDS: dict[str, list[dict]] = {
          "type": "bool", "desc": "关闭后这两个路径返回 404，伪装后台不存在"},
         {"key": "rce_simulation_enabled", "label": "经典 RCE 仿真回显（s=captcha · _method=__construct）",
          "type": "bool", "desc": "关闭后漏洞探测返回普通首页（事件与告警照常记录）"},
+    ],
+    "o2oa": [
+        {"key": "org_name", "label": "组织 / 平台名称（门户标题）", "type": "text"},
+        {"key": "login_title", "label": "登录页标题", "type": "text"},
+        {"key": "assistant_name", "label": "智能办公助手名称", "type": "text"},
     ],
 }
 

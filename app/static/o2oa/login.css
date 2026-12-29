@@ -1,0 +1,83 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  color: #1f2937;
+  background: #eef4fb;
+}
+.o2-login-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(360px, 46%) 1fr;
+}
+.o2-login-brand {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, #0d2a5c 0%, #1257a6 52%, #1d9bd1 100%);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+}
+.o2-login-brand::before, .o2-login-brand::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.16);
+}
+.o2-login-brand::before { width: 520px; height: 520px; right: -210px; top: -140px; }
+.o2-login-brand::after { width: 340px; height: 340px; left: -140px; bottom: -120px; background: rgba(255,255,255,.05); }
+.brand-inner { position: relative; z-index: 1; max-width: 420px; }
+.brand-inner img { width: 176px; height: auto; filter: brightness(0) invert(1); opacity: .96; }
+.brand-inner h1 { margin: 34px 0 12px; font-size: 34px; letter-spacing: 1px; font-weight: 600; }
+.brand-inner p { margin: 0; font-size: 14px; line-height: 1.9; color: rgba(255,255,255,.78); }
+.o2-login-panel { display: flex; align-items: center; justify-content: center; padding: 36px; }
+.login-card {
+  width: min(420px, 100%);
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 18px 60px rgba(15, 42, 92, .14);
+  padding: 34px 36px 26px;
+  border: 1px solid #e6edf7;
+}
+.card-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 22px; }
+.card-head h2 { margin: 0; font-size: 21px; font-weight: 600; color: #0f2a5c; }
+.env-tag { font-size: 11px; color: #64748b; border: 1px solid #dbe5f2; border-radius: 10px; padding: 2px 8px; }
+.field { display: block; margin-bottom: 16px; }
+.field span { display: block; font-size: 12px; color: #64748b; margin-bottom: 6px; }
+.field input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #d6e0ee;
+  border-radius: 5px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.field input:focus { border-color: #2f7df6; box-shadow: 0 0 0 3px rgba(47,125,246,.12); }
+.login-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #64748b; margin: 2px 0 18px; }
+.login-row label { display: flex; align-items: center; gap: 5px; }
+.login-row a { color: #2f7df6; text-decoration: none; }
+#login-btn {
+  width: 100%;
+  height: 42px;
+  border: 0;
+  border-radius: 5px;
+  background: #1f6feb;
+  color: #fff;
+  font-size: 15px;
+  letter-spacing: 2px;
+  cursor: pointer;
+}
+#login-btn:hover { background: #1558c0; }
+#login-btn:disabled { opacity: .65; cursor: default; }
+.error { min-height: 18px; margin-top: 10px; color: #dc2626; font-size: 12px; }
+.card-foot { margin-top: 18px; text-align: center; color: #94a3b8; font-size: 11px; }
+@media (max-width: 860px) {
+  .o2-login-page { grid-template-columns: 1fr; }
+  .o2-login-brand { display: none; }
+  .o2-login-panel { min-height: 100vh; padding: 22px; }
+}

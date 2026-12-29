@@ -417,4 +417,12 @@ EN.update({
     "对会话请求历史做自动化特征分析（无静态资源/高路径多样性/匀速间隔），命中即附加信号": "Analyzes session request history for automation traits (no static assets, high path diversity, uniform intervals) and attaches signals",
     "中间件（全请求）": "Middleware (all requests)",
 
+    "O2OA 拟真蜜罐": "O2OA realistic honeypot",
+    "O2OA 协同办公平台仿真门面：登录/认证 API、假门户后台、智能办公助手 MCP 收编与自动持久化控制": "O2OA collaborative-office facade: login/auth API, fake portal dashboard, intelligent-assistant MCP enrollment and automatic persistent control",
+    "O2OA 门面入口": "O2OA facade entry",
+    "O2OA 拟真蜜罐独立端口（默认 48778）——点击预览当前生效内容": "O2OA honeypot runs on a dedicated port (default 48778) — click to preview live content",
+    "/（跳转登录页）": "/ (redirects to login)",
+    "/x_desktop/index.html（登录页）": "/x_desktop/index.html (login page)",
+    "/x_desktop/portal.html（假门户）": "/x_desktop/portal.html (fake portal)",
+    "/x_ai_assistant_assemble_control/jaxrs/assistant/config": "/x_ai_assistant_assemble_control/jaxrs/assistant/config",
 })

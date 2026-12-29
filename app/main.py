@@ -324,6 +324,25 @@ def on_startup() -> None:
     from app.services.safeline_integration import start_safeline_worker
 
     start_safeline_worker()
+    # O2OA realistic decoy facade on its own deception-plane port (opt-in).
+    if getattr(settings, "o2oa_decoy_enabled", False):
+        try:
+            from app.services.honeypot_o2oa import O2OAHoneypotServer
+
+            o2oa_server = O2OAHoneypotServer(
+                int(getattr(settings, "o2oa_decoy_port", 48778) or 48778),
+                str(getattr(settings, "o2oa_decoy_bind", "0.0.0.0") or "0.0.0.0"),
+            )
+            o2oa_server.start()
+            app.state.o2oa_decoy_server = o2oa_server
+        except OSError as exc:
+            import logging
+
+            logging.getLogger("honeypot_o2oa").warning(
+                "O2OA decoy server skipped on :%s — %s",
+                getattr(settings, "o2oa_decoy_port", 48778),
+                exc,
+            )
     # Start running honeypot services
     from sqlalchemy import select
 

@@ -107,9 +107,11 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
     # visitor at the deception layer defeats the purpose of the honeypot.
     observe_only_all: bool
 
-    def __init__(self, app, *, observe_only_all: bool = False, cookie_name: str = ""):
+    def __init__(self, app, *, observe_only_all: bool = False, cookie_name: str = "",
+                 facade: str = ""):
         super().__init__(app)
         self.observe_only_all = observe_only_all
+        self.facade = (facade or "").lower()
         # Decoy planes issue a facade-appropriate cookie name (PHPSESSID on the
         # ThinkPHP face) — settings.session_cookie_name would self-identify.
         self.cookie_name = cookie_name or settings.session_cookie_name
@@ -364,6 +366,10 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         return response
 
     async def _inject_html(self, request: Request, response: Response) -> Response:
+        if self.facade == "o2oa":
+            # O2OA decoy carries its own portal/assistant links; the generic
+            # ThinkPHP developer-API footer would be a facade mismatch.
+            return response
         if not settings.injector_enabled:
             return response
         if request.url.path.startswith("/_lures/"):

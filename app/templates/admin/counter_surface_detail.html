@@ -36,6 +36,26 @@
 </section>
 {% endif %}
 
+{% if surface.key == 'o2oa' %}
+<section class="panel" style="margin-bottom:16px">
+  {{ section_header(_('O2OA 门面入口'), _('O2OA 拟真蜜罐独立端口（默认 48778）——点击预览当前生效内容')) }}
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <a class="chip honeypot-preview" data-path="/" href="#" target="_blank">{{ _('/（跳转登录页）') }}</a>
+    <a class="chip honeypot-preview" data-path="/x_desktop/index.html" href="#" target="_blank">{{ _('/x_desktop/index.html（登录页）') }}</a>
+    <a class="chip honeypot-preview" data-path="/x_desktop/portal.html" href="#" target="_blank">{{ _('/x_desktop/portal.html（假门户）') }}</a>
+    <a class="chip honeypot-preview" data-path="/x_ai_assistant_assemble_control/jaxrs/assistant/config" href="#" target="_blank">{{ _('/x_ai_assistant_assemble_control/jaxrs/assistant/config') }}</a>
+  </div>
+  <script>
+    (function () {
+      var hp = location.protocol + '//' + location.hostname + ':48778';
+      document.querySelectorAll('.honeypot-preview').forEach(function (a) {
+        a.href = hp + a.dataset.path;
+      });
+    })();
+  </script>
+</section>
+{% endif %}
+
 {% if surface.key == 'agent_files' %}
 <section class="panel" style="margin-bottom:16px">
   {{ section_header(_('部署的指令文件'), _('Agent 自动读取的项目级信任入口——部署在 Web 蜜罐端口（默认 48777），点击预览当前生效内容')) }}

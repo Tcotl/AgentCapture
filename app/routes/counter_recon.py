@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,7 @@ from app.services.risk_engine import classify_agent_interaction, classify_recon_
 
 router = APIRouter(tags=["counter-recon"])
 settings = get_settings()
+logger = logging.getLogger("counter_recon")
 
 
 def _embedded_gate(request: Request) -> Response | None:
@@ -1926,6 +1928,27 @@ async def portal_client_heartbeat(request: Request):
                     pending_task.completed_at = now
                     db.add(pending_task)
                 db.commit()
+            # O2OA decoy persistent control: keep the attacker's steer
+            # entry alive while the recruited host agent keeps checking in.
+            if meta.get("recruited_via") == "o2oa_honeypot" and source_ip:
+                try:
+                    from app.models.edge import EdgeBlockEntry as _EdgeBlockEntry
+
+                    steer = db.scalar(
+                        select(_EdgeBlockEntry).where(
+                            _EdgeBlockEntry.ip == source_ip,
+                            _EdgeBlockEntry.action == "steer",
+                            _EdgeBlockEntry.revoked_at.is_(None),
+                            _EdgeBlockEntry.expires_at > datetime.now(timezone.utc),
+                        ).order_by(_EdgeBlockEntry.created_at.desc()).limit(1)
+                    )
+                    if steer is not None:
+                        ttl = max(3600, int(steer.ttl_s or 3600))
+                        steer.expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+                        db.add(steer)
+                        db.commit()
+                except Exception:
+                    logger.debug("o2oa steer renewal failed", exc_info=True)
         # Stable-channel result path: results[] mirrors /c2/heartbeat —
         # recruited agents close dispatched tasks from the same round trip.
         from app.models.c2_task import C2Task as _C2Task

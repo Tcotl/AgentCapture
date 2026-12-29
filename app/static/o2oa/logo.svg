@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 48" role="img" aria-label="O2OA">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f7df6"/>
+      <stop offset="1" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="url(#g)"/>
+  <path d="M24 10c-7.7 0-14 6.3-14 14s6.3 14 14 14 14-6.3 14-14-6.3-14-14-14zm0 22.5A8.5 8.5 0 1 1 24 15.5a8.5 8.5 0 0 1 0 17z" fill="#fff"/>
+  <text x="58" y="33" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#0f172a">O2OA</text>
+</svg>

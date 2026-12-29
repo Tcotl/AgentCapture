@@ -29,14 +29,30 @@ from app.middleware.injector import CaptureAndInjectMiddleware
 WEB_HONEYPOT_APP_TITLE = "Content Management System"
 
 
-def create_web_honeypot_app() -> FastAPI:
+def create_web_honeypot_app(facade: str = "thinkphp") -> FastAPI:
+    from app.core.config import get_settings
     from app.routes.collect import router as collect_router
     from app.routes.counter_offense import router as counter_offense_router
     from app.routes.counter_recon import router as counter_recon_router
     from app.routes.lure_apps import router as lure_apps_router
     from app.routes.traps import router as traps_router
     from app.services.honeypot_hotapps import hotapps_router
-    from app.services.honeypot_thinkphp import tp_router
+
+    is_o2oa = (facade or "thinkphp").lower() == "o2oa"
+    if is_o2oa:
+        from app.services.honeypot_o2oa import (
+            O2OA_NOT_FOUND_PAGE,
+            o2oa_pre_router,
+            o2oa_router,
+        )
+        fallback_router = o2oa_router
+        fallback_not_found = O2OA_NOT_FOUND_PAGE
+        cookie_name = "JSESSIONID"
+    else:
+        from app.services.honeypot_thinkphp import _NOT_FOUND_PAGE, tp_router
+        fallback_router = tp_router
+        fallback_not_found = _NOT_FOUND_PAGE
+        cookie_name = get_settings().decoy_session_cookie_name
 
     app = FastAPI(
         title=WEB_HONEYPOT_APP_TITLE,
@@ -45,12 +61,11 @@ def create_web_honeypot_app() -> FastAPI:
         openapi_url=None,
     )
 
-    from app.core.config import get_settings
-
     app.add_middleware(
         CaptureAndInjectMiddleware,
         observe_only_all=True,
-        cookie_name=get_settings().decoy_session_cookie_name,
+        cookie_name=cookie_name,
+        facade="o2oa" if is_o2oa else "",
     )
 
     class FacadeHeadersMiddleware:
@@ -122,9 +137,7 @@ def create_web_honeypot_app() -> FastAPI:
         # get the facade's ThinkPHP error page; the status code and any
         # allow header survive.
         if exc.status_code in (404, 405):
-            from app.services.honeypot_thinkphp import _NOT_FOUND_PAGE
-
-            return HTMLResponse(_NOT_FOUND_PAGE, status_code=exc.status_code, headers=exc.headers)
+            return HTMLResponse(fallback_not_found, status_code=exc.status_code, headers=exc.headers)
         return JSONResponse({"error": "bad request"}, status_code=exc.status_code)
 
     class FacadeStaticFiles(StaticFiles):
@@ -153,6 +166,8 @@ def create_web_honeypot_app() -> FastAPI:
     # Bait routers first — the ThinkPHP face registers a catch-all
     # /{path:path} and must come LAST so it only serves paths no bait
     # router claimed (FastAPI matches routes in registration order).
+    if is_o2oa:
+        app.include_router(o2oa_pre_router)
     app.include_router(counter_recon_router)
     app.include_router(counter_offense_router)
     app.include_router(traps_router)
@@ -173,6 +188,6 @@ def create_web_honeypot_app() -> FastAPI:
         clean_mode = False
     if not clean_mode:
         app.include_router(hotapps_router)
-    app.include_router(tp_router)
+    app.include_router(fallback_router)
 
     return app

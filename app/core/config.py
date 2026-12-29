@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # templates). Mirrors the PHP-session cookie a ThinkPHP facade would set;
     # reusing the management-plane name there is a single-response fingerprint.
     decoy_session_cookie_name: str = "PHPSESSID"
+    # O2OA realistic decoy facade server (separate port on the deception
+    # plane so steered O2OA traffic can land on it without changing the
+    # ThinkPHP default facade on 48777).
+    o2oa_decoy_enabled: bool = False
+    o2oa_decoy_port: int = 48778
+    o2oa_decoy_bind: str = "0.0.0.0"
     admin_session_cookie_name: str = "ach_admin"
     canary_header_name: str = "X-Request-Id"
     injector_enabled: bool = True
