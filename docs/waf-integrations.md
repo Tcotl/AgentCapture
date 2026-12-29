@@ -9,9 +9,9 @@ AgentCapture 社区版不内置 WAF 引擎，而是适配企业已经部署的 W
 - **CrowdSec**（IPS / 行为引擎）
 - **generic**（任意 WAF/网关，标准化 JSON 接入）
 
-社区版提供：适配器元数据、Edge Router / WAF / 日志转发 / 验证配置生成、WAF 日志接入、登录爆破检测、Edge steer/封禁联动、`/admin/waf-integrations` 管理页和 `scripts/waf_log_shipper.py`。
+社区版提供：适配器元数据、配置生成、WAF 日志接入、登录爆破检测、Edge steer/封禁联动、**雷池 SafeLine 原生 OpenAPI 对接**（记录轮询、封禁规则、按 IP 牵引）、`/admin/waf-integrations` 管理页和 `scripts/waf_log_shipper.py`。
 
-> Pro 的 HA/多活编排、多租户、SSO、拟真 OA 模板、SafeLine 管理 API 全量 CRUD 不在社区版范围内。
+> Pro 的 HA/多活编排、多租户、SSO、拟真 OA 模板、SafeLine 站点全量 CRUD 不在社区版范围内。
 
 ## 1. 总体架构
 
@@ -26,16 +26,20 @@ WAF logs/events -> POST /api/waf/events -> AgentCapture Event
 Edge Router -> POST /api/edge/decision -> allow/challenge/block/steer
 ```
 
-- 正常业务始终经过原 WAF；Edge 决策超时/异常默认 fail-open 到 WAF 上游。
-- WAF 日志只用于发现/画像/触发；动态分流由 Edge Router 执行。
-- 雷池开源版站点只有单 `upstream` + `location ^~ /`，因此**不要**尝试在雷池里按路径做蜜罐分流；把 Edge Router 放在雷池前面。
-- 不要手改雷池 `tengine` 生成的站点配置，它由管理面维护。
+社区版有两种执行方式：
+
+1. **适配已有 WAF/防火墙（推荐，无新增入口）**：WAF 直接对外；AgentCapture 旁路接收日志并下发策略。雷池 SafeLine 通过 OpenAPI 原生完成封禁和按 IP 牵引，不需要额外 Edge。
+2. **Edge Router 模式（可选）**：Edge 在 WAF 前做决策，适合需要让被 steer IP 完全绕过 WAF 进入蜜罐的场景；决策接口异常时 fail-open 到 WAF 上游。
+
+- 正常业务始终经过原 WAF；WAF 日志只用于发现/画像/触发。
+- 雷池开源版站点只有单 `upstream` + `location ^~ /`；封禁走 `/api/open/policy`，按 IP 透明牵引通过站点 `custom_location` 写入（SafeLine CE 9.2.7 内部接口，升级需复验）。
+- 被 steer 的 IP 仍会经过 SafeLine WAF 检测：普通登录/页面请求进入蜜罐，SQLi 等攻击请求仍会被 SafeLine 拦截。
 
 ## 2. 适配器能力矩阵
 
 | 适配器 | 类型 | 日志接入 | 配置产物 | 执行/联动 | 主要限制 |
 |---|---|---|---|---|---|
-| `safeline` | 反向代理 WAF | Syslog JSON / DetectLog JSON / `/api/open/events` | 站点/观察模式说明 + Edge Router | Edge Decision steer | CE 单 upstream，无原生 Edge API |
+| `safeline` | 反向代理 WAF | OpenAPI `/api/open/records`、Syslog JSON、DetectLog JSON、访问日志（登录失败） | 站点说明 + 原生 OpenAPI 配置 + 可选 Edge Router | **原生 OpenAPI**：`/api/open/policy` 封禁 + `custom_location` 按 IP 牵引；或 Edge Decision steer | `custom_location` 为 CE 9.2.7 内部接口；被 steer IP 仍经过 WAF 检测 |
 | `modsecurity` | SecLang WAF | JSON audit log（`SecAuditLogFormat JSON`） | SecLang + CRS 配置 | Edge Router / 连接器 | 无内置 challenge/动态上游 |
 | `coraza` | SecLang WAF | JSON/JsonLegacy/OCSF、Syslog、HTTPS | SecLang + 连接器说明 | Edge Router / 连接器 | 插件需编译期 Go 扩展 |
 | `bunkerweb` | Nginx WAF 平台 | ModSecurity JSON audit log / Lua log hook | 环境变量 + 自定义 Lua 插件示例 | Edge Router / BunkerWeb 插件 | 原生 webhook 仅 markdown 且无鉴权 |
@@ -91,17 +95,33 @@ Edge Router -> POST /api/edge/decision -> allow/challenge/block/steer
 
 ## 4. 适配器配置示例
 
-### 4.1 雷池 SafeLine
+### 4.1 雷池 SafeLine（原生适配，推荐）
 
 ```text
-Edge Router (TLS, OpenResty) -> SafeLine site (upstream = real business) -> real OA
+Internet -> SafeLine site (upstream = real business) -> real OA
+                 |  OpenAPI: records / policy / nginx_config
+                 `-> AgentCapture (control plane + honeypot)
+                        `-- steer IP -> proxy_pass honeypot (same URL/host)
 ```
 
-- 在 SafeLine 控制台为 `oa.example.com` 建站，上游保持真实业务；
-- 在 SafeLine 策略组中将登录路径的爆破规则设为观察/放行，避免 WAF 403 早于假登录；
-- 在 SafeLine 开启 Syslog JSON 或使用 `GET /api/open/events`（`X-SLCE-API-TOKEN`）；
-- 用 `scripts/waf_log_shipper.py --adapter safeline` 或直接 POST 到 `/api/waf/events`；
-- Edge Router 的 WAF 上游指向 SafeLine 入口。
+1. 在 SafeLine 控制台为 `oa.example.com` 建站，上游保持真实业务；
+2. 在 SafeLine 控制台生成 OpenAPI Token（`X-SLCE-API-TOKEN`）；
+3. 在 AgentCapture `/admin/waf-integrations` →「雷池 SafeLine 原生对接」填入管理地址、Token、站点 ID、蜜罐上游并启用；
+4. AgentCapture 后台线程会：
+   - 轮询 `GET /api/open/records` 拉取攻击记录并写入 `waf_event`；
+   - 登录失败达到阈值后创建 `edge_blocks`：
+     - `action=steer`：更新站点 `PUT /api/open/site/{id}/nginx_config` 的 `custom_location`，写入 `if ($remote_addr = "<IP>") { proxy_pass <honeypot>; }`，同一 IP 后续请求透明进入蜜罐；
+     - `action=block`：调用 `POST /api/open/policy` 创建 `src_ip eq <IP>` 的 deny 规则；
+   - 块过期/撤销后自动移除 `custom_location` 托管块和对应 policy；
+5. 登录失败 401 不会进入 SafeLine detect log，需要开启站点访问日志并把 401 行转发到 `/api/waf/events`（`scripts/waf_log_shipper.py --adapter safeline` 或自定义采集器）；
+6. 可选：如仍使用 Edge Router，参考配置生成器里的 `edge_router` 片段。
+
+注意：
+
+- `custom_location` 是 SafeLine CE 9.2.7 的内部接口，升级 SafeLine 前需复验；
+- `if ($remote_addr = ...)` 在 rewrite 阶段匹配，要求 SafeLine 直接面对客户端（前面不要有 CDN/代理）；如果前面有代理，需改为匹配真实 IP 并验证 real_ip 时机；
+- 被 steer 的 IP 仍会经过 SafeLine 的 WAF 检测：普通请求进蜜罐，SQLi 等攻击请求仍会被 SafeLine 403；
+- 如需要被 steer IP 完全绕过 WAF 进入蜜罐，使用可选的 Edge Router 模式。
 
 ### 4.2 ModSecurity / Coraza
 

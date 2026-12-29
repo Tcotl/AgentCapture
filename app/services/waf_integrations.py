@@ -55,6 +55,7 @@ _CAP_CONFIG = "config"
 _CAP_INGEST = "log_ingest"
 _CAP_BRUTE = "login_bruteforce"
 _CAP_STEER = "edge_steer"
+_CAP_ENFORCE = "native_enforce"
 
 
 @dataclass(frozen=True)
@@ -80,13 +81,13 @@ ADAPTERS: dict[str, WafAdapter] = {
         name_en="SafeLine WAF",
         kind="反向代理 WAF",
         kind_en="Reverse-proxy WAF",
-        deployment="Edge Router + SafeLine 站点（保留 SafeLine 单上游）",
-        deployment_en="Edge Router + SafeLine site (keep SafeLine's single upstream)",
-        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_STEER),
-        log_sources="Syslog JSON / DetectLog JSON / /api/open/events",
-        log_sources_en="Syslog JSON / DetectLog JSON / /api/open/events",
-        limitation="开源版站点只有单 upstream 和 location ^~ /，不支持按路径/动态分流；动态 steer 需前置 Edge Router。",
-        limitation_en="The open-source site model supports one upstream and location ^~ / only; dynamic steering needs the fronting Edge Router.",
+        deployment="SafeLine 站点直接对外 + OpenAPI（无需额外 Edge；Edge Router 可选）",
+        deployment_en="SafeLine site as the public entry + OpenAPI (no extra Edge; Edge Router optional)",
+        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_ENFORCE, _CAP_STEER),
+        log_sources="OpenAPI /api/open/records、Syslog JSON、DetectLog JSON、访问日志（登录失败）",
+        log_sources_en="OpenAPI /api/open/records, Syslog JSON, DetectLog JSON, access log (login failures)",
+        limitation="开源版站点只有单 upstream 和 location ^~ /；封禁走 /api/open/policy，按 IP 透明牵引通过站点 custom_location 写入（SafeLine CE 9.2.7 内部接口，升级需复验）；被 steer 的 IP 仍经过 WAF 检测。",
+        limitation_en="The open-source site model supports one upstream and location ^~ / only; blocking uses /api/open/policy, while per-IP transparent steering writes the site custom_location (an internal SafeLine CE 9.2.7 API, re-verify after upgrades); steered IPs still pass WAF inspection.",
     ),
     "modsecurity": WafAdapter(
         key="modsecurity",
@@ -171,12 +172,14 @@ _CAP_LABELS = {
         _CAP_INGEST: "日志接入",
         _CAP_BRUTE: "登录爆破联动",
         _CAP_STEER: "Edge steer",
+        _CAP_ENFORCE: "原生封禁/牵引",
     },
     "en": {
         _CAP_CONFIG: "Config artifacts",
         _CAP_INGEST: "Log ingest",
         _CAP_BRUTE: "Bruteforce detection",
         _CAP_STEER: "Edge steer",
+        _CAP_ENFORCE: "Native block/steer",
     },
 }
 
@@ -1094,27 +1097,48 @@ curl -s -X POST {edge_decision_url} -H "X-Node-Token: $NODE_AUTH_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{{"src_ip":"203.0.113.20","host":"{domain}","path":"/admin","method":"POST"}}'"""
 
+    native_enforcement = ""
     if adapter_key == "safeline":
-        waf_config = f"""# --- SafeLine (雷池) CE ---
+        waf_config = f"""# --- SafeLine (雷池) CE 9.2.x 原生适配 ---
 # SafeLine open-source site model: one server_name + one upstream + location ^~ /.
-# Do NOT put decoy paths into SafeLine; keep SafeLine protecting the real site
-# and let the fronting Edge Router do dynamic steering.
-# 1) In SafeLine console create site: {domain} -> upstream {business_upstream}
-#    (or keep your existing site/upstream unchanged).
-# 2) Put Edge Router in front; Edge upstream waf_upstream = SafeLine ingress ({waf_upstream}).
-# 3) In SafeLine policy group set login brute-force rule to observe/pass for
-#    {login_paths} so the fake login success is not blocked before Edge steers.
-# 4) Logs: enable Syslog JSON or query GET /api/open/events with
-#    X-SLCE-API-TOKEN; ship events to {ingest_url}.
-# 5) Do not hand-edit SafeLine-generated tengine site config; it is managed by SafeLine.
+# 推荐：SafeLine 直接作为业务入口，无需额外 OpenResty Edge。
+# 1) 在雷池控制台创建/保留站点：{domain} -> {business_upstream}
+# 2) 生成 OpenAPI Token（系统设置 -> API Token），在 AgentCapture「WAF 适配」页填入：
+#    base_url=https://<safeline>:9443, site_id=<站点 ID>, api_token=<token>
+# 3) 攻击日志：AgentCapture 轮询 GET /api/open/records（X-SLCE-API-TOKEN）
+# 4) 登录失败：SafeLine 默认不把 401 写入 detect log；开启站点访问日志并转发，
+#    或使用 scripts/waf_log_shipper.py 转发 401 到 {ingest_url}
+# 5) 封禁：AgentCapture 调 POST /api/open/policy 创建 src_ip eq <IP> 的 deny 规则
+# 6) 按 IP 透明牵引：AgentCapture 调 PUT /api/open/site/<id>/nginx_config
+#    写入 custom_location: if ($remote_addr = "<IP>") {{ proxy_pass <honeypot>; }}
+#    注意：custom_location 为 SafeLine CE 9.2.7 内部接口，升级前复验；被 steer IP 仍经过 WAF 检测。
+# 7) 可选：如仍使用 Edge Router，参考 edge_router 片段。
 """
-        log_forwarding = f"""# SafeLine: Syslog JSON (one detection event per line) or /api/open/events
-# Save each Syslog line / event JSON to a file, then ship:
-{shipper}
-# Or POST directly (adapter=safeline):
-curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
-  -H "Content-Type: application/json" \\
+        log_forwarding = f"""# 1) 攻击日志：AgentCapture 原生适配器轮询 SafeLine OpenAPI
+curl -sk -H "X-SLCE-API-TOKEN: $SAFELINE_API_TOKEN" \
+  "https://<safeline>:9443/api/open/records?page=1&page_size=100"
+# 2) 登录失败（401）访问日志 -> AgentCapture
+python3 scripts/waf_log_shipper.py --adapter safeline --file <safeline-access.log> \
+  --url {ingest_url} --token $WAF_INGEST_TOKEN
+# 3) 或直接 POST（adapter=safeline）：
+curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
   -d '{{"adapter":"safeline","events":[{{"detect_log":{{"src_ip":"203.0.113.20","host":"{domain}","url_path":"/admin","method":"POST","status_code":401,"attack_type":"暴力破解","action":"deny","rule_id":"m_rule/10001"}}}}]}}'"""
+        native_enforcement = f"""# SafeLine 原生封禁/牵引（使用 X-SLCE-API-TOKEN）
+# 1) 测试 Token 与站点：
+curl -sk -H "X-SLCE-API-TOKEN: $SAFELINE_API_TOKEN" \\
+  "https://<safeline>:9443/api/open/site/<SITE_ID>"
+# 2) 封禁 IP（custom deny policy，action=1）：
+curl -sk -X POST "https://<safeline>:9443/api/open/policy" \\
+  -H "X-SLCE-API-TOKEN: $SAFELINE_API_TOKEN" -H "Content-Type: application/json" \\
+  -d '{{"name":"agentcapture-block-203.0.113.20","is_enabled":true,"action":1,"log":true,"auth_source_ids":[],"pattern":[[{{"k":"src_ip","op":"eq","v":["203.0.113.20"],"sub_k":""}}]]}}'
+# 3) 按 IP 牵引到蜜罐（site custom_location，透明代理，URL 不变）：
+curl -sk -X PUT "https://<safeline>:9443/api/open/site/<SITE_ID>/nginx_config" \\
+  -H "X-SLCE-API-TOKEN: $SAFELINE_API_TOKEN" -H "Content-Type: application/json" \\
+  -d '{{"custom_location":["if ($remote_addr = \"203.0.113.20\") {{","    proxy_pass {honeypot_upstream};","}}"]}}'
+# 4) 解封：DELETE /api/open/policy -d '{{"id":<policy_id>}}'；steer 过期/撤销后移除 custom_location 托管块。
+# 注意：custom_location 是 SafeLine CE 9.2.7 内部接口；升级 SafeLine 后需复验。
+"""
     elif adapter_key in ("modsecurity", "coraza"):
         label = "ModSecurity v3 + OWASP CRS" if adapter_key == "modsecurity" else "Coraza"
         waf_config = f"""# --- {label} ---
@@ -1196,10 +1220,16 @@ curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{{"adapter":"generic","events":[{{"src_ip":"203.0.113.24","host":"{domain}","path":"/admin","method":"POST","status_code":401,"rule_id":"generic-bf","attack_type":"brute_force","action":"block","message":"failed login"}}]}}'"""
 
+    if not native_enforcement:
+        native_enforcement = (
+            "# This adapter enforces through its own WAF/ADC/gateway; use the "
+            "block/steer actions or Edge Decision API as documented above.\n"
+        )
     return {
         "edge_router": edge_router,
         "waf_config": waf_config,
         "log_forwarding": log_forwarding,
+        "native_enforcement": native_enforcement,
         "verify": verify,
         "adapter": adapter_key,
         "domain": domain,

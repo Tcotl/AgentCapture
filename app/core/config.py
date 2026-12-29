@@ -83,6 +83,17 @@ class Settings(BaseSettings):
     waf_lure_ttl_seconds: int = 600
     waf_lure_target: str = ""
     waf_login_paths: str = "/admin,/login,/signin,/wp-login.php,/user/login,/api/login,/oauth/token"
+    # SafeLine native adapter: OpenAPI token, site selection, detect-record
+    # polling and enforcement sync (block policies + per-IP steer locations).
+    waf_safeline_enabled: bool = False
+    waf_safeline_base_url: str = "https://127.0.0.1:9443"
+    waf_safeline_api_token: str = ""
+    waf_safeline_site_id: int = 1
+    waf_safeline_honeypot_upstream: str = ""
+    waf_safeline_poll_enabled: bool = True
+    waf_safeline_sync_enabled: bool = True
+    waf_safeline_poll_interval_seconds: int = 10
+    waf_safeline_verify_tls: bool = False
     # Internal-depth telemetry (Zeek/Suricata/NetFlow/EDR-lite ingestion).
     internal_detection_enabled: bool = True
     internal_sensor_token: str = ""  # falls back to NODE_AUTH_TOKEN when empty

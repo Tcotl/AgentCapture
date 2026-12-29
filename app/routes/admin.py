@@ -14027,6 +14027,7 @@ async def api_admin_ai_lure_test(request: Request, db: Session = Depends(get_db)
 @router.get("/admin/waf-integrations", response_class=HTMLResponse)
 def admin_waf_integrations(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
+    from app.services import safeline_integration as sl
     from app.services import waf_integrations as waf
 
     lang = current_lang()
@@ -14037,6 +14038,8 @@ def admin_waf_integrations(request: Request, db: Session = Depends(get_db)):
         "nav_base": "/admin/waf-integrations",
         "adapters": waf.list_adapters(lang),
         "settings": waf.get_waf_settings(db),
+        "safeline": sl.get_safeline_settings(db),
+        "safeline_status": sl.get_status(),
         "recent_events": waf.list_recent_waf_events(db, 20),
         "ingest_url": ingest_url,
         "login_paths_default": waf.DEFAULT_LOGIN_PATHS,
@@ -14090,6 +14093,110 @@ async def admin_waf_integrations_settings(request: Request, db: Session = Depend
     )
     saved = "WAF integration settings saved" if en else "WAF 适配设置已保存"
     return _redirect(f"/admin/waf-integrations{_qs(saved=saved)}")
+
+
+@router.post("/admin/waf-integrations/safeline/settings")
+async def admin_waf_safeline_settings(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import safeline_integration as sl
+
+    form = await request.form()
+    en = current_lang() == "en"
+    try:
+        site_id = int(str(form.get("site_id") or "1").strip())
+        interval = int(str(form.get("poll_interval_seconds") or "10").strip())
+    except ValueError:
+        msg = "site ID and poll interval must be numbers" if en else "站点 ID 与轮询间隔必须是数字"
+        return _redirect(f"/admin/waf-integrations{_qs(error=msg)}")
+    if not (1 <= site_id <= 999999 and 1 <= interval <= 300):
+        msg = "site ID or poll interval out of range" if en else "站点 ID 或轮询间隔超出范围"
+        return _redirect(f"/admin/waf-integrations{_qs(error=msg)}")
+    values = {
+        "enabled": form.get("enabled") == "on",
+        "base_url": str(form.get("base_url") or "").strip(),
+        "api_token": str(form.get("api_token") or "").strip(),
+        "clear_token": form.get("clear_token") == "on",
+        "site_id": site_id,
+        "honeypot_upstream": str(form.get("honeypot_upstream") or "").strip(),
+        "poll_enabled": form.get("poll_enabled") == "on",
+        "sync_enabled": form.get("sync_enabled") == "on",
+        "poll_interval_seconds": interval,
+        "verify_tls": form.get("verify_tls") == "on",
+    }
+    try:
+        cfg = sl.save_safeline_settings(db, values, actor=user.username)
+    except ValueError as exc:
+        return _redirect(f"/admin/waf-integrations{_qs(error=str(exc))}")
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="waf-integrations",
+        target_type="safeline-settings",
+        target_ref="safeline",
+        detail_json={
+            "enabled": cfg["enabled"],
+            "base_url": cfg["base_url"],
+            "site_id": cfg["site_id"],
+            "has_token": cfg["has_token"],
+            "poll_enabled": cfg["poll_enabled"],
+            "sync_enabled": cfg["sync_enabled"],
+            "honeypot_upstream": cfg["honeypot_upstream"],
+        },
+    )
+    saved = "SafeLine settings saved" if en else "雷池 SafeLine 设置已保存"
+    return _redirect(f"/admin/waf-integrations{_qs(saved=saved)}")
+
+
+@router.post("/api/admin/waf-integrations/safeline/test")
+async def api_admin_waf_safeline_test(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import safeline_integration as sl
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    cfg = sl.get_safeline_settings(db)
+    base_url = str(body.get("base_url") or cfg["base_url"]).strip()
+    api_token = str(body.get("api_token") or "").strip() or cfg["api_token"]
+    try:
+        site_id = int(body.get("site_id") or cfg["site_id"])
+    except (TypeError, ValueError):
+        site_id = cfg["site_id"]
+    verify_tls = bool(body.get("verify_tls", cfg["verify_tls"]))
+    try:
+        result = sl.test_connection(
+            base_url=base_url,
+            api_token=api_token,
+            site_id=site_id,
+            verify_tls=verify_tls,
+        )
+    except sl.SafeLineError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, **result, "tested_by": user.username})
+
+
+@router.post("/api/admin/waf-integrations/safeline/sync")
+async def api_admin_waf_safeline_sync(request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import safeline_integration as sl
+
+    cfg = sl.get_safeline_settings(db)
+    try:
+        poll_summary = sl.poll_safeline_records(db) if cfg["poll_enabled"] else {"ok": False, "skipped": True}
+        sync_summary = sl.reconcile_safeline(db) if cfg["sync_enabled"] else {"ok": False, "skipped": True}
+    except sl.SafeLineError as exc:
+        return JSONResponse({"ok": False, "error": str(exc), "status": sl.get_status()}, status_code=400)
+    return JSONResponse({
+        "ok": True,
+        "poll": poll_summary,
+        "sync": sync_summary,
+        "status": sl.get_status(),
+        "triggered_by": user.username,
+    })
 
 
 @router.post("/api/admin/waf-integrations/artifacts")

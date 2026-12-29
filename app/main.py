@@ -319,6 +319,11 @@ def on_startup() -> None:
         import logging
 
         logging.getLogger("retention").warning("startup retention pass failed", exc_info=True)
+    # SafeLine native adapter: poll detect records and reconcile block/steer.
+    # The worker stays dormant until enabled with a SafeLine API token.
+    from app.services.safeline_integration import start_safeline_worker
+
+    start_safeline_worker()
     # Start running honeypot services
     from sqlalchemy import select
 
