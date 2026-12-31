@@ -704,7 +704,7 @@ NAV_DESCRIPTIONS = {
     "/admin/services": "端口协议与服务型蜜罐",
     "/admin/templates": "Web 应用蜜罐模板",
     "/admin/internet-systems": "嵌入式蜜罐管理：业务系统无损接入与灰度注入",
-    "/admin/waf-integrations": "社区版 WAF 适配：雷池、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec 配置生成与日志接入",
+    "/admin/waf-integrations": "社区版 WAF 适配：雷池、SamWaf、堡塔云 BT-WAF、南墙 uuWAF、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec 配置生成与日志接入",
     "/admin/decoy-management": "蜜饵模板、分发路径与部署",
     "/admin/prompt-injection": "提示词注入模板与内容维护",
     "/admin/jsonp-templates": "JSONP 请求方法与回调模板",

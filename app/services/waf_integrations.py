@@ -13,6 +13,12 @@ that are already deployed in front of a business site:
   logs or the plugin log hook are shipped to AgentCapture.
 - CrowdSec: IPS/behavior engine; HTTP notifications carry alert JSON and a
   bouncer (or custom remediation) enforces decisions.
+- SamWaf: self-contained reverse-proxy WAF; WebLog JSON via Kafka/log file
+  (or OpenAPI log query) is shipped to AgentCapture.
+- BT-WAF (堡塔云 WAF): OpenResty/Lua reverse-proxy WAF; Syslog UDP JSON rows or
+  the signed attack-report API are shipped to AgentCapture.
+- uuWAF (南墙): Nginx/LuaJIT reverse-proxy WAF; a log_post_filter Lua plugin
+  pushes JSON events (rule_id/ip/host/url/data/req) to AgentCapture.
 - generic: any other WAF/gateway that can POST normalized JSON events.
 
 Everything in this module is intentionally dependency-light and reusable by
@@ -144,6 +150,48 @@ ADAPTERS: dict[str, WafAdapter] = {
         log_sources_en="HTTP notification / LAPI alerts",
         limitation="不是代理/WAF；需 bouncer 或自定义 remediation 执行封禁/挑战，Edge Router 负责动态 steer。",
         limitation_en="Not a proxy/WAF; a bouncer or custom remediation enforces bans/challenges, while the Edge Router handles dynamic steer.",
+    ),
+    "samwaf": WafAdapter(
+        key="samwaf",
+        name="SamWaf",
+        name_en="SamWaf",
+        kind="反向代理 WAF",
+        kind_en="Reverse-proxy WAF",
+        deployment="SamWaf 直接对外 + Kafka/日志文件 JSON；Edge Router 可选",
+        deployment_en="SamWaf as the public entry + Kafka/log-file JSON; Edge Router optional",
+        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_STEER),
+        log_sources="WebLog JSON（Kafka 日志导出、日志文件自定义 JSON 模板、OpenAPI 日志查询）",
+        log_sources_en="WebLog JSON (Kafka log export, custom JSON log-file template, OpenAPI log query)",
+        limitation="Webhook 通知模板只提供 Title/Content 等摘要变量，结构化接入应使用 Kafka 或日志文件 JSON；无内置挑战/动态上游，透明牵引由 Edge Router 完成。",
+        limitation_en="The webhook notification template only exposes summary variables such as Title/Content; use Kafka or log-file JSON for structured ingest. No built-in challenge or dynamic upstream; transparent steering is handled by the Edge Router.",
+    ),
+    "btwaf": WafAdapter(
+        key="btwaf",
+        name="堡塔云 WAF（BT-WAF）",
+        name_en="BT-WAF (aaPanel Cloud WAF)",
+        kind="OpenResty + Lua WAF",
+        kind_en="OpenResty + Lua WAF",
+        deployment="BT-WAF 直接对外 + Syslog UDP JSON / 攻击报表 API；Edge Router 可选",
+        deployment_en="BT-WAF as the public entry + Syslog UDP JSON / attack report API; Edge Router optional",
+        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_STEER),
+        log_sources="Syslog UDP JSON（totla_log 行）、/api/report/attack_report_log",
+        log_sources_en="Syslog UDP JSON (totla_log rows), /api/report/attack_report_log",
+        limitation="攻击报表 API 需要 waf_request_time/waf_request_token 签名与 IP 白名单；Syslog 为单行 JSON；透明牵引由 Edge Router 完成。",
+        limitation_en="The attack report API requires waf_request_time/waf_request_token signatures and an IP allowlist; Syslog emits one JSON object per datagram; transparent steering is handled by the Edge Router.",
+    ),
+    "uuwaf": WafAdapter(
+        key="uuwaf",
+        name="南墙 uuWAF",
+        name_en="UUSEC WAF (uuWAF)",
+        kind="Nginx + LuaJIT WAF",
+        kind_en="Nginx + LuaJIT WAF",
+        deployment="uuWAF 直接对外 + Lua 插件日志（JSONL/HTTP/Kafka）；Edge Router 可选",
+        deployment_en="uuWAF as the public entry + Lua plugin log (JSONL/HTTP/Kafka); Edge Router optional",
+        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_STEER),
+        log_sources="Lua 插件 log_post_filter JSON（rule_id/ip/host/url/data/req）",
+        log_sources_en="Lua plugin log_post_filter JSON (rule_id/ip/host/url/data/req)",
+        limitation="原生日志主要写库；结构化接入推荐自定义 log_post_filter 插件推送 JSON；透明牵引由 Edge Router 完成。",
+        limitation_en="Native logs are primarily database-backed; structured ingest should use a custom log_post_filter plugin that pushes JSON; transparent steering is handled by the Edge Router.",
     ),
     "generic": WafAdapter(
         key="generic",
@@ -387,6 +435,47 @@ def _headers_dict(value: Any) -> dict[str, str]:
     return out
 
 
+def _parse_header_string(value: Any) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in str(value or "").splitlines():
+        if ":" not in line:
+            continue
+        key, val = line.split(":", 1)
+        key = key.strip()
+        if key:
+            out[key[:80]] = val.strip()[:2048]
+    return out
+
+
+def _split_path_query(value: Any) -> tuple[str, str]:
+    text = str(value or "/").strip() or "/"
+    if "?" in text:
+        path, query = text.split("?", 1)
+        return path or "/", query
+    return text, ""
+
+
+def _parse_raw_request(value: Any) -> tuple[str, str, str, str]:
+    """Best-effort parser for a raw HTTP request captured by a WAF plugin."""
+    lines = str(value or "").splitlines()
+    method = path = host = ua = ""
+    if lines:
+        parts = lines[0].split()
+        if len(parts) >= 2:
+            method = parts[0].upper()
+            path = parts[1]
+    for line in lines[1:]:
+        if ":" not in line:
+            continue
+        key, val = line.split(":", 1)
+        key = key.strip().lower()
+        if key == "host":
+            host = val.strip()
+        elif key == "user-agent":
+            ua = val.strip()
+    return method, path, host, ua
+
+
 def _parse_raw(raw: Any) -> dict:
     if isinstance(raw, dict):
         return raw
@@ -411,11 +500,11 @@ def _normalize_action(value: Any, *, default: str = "allow") -> str:
     text = _s(value).lower()
     if not text:
         return default
-    if any(k in text for k in ("deny", "block", "drop", "reject", "ban", "403", "拦截", "阻断")):
+    if any(k in text for k in ("deny", "block", "drop", "reject", "ban", "403", "拦截", "阻断", "阻止", "封禁", "拒绝")):
         return "block"
     if any(k in text for k in ("challenge", "captcha", "验证", "挑战")):
         return "challenge"
-    if any(k in text for k in ("allow", "pass", "log", "ignore", "200", "放行")):
+    if any(k in text for k in ("allow", "pass", "log", "ignore", "200", "放行", "通过", "观察")):
         return "allow"
     return default
 
@@ -647,6 +736,109 @@ def _parse_crowdsec(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
     )
 
 
+def _parse_samwaf(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
+    d = raw
+    for wrapper in ("weblog", "web_log", "web_logs"):
+        if isinstance(raw.get(wrapper), dict):
+            d = raw[wrapper]
+            break
+    headers = _headers_dict(d.get("headers") or {})
+    if not headers:
+        headers = _parse_header_string(_first(d, "header", "req_header", "request_headers", default=""))
+    path_raw = _first(d, "url", "path", "uri", default="/")
+    path, split_query = _split_path_query(path_raw)
+    query = _first(d, "raw_query", "query", "query_string", default=split_query)
+    rule = _first(d, "rule", "rule_id", "rule_name", default="")
+    attack = _first(d, "attack_type", "attack", default=rule)
+    message = _first(d, "message", "msg", "match_detail", default=rule)
+    return _normalize_common(
+        adapter="samwaf",
+        src_ip=_first(d, "src_ip", "client_ip", "ip", "remote_addr", default=""),
+        host=_first(d, "host", "domain", default=headers.get("host", headers.get("Host", ""))),
+        path=path,
+        query=query,
+        method=_first(d, "method", default="GET"),
+        status_code=_first(d, "status_code", "status", default=0),
+        headers=headers,
+        user_agent=_first(d, "user_agent", "ua", default=headers.get("user-agent", headers.get("User-Agent", ""))),
+        rule_id=str(rule),
+        attack_type=str(attack),
+        action=_first(d, "action", "decision", default=""),
+        message=str(message),
+        timestamp=_first(d, "create_time", "timestamp", "time", "unix_add_time", default=None),
+        login_paths=login_paths,
+        explicit_login_failure=bool(d.get("login_failure") or d.get("is_login_failure")),
+    )
+
+
+def _parse_btwaf(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
+    d = _dict(raw.get("data")) or raw
+    headers = _headers_dict(d.get("headers") or {})
+    if not headers:
+        headers = _parse_header_string(_first(d, "header", "req_header", default=""))
+    path_raw = _first(d, "uri", "path", "request_uri", "url", default="/")
+    path, split_query = _split_path_query(path_raw)
+    query = _first(d, "query", "query_string", default=split_query)
+    risk = _first(d, "risk_type", "attack_type", "attack", default="")
+    rule = _first(d, "filter_rule", "rule_id", "ruleId", "rule", default="")
+    action = _first(d, "action", "decision", default="")
+    return _normalize_common(
+        adapter="btwaf",
+        src_ip=_first(d, "ip", "src_ip", "client_ip", "remote_addr", default=""),
+        host=_first(d, "server_name", "host", "domain", default=headers.get("host", headers.get("Host", ""))),
+        path=path,
+        query=query,
+        method=_first(d, "method", default="GET"),
+        status_code=_first(d, "status_code", "status", default=0),
+        headers=headers,
+        user_agent=_first(d, "user_agent", "ua", default=headers.get("user-agent", headers.get("User-Agent", ""))),
+        rule_id=str(rule),
+        attack_type=str(risk),
+        action=str(action),
+        message=str(_first(d, "message", "msg", "risk_type", default=risk)),
+        timestamp=_first(d, "time", "timestamp", "create_time", default=None),
+        login_paths=login_paths,
+        explicit_login_failure=bool(d.get("login_failure") or d.get("is_login_failure")),
+    )
+
+
+def _parse_uuwaf(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
+    d = raw
+    for wrapper in ("event", "log"):
+        if isinstance(raw.get(wrapper), dict):
+            d = raw[wrapper]
+            break
+    headers = _headers_dict(d.get("headers") or {})
+    req_method, req_path, req_host, req_ua = _parse_raw_request(_first(d, "req", "request", "raw_request", default=""))
+    path_raw = _first(d, "url", "uri", "path", "request_uri", default=req_path or "/")
+    path, split_query = _split_path_query(path_raw)
+    query = _first(d, "query", "query_string", default=split_query)
+    rule = _first(d, "rule_id", "ruleId", "rule", default="")
+    message = _first(d, "data", "message", "msg", "attack_type", default="")
+    attack = _first(d, "attack_type", "attack", default=message)
+    action = _first(d, "action", "decision", default="")
+    if not action and (rule or message):
+        action = "block"
+    return _normalize_common(
+        adapter="uuwaf",
+        src_ip=_first(d, "ip", "src_ip", "client_ip", "remote_addr", default=""),
+        host=_first(d, "host", "domain", default=req_host or headers.get("host", headers.get("Host", ""))),
+        path=path,
+        query=query,
+        method=_first(d, "method", default=req_method or "GET"),
+        status_code=_first(d, "status_code", "status", default=0),
+        headers=headers,
+        user_agent=_first(d, "user_agent", "ua", default=req_ua or headers.get("user-agent", headers.get("User-Agent", ""))),
+        rule_id=str(rule),
+        attack_type=str(attack),
+        action=str(action),
+        message=str(message),
+        timestamp=_first(d, "create_at", "create_time", "timestamp", "time", default=None),
+        login_paths=login_paths,
+        explicit_login_failure=bool(d.get("login_failure") or d.get("is_login_failure")),
+    )
+
+
 def _parse_generic(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
     headers = _headers_dict(raw.get("headers") or {})
     return _normalize_common(
@@ -684,6 +876,12 @@ def normalize_event(adapter_key: str, raw: Any, *, login_paths: tuple[str, ...] 
         return _parse_bunkerweb(data, paths)
     if adapter_key == "crowdsec":
         return _parse_crowdsec(data, paths)
+    if adapter_key == "samwaf":
+        return _parse_samwaf(data, paths)
+    if adapter_key == "btwaf":
+        return _parse_btwaf(data, paths)
+    if adapter_key == "uuwaf":
+        return _parse_uuwaf(data, paths)
     return _parse_generic(data, paths)
 
 
@@ -740,6 +938,45 @@ def sample_event(adapter_key: str) -> dict[str, Any]:
             "source": {"ip": "203.0.113.23", "cn": "CN"},
             "decisions": [{"type": "ban", "duration": "4h"}],
             "meta": {"http_path": "/admin", "http_method": "POST", "target_host": "oa.example.com"},
+        }
+    if adapter_key == "samwaf":
+        return {
+            "src_ip": "203.0.113.25",
+            "host": "oa.example.com",
+            "url": "/admin",
+            "raw_query": "",
+            "method": "POST",
+            "status_code": 401,
+            "user_agent": "curl/8.0",
+            "action": "阻止",
+            "rule": "暴力破解",
+            "risk_level": 3,
+            "create_time": "2026-01-01 00:00:00",
+            "req_uuid": "samwaf-test-001",
+        }
+    if adapter_key == "btwaf":
+        return {
+            "ip": "203.0.113.26",
+            "server_name": "oa.example.com",
+            "uri": "/admin",
+            "request_uri": "/admin",
+            "method": "POST",
+            "action": 1,
+            "risk_type": "暴力破解",
+            "filter_rule": "login-brute",
+            "time": 1767225600,
+            "user_agent": "curl/8.0",
+        }
+    if adapter_key == "uuwaf":
+        return {
+            "ip": "203.0.113.27",
+            "host": "oa.example.com",
+            "url": "/admin",
+            "data": "login brute force",
+            "rule_id": "10001",
+            "req": "POST /admin HTTP/1.1\r\nHost: oa.example.com\r\nUser-Agent: curl/8.0\r\n\r\n",
+            "country": "CN",
+            "create_at": "2026-01-01 00:00:00",
         }
     return {
         "src_ip": "203.0.113.24",
@@ -1207,6 +1444,61 @@ format: |
 curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{{"adapter":"crowdsec","events":[{{"type":"alert","scenario":"crowdsecurity/http-bf","source":{{"ip":"203.0.113.23"}},"decisions":[{{"type":"ban"}}],"meta":{{"http_path":"/admin","http_method":"POST","target_host":"{domain}"}}}}]}}'"""
+    elif adapter_key == "samwaf":
+        waf_config = f"""# --- SamWaf ---
+# 推荐：SamWaf 日志导出为 WebLog JSON（Kafka 或日志文件自定义 JSON 模板）。
+# 方式 A（推荐）：SamWaf 配置 -> Kafka 日志导出，topic 由 scripts/waf_log_shipper.py --adapter samwaf 消费。
+# 方式 B：通知渠道 -> 日志文件，自定义格式模板（示例）：
+#   {{"src_ip":"${{src_ip}}","host":"${{host}}","url":"${{url}}","raw_query":"${{raw_query}}","method":"${{method}}","status_code":${{status_code}},"user_agent":"${{user_agent}}","action":"${{action}}","rule":"${{rule}}","risk_level":${{risk_level}},"create_time":"${{create_time}}","req_uuid":"${{req_uuid}}"}}
+# 注意：通用 Webhook 通知模板只暴露 Title/Content/Time/MessageType/Severity/ServerName，不适合结构化字段。
+# 正常流量经 SamWaf；如需透明牵引到蜜罐，前置 Edge Router 使用 /api/edge/decision。
+# 登录路径观察：{regex}
+"""
+        log_forwarding = f"""# SamWaf WebLog JSON -> AgentCapture
+{shipper}
+# 或直接 POST（adapter=samwaf）：
+curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{{"adapter":"samwaf","events":[{{"src_ip":"203.0.113.25","host":"{domain}","url":"/admin","method":"POST","status_code":401,"action":"阻止","rule":"暴力破解","risk_level":3,"create_time":"2026-01-01 00:00:00"}}]}}'
+# 可选：SamWaf OpenAPI 日志查询（OpenAPI Key + 日志接口），按 create_time/req_uuid 增量拉取。"""
+    elif adapter_key == "btwaf":
+        waf_config = f"""# --- 堡塔云 WAF（BT-WAF）---
+# 方式 A（推荐）：Syslog UDP JSON：BT-WAF 设置 -> Syslog，host=<采集端>, port=<UDP 端口>
+# 每条为 totla_log JSON，字段：ip, server_name, uri, request_uri, method, action, risk_type,
+# filter_rule, user_agent, time, host, http_log_path；由 scripts/waf_log_shipper.py --adapter btwaf 转发。
+# 方式 B：攻击报表 API：POST https://<btwaf>:8379/api/report/attack_report_log
+#   需要 Header: waf_request_time、waf_request_token = md5(time + md5(api_sk))，并在 WAF API 设置里加 IP 白名单。
+# 注意：Syslog 为单行 JSON；若需透明牵引到蜜罐，前置 Edge Router 使用 /api/edge/decision。
+# 登录路径观察：{regex}
+"""
+        log_forwarding = f"""# BT-WAF Syslog JSON -> AgentCapture
+{shipper}
+# 直接 POST 示例（adapter=btwaf）：
+curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{{"adapter":"btwaf","events":[{{"ip":"203.0.113.26","server_name":"{domain}","uri":"/admin","request_uri":"/admin","method":"POST","action":1,"risk_type":"暴力破解","filter_rule":"login-brute","time":1767225600}}]}}'"""
+    elif adapter_key == "uuwaf":
+        waf_config = f"""# --- 南墙 uuWAF ---
+# 推荐：在 uuWAF 插件目录放置自定义插件，在 log_post_filter(waf) 中把攻击事件以 JSON 推送到 AgentCapture：
+# plugins/agentcapture-logger.lua（示例）:
+# local http = require "resty.http"
+# local log = require("waf.log")
+# function _M.log_post_filter(waf)
+#   if not waf.msg then return end
+#   local info = {{ rule_id = waf.rule_id, ip = waf.ip, host = waf.host, url = waf.reqUri, data = log.utf8(waf.msg), req = log.utf8(log.getReq()), create_at = ngx.localtime() }}
+#   local httpc = http.new(); httpc:set_timeout(300)
+#   httpc:request_uri("{ingest_url}", {{ method = "POST", body = log.encodeJson({{ adapter = "uuwaf", events = {{ info }} }}), headers = {{ ["Content-Type"] = "application/json", ["X-WAF-Token"] = os.getenv("WAF_INGEST_TOKEN") or "" }} }})
+# end
+# 也可使用 log.broker + Kafka 插件，或写入 JSONL 文件后由 shipper --adapter uuwaf 转发。
+# 注意：uuWAF 原生攻击日志主要写库；自定义 log_post_filter 是结构化接入点。
+# 登录路径观察：{regex}
+"""
+        log_forwarding = f"""# uuWAF Lua plugin JSON -> AgentCapture
+{shipper}
+# 直接 POST 示例（adapter=uuwaf）：
+curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{{"adapter":"uuwaf","events":[{{"ip":"203.0.113.27","host":"{domain}","url":"/admin","data":"login brute force","rule_id":"10001","req":"POST /admin HTTP/1.1\\r\\nHost: {domain}\\r\\nUser-Agent: curl/8.0\\r\\n\\r\\n","create_at":"2026-01-01 00:00:00"}}]}}'"""
     else:
         waf_config = f"""# --- Generic WAF / Gateway ---
 # The gateway must POST normalized JSON events to {ingest_url} with X-WAF-Token.

@@ -117,7 +117,7 @@ def _follow(path: Path, interval: float) -> Iterator[list[Any]]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Ship WAF events to AgentCapture /api/waf/events")
     ap.add_argument("--adapter", required=True, choices=[
-        "safeline", "modsecurity", "coraza", "bunkerweb", "crowdsec", "generic",
+        "safeline", "modsecurity", "coraza", "bunkerweb", "crowdsec", "samwaf", "btwaf", "uuwaf", "generic",
     ])
     ap.add_argument("--file", default="", help="log file to read; omit to read stdin")
     ap.add_argument("--url", default="http://127.0.0.1:4877/api/waf/events")

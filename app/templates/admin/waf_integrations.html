@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_macros.html' import page_header, metric_card, section_header, empty_state, badge with context %}
 {% block content %}
-{{ page_header('shield-alert', _('WAF 适配'), _('社区版 WAF 适配：雷池 SafeLine、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec；生成配置、接入日志并联动登录爆破诱捕。')) }}
+{{ page_header('shield-alert', _('WAF 适配'), _('社区版 WAF 适配：雷池 SafeLine、SamWaf、堡塔云 BT-WAF、南墙 uuWAF、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec；生成配置、接入日志并联动登录爆破诱捕。')) }}
 
 {% if saved %}<div class="panel page-banner success" style="margin-bottom:14px">{{ saved }}</div>{% endif %}
 {% if error %}<div class="panel page-banner error" style="margin-bottom:14px">{{ error }}</div>{% endif %}

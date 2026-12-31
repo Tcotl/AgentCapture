@@ -7,6 +7,9 @@ AgentCapture 社区版不内置 WAF 引擎，而是适配企业已经部署的 W
 - **Coraza**（SecLang 引擎，Caddy/Traefik/Envoy/Nginx 连接器）
 - **BunkerWeb**（Nginx + WAF 平台）
 - **CrowdSec**（IPS / 行为引擎）
+- **SamWaf**（自包含反向代理 WAF）
+- **堡塔云 WAF（BT-WAF）**（OpenResty + Lua WAF）
+- **南墙 uuWAF**（Nginx + LuaJIT WAF）
 - **generic**（任意 WAF/网关，标准化 JSON 接入）
 
 社区版提供：适配器元数据、配置生成、WAF 日志接入、登录爆破检测、Edge steer/封禁联动、**雷池 SafeLine 原生 OpenAPI 对接**（记录轮询、封禁规则、按 IP 牵引）、`/admin/waf-integrations` 管理页和 `scripts/waf_log_shipper.py`。
@@ -46,6 +49,9 @@ Edge Router -> POST /api/edge/decision -> allow/challenge/block/steer
 | `coraza` | SecLang WAF | JSON/JsonLegacy/OCSF、Syslog、HTTPS | SecLang + 连接器说明 | Edge Router / 连接器 | 插件需编译期 Go 扩展 |
 | `bunkerweb` | Nginx WAF 平台 | ModSecurity JSON audit log / Lua log hook | 环境变量 + 自定义 Lua 插件示例 | Edge Router / BunkerWeb 插件 | 原生 webhook 仅 markdown 且无鉴权 |
 | `crowdsec` | IPS/行为引擎 | HTTP notification / LAPI alerts | notification YAML + bouncer 说明 | bouncer / Edge Router | 不是代理/WAF，需独立执行组件 |
+| `samwaf` | 反向代理 WAF | WebLog JSON（Kafka 日志导出 / 日志文件自定义 JSON 模板 / OpenAPI 日志查询） | Kafka/日志文件 JSON 模板 + 接入命令 | Edge Router | Webhook 模板只有摘要变量；透明牵引需 Edge Router |
+| `btwaf` | OpenResty+Lua WAF | Syslog UDP JSON（totla_log 行）、`/api/report/attack_report_log` | Syslog 配置 + API 签名说明 | Edge Router | 报表 API 需签名+IP 白名单；透明牵引需 Edge Router |
+| `uuwaf` | Nginx+LuaJIT WAF | Lua 插件 `log_post_filter` JSON（rule_id/ip/host/url/data/req） | 插件示例 + 接入命令 | Edge Router | 原生日志主要写库；推荐自定义插件推送；透明牵引需 Edge Router |
 | `generic` | 通用 | 标准化 JSON | Edge Router + 通用接入 | Edge Router | 需采集器按统一字段推送 |
 
 ## 3. 日志接入 `POST /api/waf/events`
@@ -176,7 +182,67 @@ format: |
 - 使用 Nginx/OpenResty bouncer 或自定义 remediation 执行封禁/挑战；
 - Edge Router 负责按 AgentCapture 决策动态 steer。
 
-### 4.5 Edge Router（OpenResty）
+### 4.5 SamWaf
+
+SamWaf 的 WebLog 字段与 AgentCapture 归一化字段高度一致（`src_ip`、`host`、`url`、`raw_query`、`method`、`status_code`、`user_agent`、`action`、`rule`、`risk_level`、`create_time`、`req_uuid`）。推荐用 Kafka 日志导出或日志文件自定义 JSON 模板输出 WebLog JSON：
+
+```json
+{"src_ip":"${src_ip}","host":"${host}","url":"${url}","raw_query":"${raw_query}","method":"${method}","status_code":${status_code},"user_agent":"${user_agent}","action":"${action}","rule":"${rule}","risk_level":${risk_level},"create_time":"${create_time}","req_uuid":"${req_uuid}"}
+```
+
+```bash
+python3 scripts/waf_log_shipper.py --adapter samwaf --file /var/log/samwaf/weblog.jsonl \
+  --url http://ac:4877/api/waf/events --token "$WAF_INGEST_TOKEN"
+```
+
+- `action` 为 `阻止/拦截/封禁` 归一化为 `block`，`放行/通过` 归一化为 `allow`；
+- `rule`（如“SQL注入”“暴力破解”）映射为 `attack_type` 与 `message`；
+- 通用 Webhook 通知模板只暴露 `Title/Content/Time/MessageType/Severity/ServerName`，结构化接入优先 Kafka/日志文件 JSON；
+- 需要透明牵引时在 SamWaf 前置 Edge Router（正常流量到 SamWaf，`steer` 到蜜罐）。
+
+### 4.6 堡塔云 WAF（BT-WAF）
+
+BT-WAF 的 `totla_log` 行（Syslog UDP JSON）或攻击报表 API 记录包含：`ip`、`server_name`、`uri`、`request_uri`、`method`、`action`、`risk_type`、`filter_rule`、`user_agent`、`time`、`host`、`http_log_path`。
+
+1. 在 BT-WAF 设置中开启 Syslog，指向日志采集端的 UDP 端口；采集端按行读取 JSON 并转发；
+2. 或调用攻击报表 API `POST https://<btwaf>:8379/api/report/attack_report_log`（请求头 `waf_request_time`、`waf_request_token = md5(time + md5(api_sk))`，并在 WAF API 设置中配置 IP 白名单）。
+
+```bash
+python3 scripts/waf_log_shipper.py --adapter btwaf --file /var/log/btwaf/syslog.jsonl \
+  --url http://ac:4877/api/waf/events --token "$WAF_INGEST_TOKEN"
+```
+
+- `ip` -> `src_ip`，`server_name`/`host` -> `host`，`uri`/`request_uri` -> `path`/`query`；
+- `action` 数字非零或 `deny/block` -> `block`；
+- `risk_type` -> `attack_type`，`filter_rule` -> `rule_id`，`time` 保留为时间戳；
+- 透明牵引由前置 Edge Router 完成。
+
+### 4.7 南墙 uuWAF
+
+uuWAF 原生攻击日志主要写数据库；结构化接入推荐自定义 Lua 插件在 `log_post_filter(waf)` 中推送 JSON（字段：`rule_id`、`ip`、`host`、`url`、`data`、`req`、`country`、`province`、`city`、`create_at`）：
+
+```lua
+local http = require "resty.http"
+local log = require("waf.log")
+function _M.log_post_filter(waf)
+  if not waf.msg then return end
+  local info = { rule_id = waf.rule_id, ip = waf.ip, host = waf.host, url = waf.reqUri,
+                 data = log.utf8(waf.msg), req = log.utf8(log.getReq()), create_at = ngx.localtime() }
+  local httpc = http.new(); httpc:set_timeout(300)
+  httpc:request_uri("http://ac:4877/api/waf/events", {
+    method = "POST",
+    body = log.encodeJson({ adapter = "uuwaf", events = { info } }),
+    headers = { ["Content-Type"] = "application/json", ["X-WAF-Token"] = os.getenv("WAF_INGEST_TOKEN") or "" },
+  })
+end
+```
+
+- `ip` -> `src_ip`，`host` -> `host`，`url` -> `path`/`query`，`rule_id` -> `rule_id`；
+- `data`（`waf.msg`）映射为 `message`/`attack_type`；未显式提供 `action` 时按攻击事件归一化为 `block`；
+- `req` 原始 HTTP 请求用于补全 `method`/`user_agent`/`Host`；
+- 也可以把 JSON 行写入文件后使用 `scripts/waf_log_shipper.py --adapter uuwaf` 转发；透明牵引由 Edge Router 完成。
+
+### 4.8 Edge Router（OpenResty）
 
 `/admin/waf-integrations` 会生成完整配置，关键点：
 
@@ -190,7 +256,7 @@ format: |
 
 `/admin/waf-integrations`（导航：蜜罐管理 → WAF 适配）：
 
-- 5 类适配器卡片与能力/限制；
+- 适配器卡片（含雷池、SamWaf、BT-WAF、uuWAF、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec、generic）与能力/限制；
 - 配置生成器：域名、业务上游、WAF 上游、蜜罐上游、Edge Decision 地址、登录路径 → Edge Router / WAF 配置 / 日志转发 / 验证命令；
 - 日志接入与登录爆破设置（阈值、窗口、TTL、目标、登录路径、启用/自动 steer）；
 - 接入端点、鉴权头、测试事件（dry-run）、最近 WAF 事件。

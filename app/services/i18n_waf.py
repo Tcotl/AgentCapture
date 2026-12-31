@@ -2,8 +2,8 @@
 
 EN = {
     "WAF 适配": "WAF Integrations",
-    "社区版 WAF 适配：雷池 SafeLine、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec；生成配置、接入日志并联动登录爆破诱捕。": "Community WAF integrations for SafeLine, ModSecurity/CRS, Coraza, BunkerWeb and CrowdSec: generate configs, ingest logs and steer login brute force into deception.",
-    "社区版 WAF 适配：雷池、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec 配置生成与日志接入": "Community WAF integrations: SafeLine, ModSecurity/CRS, Coraza, BunkerWeb and CrowdSec config generation and log ingest",
+    "社区版 WAF 适配：雷池 SafeLine、SamWaf、堡塔云 BT-WAF、南墙 uuWAF、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec；生成配置、接入日志并联动登录爆破诱捕。": "Community WAF integrations for SafeLine, SamWaf, BT-WAF, uuWAF, ModSecurity/CRS, Coraza, BunkerWeb and CrowdSec: generate configs, ingest logs and steer login brute force into deception.",
+    "社区版 WAF 适配：雷池、SamWaf、堡塔云 BT-WAF、南墙 uuWAF、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec 配置生成与日志接入": "Community WAF integrations: SafeLine, SamWaf, BT-WAF, uuWAF, ModSecurity/CRS, Coraza, BunkerWeb and CrowdSec config generation and log ingest",
     "适配器": "Adapters",
     "社区版 WAF 适配": "Community WAF adapters",
     "日志接入": "Log ingest",
