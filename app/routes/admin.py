@@ -14031,9 +14031,16 @@ def admin_waf_integrations(request: Request, db: Session = Depends(get_db)):
     user = _require_user(request, db)
     from app.services import safeline_integration as sl
     from app.services import waf_integrations as waf
+    from app.services import waf_native as wn
 
     lang = current_lang()
     ingest_url = str(request.base_url).rstrip("/") + "/api/waf/events"
+    native_integrations = []
+    for meta in wn.list_native_adapters(lang):
+        item = dict(meta)
+        item["settings"] = wn.get_native_settings(db, meta["key"])
+        item["status"] = wn.get_native_status(meta["key"])
+        native_integrations.append(item)
     return _render(request, "admin/waf_integrations.html", {
         "title": "WAF 适配",
         "current_user": user,
@@ -14042,6 +14049,7 @@ def admin_waf_integrations(request: Request, db: Session = Depends(get_db)):
         "settings": waf.get_waf_settings(db),
         "safeline": sl.get_safeline_settings(db),
         "safeline_status": sl.get_status(),
+        "native_integrations": native_integrations,
         "recent_events": waf.list_recent_waf_events(db, 20),
         "ingest_url": ingest_url,
         "login_paths_default": waf.DEFAULT_LOGIN_PATHS,
@@ -14197,6 +14205,110 @@ async def api_admin_waf_safeline_sync(request: Request, db: Session = Depends(ge
         "poll": poll_summary,
         "sync": sync_summary,
         "status": sl.get_status(),
+        "triggered_by": user.username,
+    })
+
+
+@router.post("/admin/waf-integrations/native/{key}/settings")
+async def admin_waf_native_settings(key: str, request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import waf_native as wn
+
+    if key not in wn.NATIVE_ADAPTERS:
+        raise HTTPException(status_code=404, detail="unknown native WAF adapter")
+    form = await request.form()
+    en = current_lang() == "en"
+    try:
+        interval = int(str(form.get("poll_interval_seconds") or "10").strip())
+    except ValueError:
+        msg = "poll interval must be a number" if en else "轮询间隔必须是数字"
+        return _redirect(f"/admin/waf-integrations{_qs(error=msg)}")
+    if not (1 <= interval <= 300):
+        msg = "poll interval out of range" if en else "轮询间隔超出范围"
+        return _redirect(f"/admin/waf-integrations{_qs(error=msg)}")
+    values = {
+        "enabled": form.get("enabled") == "on",
+        "base_url": str(form.get("base_url") or "").strip(),
+        "api_token": str(form.get("api_token") or "").strip(),
+        "clear_token": form.get("clear_token") == "on",
+        "site": str(form.get("site") or "").strip(),
+        "honeypot_upstream": str(form.get("honeypot_upstream") or "").strip(),
+        "poll_enabled": form.get("poll_enabled") == "on",
+        "sync_enabled": form.get("sync_enabled") == "on",
+        "poll_interval_seconds": interval,
+        "verify_tls": form.get("verify_tls") == "on",
+    }
+    try:
+        cfg = wn.save_native_settings(db, key, values, actor=user.username)
+    except ValueError as exc:
+        return _redirect(f"/admin/waf-integrations{_qs(error=str(exc))}")
+    log_execution(
+        db,
+        actor_username=user.username,
+        action="update",
+        module="waf-integrations",
+        target_type=f"{key}-native-settings",
+        target_ref=key,
+        detail_json={
+            "enabled": cfg["enabled"],
+            "base_url": cfg["base_url"],
+            "site": cfg["site"],
+            "has_token": cfg["has_token"],
+            "poll_enabled": cfg["poll_enabled"],
+            "sync_enabled": cfg["sync_enabled"],
+            "honeypot_upstream": cfg["honeypot_upstream"],
+        },
+    )
+    saved = f"{key.upper()} native integration settings saved" if en else f"{key.upper()} 原生对接设置已保存"
+    return _redirect(f"/admin/waf-integrations{_qs(saved=saved)}")
+
+
+@router.post("/api/admin/waf-integrations/native/{key}/test")
+async def api_admin_waf_native_test(key: str, request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import waf_native as wn
+
+    if key not in wn.NATIVE_ADAPTERS:
+        return JSONResponse({"ok": False, "error": "unknown native WAF adapter"}, status_code=404)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    cfg = wn.get_native_settings(db, key)
+    base_url = str(body.get("base_url") or cfg["base_url"]).strip()
+    api_token = str(body.get("api_token") or "").strip() or cfg["api_token"]
+    site = str(body.get("site") if body.get("site") is not None else cfg["site"]).strip()
+    verify_tls = bool(body.get("verify_tls", cfg["verify_tls"]))
+    try:
+        result = wn.test_native_connection(key, base_url=base_url, api_token=api_token, site=site, verify_tls=verify_tls, db=db)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=422)
+    except wn.NativeWafError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({**result, "tested_by": user.username})
+
+
+@router.post("/api/admin/waf-integrations/native/{key}/sync")
+async def api_admin_waf_native_sync(key: str, request: Request, db: Session = Depends(get_db)):
+    user = _require_admin(request, db)
+    from app.services import waf_native as wn
+
+    if key not in wn.NATIVE_ADAPTERS:
+        return JSONResponse({"ok": False, "error": "unknown native WAF adapter"}, status_code=404)
+    cfg = wn.get_native_settings(db, key)
+    try:
+        poll_summary = wn.poll_native_records(db, key) if cfg["poll_enabled"] else {"ok": False, "skipped": True}
+        sync_summary = wn.reconcile_native(db, key) if cfg["sync_enabled"] else {"ok": False, "skipped": True}
+    except wn.NativeWafError as exc:
+        return JSONResponse({"ok": False, "error": str(exc), "status": wn.get_native_status(key)}, status_code=400)
+    return JSONResponse({
+        "ok": True,
+        "adapter": key,
+        "poll": poll_summary,
+        "sync": sync_summary,
+        "status": wn.get_native_status(key),
         "triggered_by": user.username,
     })
 

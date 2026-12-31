@@ -99,4 +99,12 @@ EN = {
     "完成": "Done",
     "失败": "Failed",
     "原生封禁/牵引": "Native block/steer",
+    "其他 WAF 原生对接": "Other native WAF integrations",
+    "通过各 WAF 原生 API 拉取攻击日志并下发封禁/牵引策略；令牌仅保存在服务端。": "Pull attack logs and push block/steer policies through each WAF's native API; tokens stay server-side.",
+    "管理地址": "Management URL",
+    "API Key / Token": "API Key / Token",
+    "启用原生对接": "Enable native integration",
+    "点击测试连接验证 API；点击立即同步拉取日志并下发策略。": "Click Test connection to validate the API; click Sync now to pull logs and push policies.",
+    "Native API": "Native API",
+
 }

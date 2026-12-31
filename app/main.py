@@ -324,6 +324,10 @@ def on_startup() -> None:
     from app.services.safeline_integration import start_safeline_worker
 
     start_safeline_worker()
+    # Native API adapters for SamWaf / BT-WAF / uuWAF (dormant until enabled).
+    from app.services.waf_native import start_native_worker
+
+    start_native_worker()
     # O2OA realistic decoy facade on its own deception-plane port (opt-in).
     if getattr(settings, "o2oa_decoy_enabled", False):
         try:

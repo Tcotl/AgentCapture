@@ -814,7 +814,7 @@ def _parse_uuwaf(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
     path, split_query = _split_path_query(path_raw)
     query = _first(d, "query", "query_string", default=split_query)
     rule = _first(d, "rule_id", "ruleId", "rule", default="")
-    message = _first(d, "data", "message", "msg", "attack_type", default="")
+    message = _first(d, "data", "exploit", "message", "msg", "attack_type", default="")
     attack = _first(d, "attack_type", "attack", default=message)
     action = _first(d, "action", "decision", default="")
     if not action and (rule or message):
@@ -833,7 +833,7 @@ def _parse_uuwaf(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
         attack_type=str(attack),
         action=str(action),
         message=str(message),
-        timestamp=_first(d, "create_at", "create_time", "timestamp", "time", default=None),
+        timestamp=_first(d, "create_at", "create_time", "updated_at", "timestamp", "time", default=None),
         login_paths=login_paths,
         explicit_login_failure=bool(d.get("login_failure") or d.get("is_login_failure")),
     )

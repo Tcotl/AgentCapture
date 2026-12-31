@@ -12,11 +12,11 @@ AgentCapture 社区版不内置 WAF 引擎，而是适配企业已经部署的 W
 - **南墙 uuWAF**（Nginx + LuaJIT WAF）
 - **generic**（任意 WAF/网关，标准化 JSON 接入）
 
-社区版提供：适配器元数据、配置生成、WAF 日志接入、登录爆破检测、Edge steer/封禁联动、**雷池 SafeLine 原生 OpenAPI 对接**（记录轮询、封禁规则、按 IP 牵引）、`/admin/waf-integrations` 管理页和 `scripts/waf_log_shipper.py`。
+社区版提供：适配器元数据、配置生成、WAF 日志接入、登录爆破检测、Edge steer/封禁联动、**原生 API 对接**（雷池 SafeLine、SamWaf、BT-WAF、uuWAF：日志拉取 + 封禁/牵引策略同步）、`/admin/waf-integrations` 管理页、一键配置脚本 `scripts/setup_waf.sh` 和 `scripts/waf_log_shipper.py`。
 
 > Pro 的 HA/多活编排、多租户、SSO、拟真 OA 模板、SafeLine 站点全量 CRUD 不在社区版范围内。
 
-> 完整部署流程（含 SafeLine 管理台映射、OpenAPI Token、访问日志、验证清单）见 [`safeline-native-deploy.md`](safeline-native-deploy.md)。
+> 完整部署流程：SafeLine 见 [`safeline-native-deploy.md`](safeline-native-deploy.md)；SamWaf / BT-WAF / uuWAF 原生 API 见 [`waf-native-deploy.md`](waf-native-deploy.md)；全部适配器一键脚本索引见 [`waf-quickstart.md`](waf-quickstart.md)。
 
 ## 1. 总体架构
 
@@ -49,9 +49,9 @@ Edge Router -> POST /api/edge/decision -> allow/challenge/block/steer
 | `coraza` | SecLang WAF | JSON/JsonLegacy/OCSF、Syslog、HTTPS | SecLang + 连接器说明 | Edge Router / 连接器 | 插件需编译期 Go 扩展 |
 | `bunkerweb` | Nginx WAF 平台 | ModSecurity JSON audit log / Lua log hook | 环境变量 + 自定义 Lua 插件示例 | Edge Router / BunkerWeb 插件 | 原生 webhook 仅 markdown 且无鉴权 |
 | `crowdsec` | IPS/行为引擎 | HTTP notification / LAPI alerts | notification YAML + bouncer 说明 | bouncer / Edge Router | 不是代理/WAF，需独立执行组件 |
-| `samwaf` | 反向代理 WAF | WebLog JSON（Kafka 日志导出 / 日志文件自定义 JSON 模板 / OpenAPI 日志查询） | Kafka/日志文件 JSON 模板 + 接入命令 | Edge Router | Webhook 模板只有摘要变量；透明牵引需 Edge Router |
-| `btwaf` | OpenResty+Lua WAF | Syslog UDP JSON（totla_log 行）、`/api/report/attack_report_log` | Syslog 配置 + API 签名说明 | Edge Router | 报表 API 需签名+IP 白名单；透明牵引需 Edge Router |
-| `uuwaf` | Nginx+LuaJIT WAF | Lua 插件 `log_post_filter` JSON（rule_id/ip/host/url/data/req） | 插件示例 + 接入命令 | Edge Router | 原生日志主要写库；推荐自定义插件推送；透明牵引需 Edge Router |
+| `samwaf` | 反向代理 WAF | 原生 OpenAPI 攻击日志 + WebLog JSON（Kafka/日志文件） | Kafka/日志文件 JSON 模板 + 接入命令 | **原生 API 封禁**（IP 黑名单）；steer 降级封禁；Edge Router 透明牵引 | Webhook 模板只有摘要变量；无按 IP 上游重写接口 |
+| `btwaf` | OpenResty+Lua WAF | 原生签名 API `/api/report/attack_report_log`、Syslog UDP JSON | Syslog 配置 + API 签名说明 | **原生 API 封禁**（IP 黑名单）+ 自定义规则 302 牵引；Edge Router 透明牵引 | 报表 API 需签名+IP 白名单；302 会改变 URL |
+| `uuwaf` | Nginx+LuaJIT WAF | 原生 REST API `/api/v1/logs`、Lua 插件 `log_post_filter` JSON | 插件示例 + 接入命令 | **原生 API 托管 Lua 规则**（403 封禁 / 302 牵引）；Edge Router 透明牵引 | 302 会改变 URL；托管规则名固定 `agentcapture-native` |
 | `generic` | 通用 | 标准化 JSON | Edge Router + 通用接入 | Edge Router | 需采集器按统一字段推送 |
 
 ## 3. 日志接入 `POST /api/waf/events`
@@ -257,6 +257,8 @@ end
 `/admin/waf-integrations`（导航：蜜罐管理 → WAF 适配）：
 
 - 适配器卡片（含雷池、SamWaf、BT-WAF、uuWAF、ModSecurity/CRS、Coraza、BunkerWeb、CrowdSec、generic）与能力/限制；
+- 原生 API 对接面板：雷池 SafeLine、SamWaf、BT-WAF、uuWAF（地址/站点/Token/蜜罐上游/轮询/同步/测试连接/立即同步）；
+- 一键配置脚本：`scripts/setup_waf.sh`（见 [`waf-quickstart.md`](waf-quickstart.md)）；
 - 配置生成器：域名、业务上游、WAF 上游、蜜罐上游、Edge Decision 地址、登录路径 → Edge Router / WAF 配置 / 日志转发 / 验证命令；
 - 日志接入与登录爆破设置（阈值、窗口、TTL、目标、登录路径、启用/自动 steer）；
 - 接入端点、鉴权头、测试事件（dry-run）、最近 WAF 事件。

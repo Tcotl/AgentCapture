@@ -100,6 +100,53 @@
   <pre class="waf-pre" id="safeline-action-result" style="margin-top:10px;max-height:220px">{{ _('点击「测试连接」验证 SafeLine OpenAPI Token 与站点；点击「立即同步」拉取记录并下发当前封禁/牵引策略。') }}</pre>
 </section>
 
+<section class="panel" style="margin-bottom:16px">
+  {{ section_header(_('其他 WAF 原生对接'), _('通过各 WAF 原生 API 拉取攻击日志并下发封禁/牵引策略；令牌仅保存在服务端。')) }}
+  {% for n in native_integrations %}
+  <div class="panel" style="margin-bottom:12px;padding:14px 16px">
+    <div class="waf-card-head">
+      <strong>{{ n.name }}</strong>
+      {{ badge('Native API', 'info') }}
+    </div>
+    <p class="waf-muted" style="margin-top:6px">{{ n.note }}</p>
+    <form method="post" action="/admin/waf-integrations/native/{{ n.key }}/settings" class="stack" style="margin-top:10px">
+      <div class="waf-form-grid">
+        <label class="field-label"><span>{{ _('管理地址') }}</span>
+          <input name="base_url" value="{{ n.settings.base_url }}" placeholder="{{ n.base_url_placeholder }}">
+        </label>
+        <label class="field-label"><span>{{ _('API Key / Token') }}</span>
+          <input type="password" name="api_token" value="" placeholder="{{ _('已配置，留空保持不变') if n.settings.has_token else n.token_placeholder }}" autocomplete="new-password">
+        </label>
+        <label class="field-label"><span>{{ n.site_label }}</span>
+          <input name="site" value="{{ n.settings.site }}" placeholder="{{ n.site_label }}">
+        </label>
+        <label class="field-label"><span>{{ _('蜜罐上游') }}</span>
+          <input name="honeypot_upstream" value="{{ n.settings.honeypot_upstream }}" placeholder="http://127.0.0.1:80">
+        </label>
+        <label class="field-label"><span>{{ _('轮询间隔（秒）') }}</span>
+          <input type="number" name="poll_interval_seconds" min="1" max="300" value="{{ n.settings.poll_interval_seconds }}">
+        </label>
+      </div>
+      <div class="waf-actions" style="gap:14px">
+        <label class="waf-check"><input type="checkbox" name="enabled" {% if n.settings.enabled %}checked{% endif %}> {{ _('启用原生对接') }}</label>
+        <label class="waf-check"><input type="checkbox" name="poll_enabled" {% if n.settings.poll_enabled %}checked{% endif %}> {{ _('轮询攻击记录') }}</label>
+        <label class="waf-check"><input type="checkbox" name="sync_enabled" {% if n.settings.sync_enabled %}checked{% endif %}> {{ _('同步封禁 / 牵引策略') }}</label>
+        <label class="waf-check"><input type="checkbox" name="verify_tls" {% if n.settings.verify_tls %}checked{% endif %}> {{ _('校验 TLS 证书') }}</label>
+        {% if n.settings.has_token %}<label class="waf-check"><input type="checkbox" name="clear_token"> {{ _('清除已保存 Token') }}</label>{% endif %}
+      </div>
+      <div class="waf-actions">
+        <button type="submit" class="primary">{{ _('保存设置') }}</button>
+        <button type="button" class="secondary btn-sm" data-native-test="{{ n.key }}">{{ _('测试连接') }}</button>
+        <button type="button" class="secondary btn-sm" data-native-sync="{{ n.key }}">{{ _('立即同步') }}</button>
+        <span class="waf-small" id="native-status-{{ n.key }}"></span>
+      </div>
+    </form>
+    {% if n.status.get('last_error') %}<p class="waf-warn" style="margin-top:8px">{{ _('最近错误：') }}{{ n.status.get('last_error') }}</p>{% endif %}
+    <pre class="waf-pre" id="native-result-{{ n.key }}" style="margin-top:10px;max-height:220px">{{ _('点击测试连接验证 API；点击立即同步拉取日志并下发策略。') }}</pre>
+  </div>
+  {% endfor %}
+</section>
+
 <div class="waf-two">
   <section class="panel">
     {{ section_header(_('接入配置生成'), _('生成 Edge Router、WAF 配置、日志转发和验证命令；不修改业务服务器。')) }}
@@ -366,6 +413,31 @@
         });
     });
   }
+
+  document.querySelectorAll('[data-native-test], [data-native-sync]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.getAttribute('data-native-test') || btn.getAttribute('data-native-sync');
+      var isSync = btn.hasAttribute('data-native-sync');
+      var statusEl = document.getElementById('native-status-' + key);
+      var resultEl = document.getElementById('native-result-' + key);
+      btn.disabled = true;
+      if (statusEl) statusEl.textContent = isSync ? I18N.safelineSyncing : I18N.safelineTesting;
+      fetch('/api/admin/waf-integrations/native/' + key + (isSync ? '/sync' : '/test'), {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({})
+      }).then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d || {}}; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          if (statusEl) statusEl.textContent = (res.ok && res.d.ok) ? I18N.safelineDone : I18N.safelineFailed;
+          if (resultEl) resultEl.textContent = JSON.stringify(res.d, null, 2);
+        })
+        .catch(function () {
+          btn.disabled = false;
+          if (statusEl) statusEl.textContent = I18N.networkError;
+        });
+    });
+  });
 
   var slTestBtn = document.getElementById('safeline-test-btn');
   var slSyncBtn = document.getElementById('safeline-sync-btn');
