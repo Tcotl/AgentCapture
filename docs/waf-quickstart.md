@@ -8,6 +8,8 @@ AgentCapture 社区版支持以下 WAF/网关。原生 API 适配器可直接拉
 | `samwaf` | 原生 OpenAPI：攻击日志、IP 黑名单；steer 降级封禁（透明牵引用 Edge Router） | [`waf-native-deploy.md`](waf-native-deploy.md#1-samwaf-原生对接) | `./scripts/setup_waf.sh --adapter samwaf --base-url http://<samwaf>:26666 --site oa.example.com --api-token "$SAMWAF_KEY" --honeypot-upstream http://<honeypot>:48778` |
 | `btwaf` | 原生签名 API：拦截日志、IP 黑名单、自定义规则 302 牵引 | [`waf-native-deploy.md`](waf-native-deploy.md#2-堡塔云-wafbt-waf原生对接) | `./scripts/setup_waf.sh --adapter btwaf --base-url https://<btwaf>:8379 --site oa.example.com --api-token "$BTWAF_API_SK" --honeypot-upstream http://<honeypot>:48778` |
 | `uuwaf` | 原生 REST API：攻击日志、托管 Lua 规则（403/302 牵引） | [`waf-native-deploy.md`](waf-native-deploy.md#3-南墙-uuwaf-原生对接) | `./scripts/setup_waf.sh --adapter uuwaf --base-url https://<uuwaf>:4443 --site oa.example.com --api-token "$UUWAF_API_TOKEN" --honeypot-upstream http://<honeypot>:48778` |
+| `sangfor_ad` | 深信服 AD REST API（`/api/ad/v3`）：ACL 封禁 + 按源 IP 的 DNAT 牵引；日志走 Syslog | [`waf-native-deploy.md`](waf-native-deploy.md#4-深信服-ad-应用交付负载均衡原生对接) | `./scripts/setup_waf.sh --adapter sangfor_ad --base-url https://<ad>:443 --username admin --password "$AD_PASSWORD" --site WAN_1 --honeypot-upstream http://<honeypot>:48778` |
+| `sangfor_af` | 深信服 AF REST API（`/api/v1/namespaces/{ns}`）：黑白名单封禁；steer 降级封禁；日志走 Syslog | [`waf-native-deploy.md`](waf-native-deploy.md#5-深信服-af-下一代防火墙原生对接) | `./scripts/setup_waf.sh --adapter sangfor_af --base-url https://<af>:443 --username admin --password "$AF_PASSWORD" --site public --honeypot-upstream http://<honeypot>:48778` |
 | `modsecurity` | JSON audit log → `/api/waf/events`；Edge Router 做 steer | [`waf-integrations.md`](waf-integrations.md#42-modsecurity--coraza) | `./scripts/setup_waf.sh --adapter modsecurity --domain oa.example.com --business-upstream http://<business>:80 --waf-upstream https://<waf>:443 --honeypot-upstream http://<honeypot>:48777` |
 | `coraza` | JSON/OCSF audit log 或连接器日志；Edge Router 做 steer | [`waf-integrations.md`](waf-integrations.md#42-modsecurity--coraza) | `./scripts/setup_waf.sh --adapter coraza --domain oa.example.com --business-upstream http://<business>:80 --waf-upstream https://<waf>:443 --honeypot-upstream http://<honeypot>:48777` |
 | `bunkerweb` | ModSecurity JSON audit log 或自定义 Lua 插件；Edge Router 做 steer | [`waf-integrations.md`](waf-integrations.md#43-bunkerweb) | `./scripts/setup_waf.sh --adapter bunkerweb --domain oa.example.com --business-upstream http://<business>:80 --waf-upstream https://<waf>:443 --honeypot-upstream http://<honeypot>:48777` |
@@ -36,11 +38,12 @@ AgentCapture 社区版支持以下 WAF/网关。原生 API 适配器可直接拉
 
 常用参数：
 
-- `--adapter`：`safeline|samwaf|btwaf|uuwaf|modsecurity|coraza|bunkerweb|crowdsec|generic`
+- `--adapter`：`safeline|samwaf|btwaf|uuwaf|sangfor_ad|sangfor_af|modsecurity|coraza|bunkerweb|crowdsec|generic`
 - `--ac-url`：AgentCapture 地址，默认 `http://127.0.0.1:4877`
 - `--console-path`：控制台安全路径（默认自动探测 `/ac-ops`、`/agentcapture`）
 - `--admin-user` / `--admin-password`：管理员凭据（也可用环境变量 `ADMIN_USER`/`ADMIN_PASSWORD`，未提供时提示输入）
-- `--base-url` / `--site` / `--api-token`：原生 WAF 管理地址、站点标识、API Token/Key
+- `--base-url` / `--site` / `--api-token`：原生 WAF/设备管理地址、站点标识（AD 为入接口链路、AF 为命名空间）、API Token/Key（深信服 AD/AF 可选）
+- `--username` / `--password`：深信服 AD/AF 管理账号与密码（二选一与 API Token 配合）
 - `--honeypot-upstream`：蜜罐上游
 - `--domain` / `--business-upstream` / `--waf-upstream`：配置产物所需业务参数
 - `--poll-interval`、`--threshold`、`--window`、`--ttl`：轮询与登录爆破联动参数

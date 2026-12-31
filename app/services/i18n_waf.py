@@ -106,5 +106,9 @@ EN = {
     "启用原生对接": "Enable native integration",
     "点击测试连接验证 API；点击立即同步拉取日志并下发策略。": "Click Test connection to validate the API; click Sync now to pull logs and push policies.",
     "Native API": "Native API",
+    "管理账号": "Admin username",
+    "管理密码": "Admin password",
+    "清除已保存密码": "Clear saved password",
+    "可选": "optional",
 
 }

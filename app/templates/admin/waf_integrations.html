@@ -114,7 +114,15 @@
         <label class="field-label"><span>{{ _('管理地址') }}</span>
           <input name="base_url" value="{{ n.settings.base_url }}" placeholder="{{ n.base_url_placeholder }}">
         </label>
-        <label class="field-label"><span>{{ _('API Key / Token') }}</span>
+        {% if n.supports_password %}
+        <label class="field-label"><span>{{ _('管理账号') }}</span>
+          <input name="username" value="{{ n.settings.username }}" placeholder="{{ n.username_label }}" autocomplete="username">
+        </label>
+        <label class="field-label"><span>{{ _('管理密码') }}</span>
+          <input type="password" name="password" value="" placeholder="{{ _('已配置，留空保持不变') if n.settings.has_password else n.password_label }}" autocomplete="new-password">
+        </label>
+        {% endif %}
+        <label class="field-label"><span>{{ _('API Key / Token') }}{% if n.supports_password %}（{{ _('可选') }}）{% endif %}</span>
           <input type="password" name="api_token" value="" placeholder="{{ _('已配置，留空保持不变') if n.settings.has_token else n.token_placeholder }}" autocomplete="new-password">
         </label>
         <label class="field-label"><span>{{ n.site_label }}</span>
@@ -133,6 +141,7 @@
         <label class="waf-check"><input type="checkbox" name="sync_enabled" {% if n.settings.sync_enabled %}checked{% endif %}> {{ _('同步封禁 / 牵引策略') }}</label>
         <label class="waf-check"><input type="checkbox" name="verify_tls" {% if n.settings.verify_tls %}checked{% endif %}> {{ _('校验 TLS 证书') }}</label>
         {% if n.settings.has_token %}<label class="waf-check"><input type="checkbox" name="clear_token"> {{ _('清除已保存 Token') }}</label>{% endif %}
+        {% if n.settings.has_password %}<label class="waf-check"><input type="checkbox" name="clear_password"> {{ _('清除已保存密码') }}</label>{% endif %}
       </div>
       <div class="waf-actions">
         <button type="submit" class="primary">{{ _('保存设置') }}</button>

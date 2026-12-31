@@ -14237,7 +14237,12 @@ async def admin_waf_native_settings(key: str, request: Request, db: Session = De
         "sync_enabled": form.get("sync_enabled") == "on",
         "poll_interval_seconds": interval,
         "verify_tls": form.get("verify_tls") == "on",
+        "clear_password": form.get("clear_password") == "on",
     }
+    if "username" in form:
+        values["username"] = str(form.get("username") or "").strip()
+    if "password" in form:
+        values["password"] = str(form.get("password") or "").strip()
     try:
         cfg = wn.save_native_settings(db, key, values, actor=user.username)
     except ValueError as exc:
@@ -14254,6 +14259,8 @@ async def admin_waf_native_settings(key: str, request: Request, db: Session = De
             "base_url": cfg["base_url"],
             "site": cfg["site"],
             "has_token": cfg["has_token"],
+            "username": cfg.get("username", ""),
+            "has_password": cfg.get("has_password", False),
             "poll_enabled": cfg["poll_enabled"],
             "sync_enabled": cfg["sync_enabled"],
             "honeypot_upstream": cfg["honeypot_upstream"],
@@ -14280,9 +14287,20 @@ async def api_admin_waf_native_test(key: str, request: Request, db: Session = De
     base_url = str(body.get("base_url") or cfg["base_url"]).strip()
     api_token = str(body.get("api_token") or "").strip() or cfg["api_token"]
     site = str(body.get("site") if body.get("site") is not None else cfg["site"]).strip()
+    username = str(body.get("username") or "").strip() or cfg.get("username", "")
+    password = str(body.get("password") or "").strip() or cfg.get("password", "")
     verify_tls = bool(body.get("verify_tls", cfg["verify_tls"]))
     try:
-        result = wn.test_native_connection(key, base_url=base_url, api_token=api_token, site=site, verify_tls=verify_tls, db=db)
+        result = wn.test_native_connection(
+            key,
+            base_url=base_url,
+            api_token=api_token,
+            site=site,
+            username=username,
+            password=password,
+            verify_tls=verify_tls,
+            db=db,
+        )
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=422)
     except wn.NativeWafError as exc:

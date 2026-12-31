@@ -13,9 +13,16 @@ Examples:
       --business-upstream http://10.0.0.30:80 --waf-upstream https://10.0.0.10:443 \
       --honeypot-upstream http://10.0.0.20:48777
 
+  python3 scripts/waf_onboard.py --adapter sangfor_ad --base-url https://10.0.0.10 \
+      --username admin --password "$AD_PASSWORD" --honeypot-upstream http://10.0.0.20:48778
+
+  python3 scripts/waf_onboard.py --adapter sangfor_af --base-url https://10.0.0.11 \
+      --username admin --password "$AF_PASSWORD" --site public
+
 Without flags, the script prompts interactively. It logs in to the AgentCapture
-console, saves the native adapter settings (for SafeLine/SamWaf/BT-WAF/uuWAF),
-runs test + sync, and writes generated config artifacts to --output-dir.
+console, saves the native adapter settings (for SafeLine/SamWaf/BT-WAF/uuWAF/
+Sangfor AD/Sangfor AF), runs test + sync, and writes generated config artifacts
+to --output-dir.
 """
 from __future__ import annotations
 
@@ -58,6 +65,22 @@ NATIVE = {
         "site_label": "站点域名（可选）",
         "site_default": "oa.example.com",
         "token_label": "uuWAF Api-Token",
+    },
+    "sangfor_ad": {
+        "name": "深信服 AD 应用交付（负载均衡）",
+        "base_placeholder": "https://127.0.0.1",
+        "site_label": "入接口链路（可选，逗号分隔；默认 ALL）",
+        "site_default": "",
+        "token_label": "API Token（可选）",
+        "needs_password": True,
+    },
+    "sangfor_af": {
+        "name": "深信服 AF 下一代防火墙",
+        "base_placeholder": "https://127.0.0.1",
+        "site_label": "命名空间（默认 public）",
+        "site_default": "public",
+        "token_label": "会话 Token（可选）",
+        "needs_password": True,
     },
 }
 LOG_ADAPTERS = {
@@ -161,8 +184,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--admin-user", default=os.environ.get("ADMIN_USER", "admin"))
     ap.add_argument("--admin-password", default=os.environ.get("ADMIN_PASSWORD", ""))
     ap.add_argument("--base-url", default="", help="WAF management URL")
-    ap.add_argument("--site", default="", help="site id / host_code / domain")
-    ap.add_argument("--api-token", default="", help="WAF API token/key")
+    ap.add_argument("--site", default="", help="site id / host_code / domain / namespace / inbound links")
+    ap.add_argument("--api-token", default="", help="WAF API token/key (optional for Sangfor AD/AF)")
+    ap.add_argument("--username", default="", help="management username (Sangfor AD/AF)")
+    ap.add_argument("--password", default="", help="management password (Sangfor AD/AF)")
     ap.add_argument("--honeypot-upstream", default="")
     ap.add_argument("--domain", default="oa.example.com")
     ap.add_argument("--business-upstream", default="http://10.0.0.30:80")
@@ -203,7 +228,14 @@ def main(argv: list[str] | None = None) -> int:
                 args.base_url = ask(f"{meta['name']} 管理地址", meta["base_placeholder"])
             if not args.site:
                 args.site = ask(meta["site_label"], meta["site_default"])
-            if not args.api_token:
+            if meta.get("needs_password"):
+                if not args.username:
+                    args.username = ask("管理账号", "admin")
+                if not args.password:
+                    args.password = ask("管理密码", secret=True)
+                if not args.api_token:
+                    args.api_token = ask("API Token（可选，留空使用账号密码登录）", secret=True)
+            elif not args.api_token:
                 args.api_token = ask(meta["token_label"], secret=True)
             if not args.honeypot_upstream:
                 args.honeypot_upstream = ask("蜜罐上游（AgentCapture 欺骗面）", "http://127.0.0.1:48777")
@@ -243,11 +275,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{'ok' if code == 200 and result.get('ok') else 'warn'}] 立即同步: {json.dumps(result, ensure_ascii=False)[:800]}")
         else:
             fields = {
-                "enabled": "on", "poll_enabled": "on", "sync_enabled": "on",
+                "enabled": "on", "sync_enabled": "on",
                 "base_url": args.base_url, "api_token": args.api_token,
                 "site": args.site, "honeypot_upstream": args.honeypot_upstream,
                 "poll_interval_seconds": str(args.poll_interval),
             }
+            if meta.get("needs_password"):
+                fields["username"] = args.username
+                fields["password"] = args.password
+            else:
+                fields["poll_enabled"] = "on"
             if args.verify_tls:
                 fields["verify_tls"] = "on"
             code, body = con.form_post(f"/admin/waf-integrations/native/{adapter}/settings", fields)

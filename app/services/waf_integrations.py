@@ -193,6 +193,34 @@ ADAPTERS: dict[str, WafAdapter] = {
         limitation="原生日志主要写库；结构化接入推荐自定义 log_post_filter 插件推送 JSON；透明牵引由 Edge Router 完成。",
         limitation_en="Native logs are primarily database-backed; structured ingest should use a custom log_post_filter plugin that pushes JSON; transparent steering is handled by the Edge Router.",
     ),
+    "sangfor_ad": WafAdapter(
+        key="sangfor_ad",
+        name="深信服 AD 应用交付（负载均衡）",
+        name_en="Sangfor AD (Application Delivery)",
+        kind="负载均衡 / ADC",
+        kind_en="Load balancer / ADC",
+        deployment="AD 直接对外 + 原生 REST API（/api/ad/v3）；日志经 Syslog 转发；Edge Router 可选",
+        deployment_en="AD as the public entry + native REST API (/api/ad/v3); logs via Syslog; Edge Router optional",
+        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_ENFORCE, _CAP_STEER),
+        log_sources="Syslog（服务/告警日志，经 scripts/waf_log_shipper.py）；原生 API 不提供攻击日志查询",
+        log_sources_en="Syslog (service/alert logs via scripts/waf_log_shipper.py); the native API does not expose attack-log queries",
+        limitation="按源 IP 的 DNAT 牵引（保留原始 URL/Host）与 ACL 封禁依赖 AD 7.x REST API 与账号权限；日志需 Syslog 转发，适配器不轮询攻击日志。",
+        limitation_en="Per-source-IP DNAT steering (preserving original URL/Host) and ACL blocking depend on the AD 7.x REST API and account permissions; logs require Syslog forwarding and the adapter does not poll attack logs.",
+    ),
+    "sangfor_af": WafAdapter(
+        key="sangfor_af",
+        name="深信服 AF 下一代防火墙",
+        name_en="Sangfor AF Next-Generation Firewall",
+        kind="下一代防火墙",
+        kind_en="Next-generation firewall",
+        deployment="AF 直接对外 + 原生 REST API（/api/v1/namespaces/{namespace}）；日志经 Syslog 转发；Edge Router 可选",
+        deployment_en="AF as the public entry + native REST API (/api/v1/namespaces/{namespace}); logs via Syslog; Edge Router optional",
+        capabilities=(_CAP_CONFIG, _CAP_INGEST, _CAP_BRUTE, _CAP_ENFORCE, _CAP_STEER),
+        log_sources="Syslog（防火墙日志，经 scripts/waf_log_shipper.py）；原生 API 不提供攻击日志查询",
+        log_sources_en="Syslog (firewall logs via scripts/waf_log_shipper.py); the native API does not expose attack-log queries",
+        limitation="原生封禁走黑白名单（描述前缀 agentcapture:），无按源 IP 透明牵引接口，steer 条目降级为封禁（透明牵引由 AD / Edge Router 完成）；日志需 Syslog 转发，适配器不轮询攻击日志。",
+        limitation_en="Native blocking uses the IP blacklist (description prefix agentcapture:); there is no per-source-IP transparent steering API, so steer entries fall back to blocks (use AD or the Edge Router for transparent steering); logs require Syslog forwarding and the adapter does not poll attack logs.",
+    ),
     "generic": WafAdapter(
         key="generic",
         name="通用 WAF / 网关",
@@ -839,6 +867,54 @@ def _parse_uuwaf(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
     )
 
 
+def _parse_sangfor_common(adapter: str, raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
+    """Parse Sangfor AF/AD syslog JSON or CEF/key-value lines."""
+    d = raw
+    for wrapper in ("event", "log", "data"):
+        if isinstance(raw.get(wrapper), dict):
+            d = raw[wrapper]
+            break
+    fields = dict(d)
+    text = str(fields.get("message") or raw.get("message") or "")
+    if text and not any(k in fields for k in ("src_ip", "srcIP", "sip", "source_ip", "client_ip", "ip")):
+        for key, value in re.findall(r"([A-Za-z_][A-Za-z0-9_.-]*)=(\"[^\"]*\"|'[^']*'|\S+)", text):
+            fields.setdefault(key, value.strip("\"'"))
+    headers = _headers_dict(fields.get("headers") or {})
+    path_raw = _first(fields, "url", "uri", "path", "request_url", "http_url", "request_uri", "request", default="/")
+    path, split_query = _split_path_query(path_raw)
+    query = _first(fields, "query", "query_string", "raw_query", default=split_query)
+    rule = _first(fields, "rule_id", "ruleId", "rule", "sid", "signature", "module", "cs1", default="")
+    attack = _first(fields, "attack_type", "attack", "threat", "category", "event_type", default="")
+    action = _first(fields, "action", "act", "decision", default="")
+    message = _first(fields, "msg", "reason", "detail", "description", "message", default="")
+    return _normalize_common(
+        adapter=adapter,
+        src_ip=_first(fields, "src_ip", "srcIP", "sip", "source_ip", "client_ip", "src", "ip", default=""),
+        host=_first(fields, "host", "domain", "dhost", "server_name", "vhost", "vs_name", default=headers.get("host", headers.get("Host", ""))),
+        path=path,
+        query=query,
+        method=_first(fields, "method", "request_method", "requestMethod", default="GET"),
+        status_code=_first(fields, "status_code", "status", default=0),
+        headers=headers,
+        user_agent=_first(fields, "user_agent", "ua", "requestClientApplication", default=headers.get("user-agent", headers.get("User-Agent", ""))),
+        rule_id=str(rule),
+        attack_type=str(attack),
+        action=str(action),
+        message=str(message),
+        timestamp=_first(fields, "timestamp", "time", "rt", "start", "create_time", "create_at", default=None),
+        login_paths=login_paths,
+        explicit_login_failure=bool(fields.get("login_failure") or fields.get("is_login_failure")),
+    )
+
+
+def _parse_sangfor_ad(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
+    return _parse_sangfor_common("sangfor_ad", raw, login_paths)
+
+
+def _parse_sangfor_af(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
+    return _parse_sangfor_common("sangfor_af", raw, login_paths)
+
+
 def _parse_generic(raw: dict, login_paths: tuple[str, ...]) -> dict[str, Any]:
     headers = _headers_dict(raw.get("headers") or {})
     return _normalize_common(
@@ -882,6 +958,10 @@ def normalize_event(adapter_key: str, raw: Any, *, login_paths: tuple[str, ...] 
         return _parse_btwaf(data, paths)
     if adapter_key == "uuwaf":
         return _parse_uuwaf(data, paths)
+    if adapter_key == "sangfor_ad":
+        return _parse_sangfor_ad(data, paths)
+    if adapter_key == "sangfor_af":
+        return _parse_sangfor_af(data, paths)
     return _parse_generic(data, paths)
 
 
@@ -977,6 +1057,32 @@ def sample_event(adapter_key: str) -> dict[str, Any]:
             "req": "POST /admin HTTP/1.1\r\nHost: oa.example.com\r\nUser-Agent: curl/8.0\r\n\r\n",
             "country": "CN",
             "create_at": "2026-01-01 00:00:00",
+        }
+    if adapter_key == "sangfor_ad":
+        return {
+            "src_ip": "203.0.113.30",
+            "host": "oa.example.com",
+            "url": "/admin",
+            "method": "POST",
+            "status_code": 401,
+            "rule_id": "ad-login-fail",
+            "attack_type": "brute_force",
+            "action": "block",
+            "message": "login failure",
+            "timestamp": "2026-01-01 00:00:00",
+        }
+    if adapter_key == "sangfor_af":
+        return {
+            "src_ip": "203.0.113.31",
+            "host": "oa.example.com",
+            "url": "/admin",
+            "method": "POST",
+            "status_code": 401,
+            "rule_id": "af-brute",
+            "attack_type": "brute_force",
+            "action": "block",
+            "message": "login failure",
+            "timestamp": "2026-01-01 00:00:00",
         }
     return {
         "src_ip": "203.0.113.24",
@@ -1499,6 +1605,64 @@ curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
 curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{{"adapter":"uuwaf","events":[{{"ip":"203.0.113.27","host":"{domain}","url":"/admin","data":"login brute force","rule_id":"10001","req":"POST /admin HTTP/1.1\\r\\nHost: {domain}\\r\\nUser-Agent: curl/8.0\\r\\n\\r\\n","create_at":"2026-01-01 00:00:00"}}]}}'"""
+    elif adapter_key == "sangfor_ad":
+        waf_config = f"""# --- 深信服 AD 应用交付（负载均衡）---
+# 管理 API：https://<AD 管理地址>/api/ad/v3
+# 认证：POST /api/ad/v3/login {{"username":"<账号>","password":"<密码>"}} → Set-Cookie: session_id=...
+#      或 Header: x-token-sangforad: <token>
+# 登录路径观察：{regex}
+# 日志：在 AD 系统设置 -> Syslog 中把服务/告警日志外发到采集端，由
+#       scripts/waf_log_shipper.py --adapter sangfor_ad 转发到 /api/waf/events。
+# 原生封禁/牵引：AgentCapture 后台线程通过 AD REST API 维护 ACL 与 DNAT 规则（见 native_enforcement.txt）。
+"""
+        log_forwarding = f"""# Sangfor AD Syslog -> AgentCapture
+{shipper}
+# 直接 POST 示例（adapter=sangfor_ad）：
+curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{{"adapter":"sangfor_ad","events":[{{"src_ip":"203.0.113.30","host":"{domain}","url":"/admin","method":"POST","status_code":401,"rule_id":"ad-login-fail","attack_type":"brute_force","action":"block","message":"login failure"}}]}}'"""
+        native_enforcement = """# 深信服 AD 原生封禁 / 牵引（AgentCapture 自动同步）
+# API 基址：https://<AD>/api/ad/v3
+# 认证：POST /api/ad/v3/login {"username":"...","password":"..."} → Set-Cookie: session_id=...；或 Header x-token-sangforad
+# 封禁：POST /api/ad/v3/net/acl/
+#   {"name":"agentcapture-block-<IP>","state":"ENABLE","inbound_links":["ALL"],
+#    "source_address":{"type":"IP-ADDRESS","address":"<IP>"},
+#    "destination_address":{"type":"ALL"},"protocol":"ALL","policy":"DENY"}
+# 牵引：POST /api/ad/v3/net/dnat/
+#   {"name":"agentcapture-steer-<IP>","state":"ENABLE","type":"IPV4","inbound_links":["ALL"],
+#    "source_address":{"type":"IP-ADDRESS","address":"<IP>"},
+#    "destination_address":{"type":"ALL"},"protocol":"ALL","destination_ports":["ALL"],
+#    "dnat_process":{"translated_address":{"type":"IP-ADDRESS","address":"<蜜罐IP>"},
+#                    "translated_ports":["<蜜罐端口>"]}}
+# 到期/撤销：DELETE /api/ad/v3/net/acl/{name}、DELETE /api/ad/v3/net/dnat/{name}
+# 说明：DNAT 规则按源 IP 把流量牵引到蜜罐上游（保留原始 Host/path/query）；无蜜罐上游时 steer 降级为 ACL 封禁。
+"""
+    elif adapter_key == "sangfor_af":
+        waf_config = f"""# --- 深信服 AF 下一代防火墙 ---
+# 管理 API：https://<AF 管理地址>/api/v1/namespaces/<namespace>（默认 public）
+# 认证：POST /api/v1/namespaces/<namespace>/login {{"name":"<账号>","password":"<密码>"}}
+#      → data.loginResult.token；后续请求 Cookie: token=<token>（兼容旧版 Header: token）
+# 登录路径观察：{regex}
+# 日志：在 AF 系统设置 -> 日志设置中把防火墙日志外发到 Syslog 采集端，由
+#       scripts/waf_log_shipper.py --adapter sangfor_af 转发到 /api/waf/events。
+# 原生封禁：AgentCapture 后台线程维护黑白名单条目（描述前缀 agentcapture:，见 native_enforcement.txt）。
+"""
+        log_forwarding = f"""# Sangfor AF Syslog -> AgentCapture
+{shipper}
+# 直接 POST 示例（adapter=sangfor_af）：
+curl -s -X POST {ingest_url} -H "X-WAF-Token: $WAF_INGEST_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{{"adapter":"sangfor_af","events":[{{"src_ip":"203.0.113.31","host":"{domain}","url":"/admin","method":"POST","status_code":401,"rule_id":"af-brute","attack_type":"brute_force","action":"block","message":"login failure"}}]}}'"""
+        native_enforcement = """# 深信服 AF 原生封禁（AgentCapture 自动同步）
+# API 基址：https://<AF>/api/v1/namespaces/<namespace>（默认 public）
+# 登录：POST /api/v1/namespaces/<namespace>/login {"name":"<账号>","password":"<密码>"}
+# 黑白名单：GET/POST /api/v1/namespaces/<namespace>/whiteblacklist
+#   POST {"url":"<IP>","enable":true,"type":"BLACK","urlType":0,"description":"agentcapture:block:<rule_id>"}
+#   删除：DELETE /api/v1/namespaces/<namespace>/whiteblacklist/<IP>
+# 托管条目描述前缀：agentcapture:block:<rule_id> / agentcapture:steer:<rule_id>（steer 降级为封禁）
+# 可选联动封锁 API：POST /api/batch/v1/namespaces/<namespace>/blockip（attack=PLT-HONEYPOT，blockTime=10m）
+# 注意：不同 AF 版本/授权对 OpenAPI 的开放范围不同，请先在「测试连接」确认。
+"""
     else:
         waf_config = f"""# --- Generic WAF / Gateway ---
 # The gateway must POST normalized JSON events to {ingest_url} with X-WAF-Token.

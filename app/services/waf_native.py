@@ -1,6 +1,6 @@
-"""Native API integrations for SamWaf, BT-WAF and uuWAF.
+"""Native API integrations for SamWaf, BT-WAF, uuWAF, Sangfor AD and Sangfor AF.
 
-Each adapter talks to the WAF's own management API:
+Each adapter talks to the device's own management API:
 
 * SamWaf: OpenAPI Key (``X-API-Key``) -> attack logs, site host list,
   IP blacklist add/list/delete. SamWaf has no per-IP upstream rewrite API,
@@ -11,9 +11,20 @@ Each adapter talks to the WAF's own management API:
   redirect rules used for native steering.
 * uuWAF (南墙): ``Api-Token`` -> attack logs and a managed Lua rule named
   ``agentcapture-native`` that blocks or redirects listed IPs.
+* Sangfor AD (深信服 AD 应用交付): REST API ``/api/ad/v3`` (session cookie
+  from ``POST /login`` or ``x-token-sangforad``) -> block ACLs
+  ``agentcapture-block-<IP>`` and per-source-IP DNAT rules
+  ``agentcapture-steer-<IP>`` pointing at the honeypot upstream. Logs are
+  forwarded through Syslog; the adapter does not poll attack logs.
+* Sangfor AF (深信服下一代防火墙): REST API
+  ``/api/v1/namespaces/{namespace}`` (``POST /login`` -> token cookie) ->
+  IP blacklist entries with description prefix ``agentcapture:``. AF has no
+  per-source-IP transparent steering API, so ``steer`` entries fall back to
+  blocks. Logs are forwarded through Syslog.
 
-Settings are stored in ``SystemSetting``; tokens are never returned to the
-browser. The worker stays dormant until an adapter is enabled with a token.
+Settings are stored in ``SystemSetting``; tokens and passwords are never
+returned to the browser. The worker stays dormant until an adapter is enabled
+with credentials.
 """
 from __future__ import annotations
 
@@ -40,12 +51,16 @@ from app.models.system_setting import SystemSetting
 
 logger = logging.getLogger("waf_native")
 
-NATIVE_KEYS = ("samwaf", "btwaf", "uuwaf")
+NATIVE_KEYS = ("samwaf", "btwaf", "uuwaf", "sangfor_ad", "sangfor_af")
 _HONEYPOT_RE = re.compile(r"^https?://[^\s;{}'\"]+$")
 _NATIVE_RULE_NAME = "agentcapture-native"
 _STEER_RULE_PREFIX = "agentcapture-steer-"
+_AD_BLOCK_PREFIX = "agentcapture-block-"
+_AD_STEER_PREFIX = "agentcapture-steer-"
 _BLOCK_NOTE_PREFIX = "agentcapture:"
 _UUWAF_RULE_DESC = "AgentCapture native block/steer"
+_AF_BLACKLIST_PAGE_SIZE = 200
+_AF_MAX_BLACKLIST_PAGES = 200
 
 NATIVE_ADAPTERS: dict[str, dict[str, Any]] = {
     "samwaf": {
@@ -89,6 +104,46 @@ NATIVE_ADAPTERS: dict[str, dict[str, Any]] = {
         "token_placeholder_en": "Get the Api-Token from uuWAF system settings",
         "note": "通过 REST API 拉取攻击日志并维护托管 Lua 规则 agentcapture-native：命中封禁 IP 返回 403，命中牵引 IP 返回 302 跳转蜜罐。",
         "note_en": "Polls attack logs and maintains the managed agentcapture-native Lua rule: blocked IPs get 403 and steered IPs are redirected (302) to the honeypot.",
+    },
+    "sangfor_ad": {
+        "key": "sangfor_ad",
+        "name": "深信服 AD 应用交付（负载均衡）",
+        "name_en": "Sangfor AD (Application Delivery)",
+        "base_url_placeholder": "https://127.0.0.1",
+        "site_label": "入接口链路（可选，逗号分隔；默认 ALL）",
+        "site_label_en": "Inbound links (optional, comma-separated; default ALL)",
+        "token_label": "API Token（x-token-sangforad，可选）",
+        "token_label_en": "API token (x-token-sangforad, optional)",
+        "token_placeholder": "可选：AD 会话令牌；留空则用管理账号/密码登录",
+        "token_placeholder_en": "Optional AD session token; leave blank to log in with username/password",
+        "username_label": "管理账号",
+        "username_label_en": "Admin username",
+        "password_label": "管理密码",
+        "password_label_en": "Admin password",
+        "supports_password": True,
+        "default_poll_enabled": False,
+        "note": "通过 AD REST API（/api/ad/v3）登录后维护封禁 ACL（agentcapture-block-*）与按源 IP 的 DNAT 牵引规则（agentcapture-steer-* → 蜜罐上游）；日志通过 Syslog 转发（适配器不轮询攻击日志）。",
+        "note_en": "Logs in through the AD REST API (/api/ad/v3) and maintains block ACLs (agentcapture-block-*) plus per-source-IP DNAT steering rules (agentcapture-steer-* -> honeypot upstream); logs are forwarded via Syslog (no attack-log polling).",
+    },
+    "sangfor_af": {
+        "key": "sangfor_af",
+        "name": "深信服 AF 下一代防火墙",
+        "name_en": "Sangfor AF Next-Generation Firewall",
+        "base_url_placeholder": "https://127.0.0.1",
+        "site_label": "命名空间（默认 public）",
+        "site_label_en": "Namespace (default public)",
+        "token_label": "会话 Token（可选）",
+        "token_label_en": "Session token (optional)",
+        "token_placeholder": "可选：AF 会话 Token；留空则用管理账号/密码登录",
+        "token_placeholder_en": "Optional AF session token; leave blank to log in with username/password",
+        "username_label": "管理账号",
+        "username_label_en": "Admin username",
+        "password_label": "管理密码",
+        "password_label_en": "Admin password",
+        "supports_password": True,
+        "default_poll_enabled": False,
+        "note": "通过 AF REST API（/api/v1/namespaces/{namespace}）登录后维护黑白名单（描述前缀 agentcapture:），把 block/steer 条目统一封禁；AF 无按源 IP 透明牵引接口，steer 降级为封禁；日志通过 Syslog 转发（适配器不轮询攻击日志）。",
+        "note_en": "Logs in through the AF REST API (/api/v1/namespaces/{namespace}) and maintains blacklist entries (description prefix agentcapture:) blocking both block and steer entries; AF has no per-source-IP transparent steering API, so steer degrades to block; logs are forwarded via Syslog (no attack-log polling).",
     },
 }
 
@@ -158,11 +213,18 @@ def _default_base_url(key: str) -> str:
     return str(getattr(cfg, f"waf_{key}_base_url", "") or "").strip()
 
 
+def _has_credentials(cfg: dict[str, Any]) -> bool:
+    return bool(cfg.get("api_token") or (cfg.get("username") and cfg.get("password")))
+
+
 def get_native_settings(db: Session, key: str) -> dict[str, Any]:
     if key not in NATIVE_ADAPTERS:
         raise ValueError(f"unknown native WAF adapter: {key}")
-    default_url = _default_base_url(key) or NATIVE_ADAPTERS[key]["base_url_placeholder"]
+    meta = NATIVE_ADAPTERS[key]
+    default_url = _default_base_url(key) or meta["base_url_placeholder"]
     token = _setting_str(db, f"waf_{key}_api_token", str(getattr(get_settings(), f"waf_{key}_api_token", "") or ""))
+    username = _setting_str(db, f"waf_{key}_username", str(getattr(get_settings(), f"waf_{key}_username", "") or ""))
+    password = _setting_str(db, f"waf_{key}_password", str(getattr(get_settings(), f"waf_{key}_password", "") or ""))
     honeypot = _setting_str(db, f"waf_{key}_honeypot_upstream", str(getattr(get_settings(), f"waf_{key}_honeypot_upstream", "") or ""))
     if not honeypot:
         honeypot = _default_honeypot(db)
@@ -172,9 +234,12 @@ def get_native_settings(db: Session, key: str) -> dict[str, Any]:
         "base_url": _setting_str(db, f"waf_{key}_base_url", default_url).rstrip("/"),
         "api_token": token,
         "has_token": bool(token),
+        "username": username,
+        "password": password,
+        "has_password": bool(password),
         "site": _setting_str(db, f"waf_{key}_site", ""),
         "honeypot_upstream": honeypot.rstrip("/"),
-        "poll_enabled": _setting_bool(db, f"waf_{key}_poll_enabled", True),
+        "poll_enabled": _setting_bool(db, f"waf_{key}_poll_enabled", bool(meta.get("default_poll_enabled", True))),
         "sync_enabled": _setting_bool(db, f"waf_{key}_sync_enabled", True),
         "poll_interval_seconds": _setting_int(db, f"waf_{key}_poll_interval_seconds", 10, 1, 300),
         "verify_tls": _setting_bool(db, f"waf_{key}_verify_tls", False),
@@ -213,6 +278,15 @@ def save_native_settings(db: Session, key: str, values: dict[str, Any], actor: s
             stored[f"waf_{key}_api_token"] = token[:255]
     if values.get("clear_token"):
         stored[f"waf_{key}_api_token"] = ""
+    if "username" in values:
+        stored[f"waf_{key}_username"] = str(values.get("username") or "").strip()[:255]
+    password = values.get("password")
+    if password is not None:
+        password = str(password).strip()
+        if password:
+            stored[f"waf_{key}_password"] = password[:255]
+    if values.get("clear_password"):
+        stored[f"waf_{key}_password"] = ""
     for k, v in stored.items():
         _write_setting(db, k, v, actor)
     db.commit()
@@ -232,6 +306,10 @@ def list_native_adapters(lang: str = "zh") -> list[dict[str, Any]]:
             "token_label": meta["token_label_en"] if en else meta["token_label"],
             "token_placeholder": meta["token_placeholder_en"] if en else meta["token_placeholder"],
             "note": meta["note_en"] if en else meta["note"],
+            "supports_password": bool(meta.get("supports_password")),
+            "username_label": meta.get("username_label_en" if en else "username_label", ""),
+            "password_label": meta.get("password_label_en" if en else "password_label", ""),
+            "default_poll_enabled": bool(meta.get("default_poll_enabled", True)),
         })
     return out
 
@@ -259,6 +337,7 @@ def _request_json(
     params: dict[str, Any] | None = None,
     timeout: int = 10,
     verify_tls: bool = False,
+    return_headers: bool = False,
 ) -> Any:
     if params:
         clean = {k: v for k, v in params.items() if v not in (None, "")}
@@ -274,6 +353,7 @@ def _request_json(
     try:
         with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", "replace")
+            resp_headers = resp.headers
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")[:300] if exc.fp else ""
         raise NativeWafError(f"HTTP {exc.code}: {body}") from exc
@@ -281,12 +361,15 @@ def _request_json(
         raise NativeWafError(f"unreachable: {exc.reason}") from exc
     except TimeoutError as exc:
         raise NativeWafError("request timed out") from exc
-    if not raw.strip():
-        return {}
-    try:
-        return json.loads(raw)
-    except ValueError as exc:
-        raise NativeWafError(f"non-JSON response: {raw[:200]}") from exc
+    parsed: Any = {}
+    if raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except ValueError as exc:
+            raise NativeWafError(f"non-JSON response: {raw[:200]}") from exc
+    if return_headers:
+        return parsed, resp_headers
+    return parsed
 
 
 def _extract_list(data: Any) -> list[dict[str, Any]]:
@@ -482,6 +565,309 @@ class UUWafClient:
         self._req("DELETE", f"/api/v1/rules/{int(rule_id)}")
 
 
+# ---------------------------------------------------------------------------
+# Sangfor AD (Application Delivery / load balancer)
+# ---------------------------------------------------------------------------
+
+class SangforADClient:
+    """Sangfor AD REST API client (``/api/ad/v3``).
+
+    Authentication uses ``POST /api/ad/v3/login`` (returns the ``session_id``
+    cookie) or an ``x-token-sangforad`` header when an API token is provided.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        username: str = "",
+        password: str = "",
+        api_token: str = "",
+        inbound_links: list[str] | None = None,
+        verify_tls: bool = False,
+        timeout: int = 10,
+    ) -> None:
+        base = (base_url or "").rstrip("/").removesuffix("/api/ad/v3")
+        self.base_url = base
+        self.api_root = f"{base}/api/ad/v3"
+        self.username = (username or "").strip()
+        self.password = password or ""
+        self.token = (api_token or "").strip()
+        self.session_id = ""
+        links = [str(x).strip() for x in (inbound_links or []) if str(x).strip()]
+        self.inbound_links = links or ["ALL"]
+        self.verify_tls = verify_tls
+        self.timeout = timeout
+
+    def _headers(self) -> dict[str, str]:
+        if self.token:
+            return {"x-token-sangforad": self.token}
+        if self.session_id:
+            return {"Cookie": f"session_id={self.session_id}"}
+        return {}
+
+    def _login(self) -> None:
+        if not self.username or not self.password:
+            raise NativeWafError("Sangfor AD username/password or token is required")
+        obj, headers = _request_json(
+            "POST",
+            self.api_root + "/login",
+            payload={"username": self.username, "password": self.password},
+            timeout=self.timeout,
+            verify_tls=self.verify_tls,
+            return_headers=True,
+        )
+        session_id = ""
+        cookie_values: list[str] = []
+        if headers is not None and hasattr(headers, "get_all"):
+            cookie_values = headers.get_all("Set-Cookie") or []
+        elif isinstance(headers, dict):
+            raw = headers.get("Set-Cookie") or headers.get("set-cookie")
+            if raw:
+                cookie_values = [str(raw)]
+        for raw in cookie_values:
+            match = re.search(r"session_id=([^;\s]+)", raw or "")
+            if match:
+                session_id = match.group(1)
+                break
+        if not session_id and isinstance(obj, dict):
+            data = obj.get("data") if isinstance(obj.get("data"), dict) else obj
+            session_id = str(data.get("session_id") or data.get("sessionId") or "")
+        if not session_id:
+            msg = obj.get("message") if isinstance(obj, dict) else ""
+            raise NativeWafError(f"Sangfor AD login failed: {msg or 'no session_id returned'}")
+        self.session_id = session_id
+
+    def _req(self, method: str, path: str, payload: Any = None, params: dict[str, Any] | None = None) -> Any:
+        if not self.base_url:
+            raise NativeWafError("Sangfor AD base_url is empty")
+        if not self.token and not self.session_id:
+            self._login()
+        for attempt in range(2):
+            try:
+                obj = _request_json(
+                    method,
+                    self.api_root + path,
+                    headers=self._headers(),
+                    payload=payload,
+                    params=params,
+                    timeout=self.timeout,
+                    verify_tls=self.verify_tls,
+                )
+            except NativeWafError as exc:
+                if attempt == 0 and not self.token and self.username and self.password and ("401" in str(exc) or "403" in str(exc)):
+                    self.session_id = ""
+                    self._login()
+                    continue
+                raise
+            if isinstance(obj, dict):
+                code = obj.get("code", obj.get("status"))
+                if code is not None:
+                    try:
+                        numeric = int(code)
+                    except (TypeError, ValueError):
+                        numeric = 200 if str(code).lower() in ("ok", "success") else 0
+                    if numeric in (401, 403) and attempt == 0 and not self.token and self.username and self.password:
+                        self.session_id = ""
+                        self._login()
+                        continue
+                    if numeric not in (0, 200):
+                        raise NativeWafError(str(obj.get("message") or obj.get("msg") or f"Sangfor AD code {code}"))
+                if isinstance(obj.get("data"), (dict, list)):
+                    return obj["data"]
+            return obj
+        raise NativeWafError("Sangfor AD authentication failed")
+
+    def version(self) -> dict[str, Any]:
+        data = self._req("GET", "/version")
+        if isinstance(data, list) and data:
+            return data[0] if isinstance(data[0], dict) else {}
+        return data if isinstance(data, dict) else {}
+
+    def list_virtual_services(self) -> list[dict[str, Any]]:
+        return _extract_list(self._req("GET", "/slb/virtual-service/"))
+
+    def list_acl(self) -> list[dict[str, Any]]:
+        return _extract_list(self._req("GET", "/net/acl/"))
+
+    def create_acl(self, ip: str, name: str, description: str) -> None:
+        self._req("POST", "/net/acl/", payload={
+            "name": name,
+            "description": (description or "")[:255],
+            "state": "ENABLE",
+            "inbound_links": self.inbound_links,
+            "source_address": {"type": "IP-ADDRESS", "address": ip},
+            "destination_address": {"type": "ALL"},
+            "protocol": "ALL",
+            "source_ports": "ALL",
+            "destination_ports": "ALL",
+            "policy": "DENY",
+        })
+
+    def delete_acl(self, name: str) -> None:
+        self._req("DELETE", "/net/acl/" + urllib.parse.quote(name, safe=""))
+
+    def list_dnat(self) -> list[dict[str, Any]]:
+        return _extract_list(self._req("GET", "/net/dnat/"))
+
+    def create_dnat(self, ip: str, name: str, description: str, host: str, port: int) -> None:
+        self._req("POST", "/net/dnat/", payload={
+            "name": name,
+            "description": (description or "")[:255],
+            "state": "ENABLE",
+            "type": "IPV6" if ":" in ip else "IPV4",
+            "inbound_links": self.inbound_links,
+            "source_address": {"type": "IP-ADDRESS", "address": ip},
+            "destination_address": {"type": "ALL"},
+            "protocol": "ALL",
+            "source_port": "ALL",
+            "destination_ports": ["ALL"],
+            "dnat_process": {
+                "translated_address": {"type": "IP-ADDRESS", "address": host},
+                "translated_ports": [str(int(port))],
+            },
+        })
+
+    def delete_dnat(self, name: str) -> None:
+        self._req("DELETE", "/net/dnat/" + urllib.parse.quote(name, safe=""))
+
+
+# ---------------------------------------------------------------------------
+# Sangfor AF (Next-Generation Firewall)
+# ---------------------------------------------------------------------------
+
+class SangforAFClient:
+    """Sangfor AF REST API client (``/api/v1/namespaces/{namespace}``).
+
+    Authentication uses ``POST .../login`` (returns ``data.loginResult.token``
+    sent as ``Cookie: token=...`` and the legacy ``token`` header) or a
+    pre-issued token passed as ``api_token``.
+    """
+
+    AUTH_CODES = frozenset({1003, 1012})
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        username: str = "",
+        password: str = "",
+        api_token: str = "",
+        namespace: str = "public",
+        verify_tls: bool = False,
+        timeout: int = 10,
+    ) -> None:
+        base = (base_url or "").rstrip("/").removesuffix("/api/v1")
+        self.base_url = base
+        self.namespace = (namespace or "public").strip() or "public"
+        self.api_root = f"{base}/api/v1/namespaces/{self.namespace}"
+        self.username = (username or "").strip()
+        self.password = password or ""
+        self.token = (api_token or "").strip()
+        self.verify_tls = verify_tls
+        self.timeout = timeout
+
+    def _headers(self) -> dict[str, str]:
+        if not self.token:
+            return {}
+        return {"Cookie": f"token={self.token}", "token": self.token}
+
+    def _login(self) -> None:
+        if not self.username or not self.password:
+            raise NativeWafError("Sangfor AF username/password or token is required")
+        obj = _request_json(
+            "POST",
+            self.api_root + "/login",
+            payload={"name": self.username, "password": self.password},
+            timeout=self.timeout,
+            verify_tls=self.verify_tls,
+        )
+        data = obj.get("data") if isinstance(obj, dict) else None
+        token = ""
+        if isinstance(data, dict):
+            login_result = data.get("loginResult")
+            if isinstance(login_result, dict):
+                token = str(login_result.get("token") or "")
+            token = token or str(data.get("token") or "")
+        if not token:
+            msg = obj.get("message") if isinstance(obj, dict) else ""
+            raise NativeWafError(f"Sangfor AF login failed: {msg or 'no token returned'}")
+        self.token = token
+
+    def _req(self, method: str, path: str, payload: Any = None, params: dict[str, Any] | None = None) -> Any:
+        if not self.base_url:
+            raise NativeWafError("Sangfor AF base_url is empty")
+        if not self.token:
+            self._login()
+        for attempt in range(2):
+            try:
+                obj = _request_json(
+                    method,
+                    self.api_root + path,
+                    headers=self._headers(),
+                    payload=payload,
+                    params=params,
+                    timeout=self.timeout,
+                    verify_tls=self.verify_tls,
+                )
+            except NativeWafError as exc:
+                if attempt == 0 and self.username and self.password and ("401" in str(exc) or "403" in str(exc)):
+                    self.token = ""
+                    self._login()
+                    continue
+                raise
+            if isinstance(obj, dict):
+                code = obj.get("code")
+                if code is not None:
+                    try:
+                        numeric = int(code)
+                    except (TypeError, ValueError):
+                        numeric = 0
+                    if numeric in self.AUTH_CODES and attempt == 0 and self.username and self.password:
+                        self.token = ""
+                        self._login()
+                        continue
+                    if numeric not in (0, 200):
+                        raise NativeWafError(str(obj.get("message") or f"Sangfor AF code {code}"))
+                return obj.get("data", obj) if "data" in obj else obj
+            return obj
+        raise NativeWafError("Sangfor AF authentication failed")
+
+    def keepalive(self) -> Any:
+        return self._req("GET", "/keepalive")
+
+    def list_blacklist(self, page_size: int = _AF_BLACKLIST_PAGE_SIZE) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        start = 0
+        limit = max(1, min(200, int(page_size)))
+        for _ in range(_AF_MAX_BLACKLIST_PAGES):
+            data = self._req("GET", "/whiteblacklist", params={"type": "BLACK", "_start": start, "_length": limit})
+            items = _extract_list(data)
+            rows.extend(items)
+            total = 0
+            if isinstance(data, dict):
+                try:
+                    total = int(data.get("totalItems") or data.get("total_items") or 0)
+                except (TypeError, ValueError):
+                    total = 0
+            if len(items) < limit or (total and len(rows) >= total):
+                break
+            start += len(items)
+        return rows
+
+    def add_blacklist(self, ip: str, description: str) -> None:
+        self._req("POST", "/whiteblacklist", payload={
+            "url": ip,
+            "enable": True,
+            "type": "BLACK",
+            "urlType": 0,
+            "description": (description or "")[:95],
+        })
+
+    def delete_blacklist(self, ip: str) -> None:
+        self._req("DELETE", "/whiteblacklist/" + urllib.parse.quote(ip, safe=""))
+
+
 def _client_for(key: str, cfg: dict[str, Any]):
     if key == "samwaf":
         return SamWafClient(cfg["base_url"], cfg["api_token"], verify_tls=cfg["verify_tls"])
@@ -489,6 +875,25 @@ def _client_for(key: str, cfg: dict[str, Any]):
         return BTWafClient(cfg["base_url"], cfg["api_token"], verify_tls=cfg["verify_tls"])
     if key == "uuwaf":
         return UUWafClient(cfg["base_url"], cfg["api_token"], verify_tls=cfg["verify_tls"])
+    if key == "sangfor_ad":
+        links = [x.strip() for x in str(cfg.get("site") or "").split(",") if x.strip()]
+        return SangforADClient(
+            cfg["base_url"],
+            username=cfg.get("username", ""),
+            password=cfg.get("password", ""),
+            api_token=cfg.get("api_token", ""),
+            inbound_links=links,
+            verify_tls=cfg["verify_tls"],
+        )
+    if key == "sangfor_af":
+        return SangforAFClient(
+            cfg["base_url"],
+            username=cfg.get("username", ""),
+            password=cfg.get("password", ""),
+            api_token=cfg.get("api_token", ""),
+            namespace=cfg.get("site") or "public",
+            verify_tls=cfg["verify_tls"],
+        )
     raise ValueError(f"unknown native WAF adapter: {key}")
 
 
@@ -533,8 +938,21 @@ def poll_native_records(db: Session, key: str, client: Any = None, *, dry_run: b
     cfg = get_native_settings(db, key)
     if not cfg["enabled"] or not cfg["poll_enabled"]:
         return {"ok": False, "skipped": True, "reason": "disabled", "adapter": key}
-    if not cfg["api_token"]:
-        raise NativeWafError(f"{key} API token is not configured")
+    if not _has_credentials(cfg):
+        raise NativeWafError(f"{key} API token or username/password is not configured")
+    if key in ("sangfor_ad", "sangfor_af"):
+        summary = {
+            "ok": True,
+            "adapter": key,
+            "skipped": True,
+            "reason": "logs_via_syslog",
+            "fetched": 0,
+            "new": 0,
+            "ingested": 0,
+            "dry_run": dry_run,
+        }
+        _update_status(key, last_poll_at=datetime.now(UTC).isoformat(), last_poll_summary=summary, last_error="")
+        return summary
     client = client or _client_for(key, cfg)
     cursor = _load_cursor(db, key)
     seen = [str(x) for x in (cursor.get("seen_ids") or [])]
@@ -635,6 +1053,31 @@ def _entry_target(entry: EdgeBlockEntry, fallback: str) -> str:
     return target or fallback
 
 
+def _parse_honeypot_target(target: str) -> tuple[str, int] | None:
+    """Return (host, port) for an http(s) URL or bare host[:port] target."""
+    raw = (target or "").strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        raw = "http://" + raw
+    try:
+        parts = urllib.parse.urlsplit(raw)
+        host = parts.hostname or ""
+        port = parts.port
+    except ValueError:
+        return None
+    if not host:
+        return None
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return host, int(port)
+
+
+def _ad_object_name(prefix: str, ip: str) -> str:
+    safe = re.sub(r"[^0-9A-Za-z._-]", "_", (ip or "").strip())
+    return (prefix + safe)[:64]
+
+
 def _bt_row_fields(row: Any) -> tuple[str, str, str]:
     """Return (ip, notes, index) from a BT-WAF IP blacklist row."""
     if isinstance(row, dict):
@@ -682,8 +1125,8 @@ def reconcile_native(db: Session, key: str, client: Any = None, *, dry_run: bool
     cfg = get_native_settings(db, key)
     if not cfg["enabled"] or not cfg["sync_enabled"]:
         return {"ok": False, "skipped": True, "reason": "disabled", "adapter": key}
-    if not cfg["api_token"]:
-        raise NativeWafError(f"{key} API token is not configured")
+    if not _has_credentials(cfg):
+        raise NativeWafError(f"{key} API token or username/password is not configured")
     client = client or _client_for(key, cfg)
     entries = _active_entries(db)
     summary: dict[str, Any] = {"ok": True, "adapter": key, "dry_run": dry_run}
@@ -790,6 +1233,107 @@ def reconcile_native(db: Session, key: str, client: Any = None, *, dry_run: bool
             "steer_rules_added": steer_added,
             "steer_rules_deleted": steer_deleted,
         })
+    elif key == "sangfor_af":
+        block_entries = {e.ip: e for e in entries if e.action in ("block", "steer")}
+        existing = client.list_blacklist()
+        managed: dict[str, str] = {}
+        for row in existing:
+            if not isinstance(row, dict):
+                continue
+            ip = str(row.get("url") or "")
+            desc = str(row.get("description") or "")
+            if ip and desc.startswith(_BLOCK_NOTE_PREFIX):
+                managed[ip] = desc
+        added: list[str] = []
+        deleted: list[str] = []
+        for ip, entry in block_entries.items():
+            if ip in managed:
+                continue
+            if not dry_run:
+                client.add_blacklist(ip, f"{_BLOCK_NOTE_PREFIX}{entry.action}:{entry.rule_id or ''}"[:95])
+            added.append(ip)
+        for ip in managed:
+            if ip in block_entries:
+                continue
+            if not dry_run:
+                client.delete_blacklist(ip)
+            deleted.append(ip)
+        summary.update({
+            "namespace": cfg.get("site") or "public",
+            "block_ips": sorted(e.ip for e in entries if e.action == "block"),
+            "steer_ips": sorted(e.ip for e in entries if e.action == "steer"),
+            "steer_fallback_to_block": True,
+            "added": added,
+            "deleted": deleted,
+        })
+    elif key == "sangfor_ad":
+        block_entries = {e.ip: e for e in entries if e.action == "block"}
+        steer_entries = {e.ip: e for e in entries if e.action == "steer" and e.ip not in block_entries}
+        fallback_ips: list[str] = []
+        dnat_plan: dict[str, tuple[str, int]] = {}
+        for ip, entry in steer_entries.items():
+            target = _entry_target(entry, cfg["honeypot_upstream"])
+            parsed = _parse_honeypot_target(target)
+            if parsed:
+                dnat_plan[ip] = parsed
+            else:
+                fallback_ips.append(ip)
+                block_entries[ip] = entry
+        desired_acl = {_ad_object_name(_AD_BLOCK_PREFIX, ip): (ip, entry) for ip, entry in block_entries.items()}
+        existing_acl = client.list_acl()
+        managed_acl: set[str] = set()
+        for row in existing_acl:
+            if isinstance(row, dict):
+                name = str(row.get("name") or "")
+                if name.startswith(_AD_BLOCK_PREFIX):
+                    managed_acl.add(name)
+        added_acl: list[str] = []
+        deleted_acl: list[str] = []
+        for name, (ip, entry) in desired_acl.items():
+            if name in managed_acl:
+                continue
+            if not dry_run:
+                client.create_acl(ip, name, f"{_BLOCK_NOTE_PREFIX}block:{entry.rule_id or ''}")
+            added_acl.append(ip)
+        for name in sorted(managed_acl):
+            if name in desired_acl:
+                continue
+            if not dry_run:
+                client.delete_acl(name)
+            deleted_acl.append(name)
+        desired_dnat = {_ad_object_name(_AD_STEER_PREFIX, ip): (ip, target) for ip, target in dnat_plan.items()}
+        existing_dnat = client.list_dnat()
+        managed_dnat: set[str] = set()
+        for row in existing_dnat:
+            if isinstance(row, dict):
+                name = str(row.get("name") or "")
+                if name.startswith(_AD_STEER_PREFIX):
+                    managed_dnat.add(name)
+        added_dnat: list[str] = []
+        deleted_dnat: list[str] = []
+        for name, (ip, (host, port)) in desired_dnat.items():
+            if name in managed_dnat:
+                continue
+            if not dry_run:
+                client.create_dnat(ip, name, f"{_BLOCK_NOTE_PREFIX}steer:{ip}", host, port)
+            added_dnat.append(ip)
+        for name in sorted(managed_dnat):
+            if name in desired_dnat:
+                continue
+            if not dry_run:
+                client.delete_dnat(name)
+            deleted_dnat.append(name)
+        summary.update({
+            "block_ips": sorted(block_entries),
+            "steer_ips": sorted(steer_entries),
+            "steer_dnat_ips": sorted(dnat_plan),
+            "steer_fallback_ips": sorted(fallback_ips),
+            "added": added_acl,
+            "deleted": deleted_acl,
+            "steer_added": added_dnat,
+            "steer_deleted": deleted_dnat,
+            "inbound_links": list(getattr(client, "inbound_links", ["ALL"]) or ["ALL"]),
+        })
     else:  # uuwaf
         blocked = {e.ip: True for e in entries if e.action == "block"}
         steered: dict[str, str] = {}
@@ -851,6 +1395,8 @@ def test_native_connection(
     base_url: str | None = None,
     api_token: str | None = None,
     site: str | None = None,
+    username: str | None = None,
+    password: str | None = None,
     verify_tls: bool | None = None,
     db: Session | None = None,
 ) -> dict[str, Any]:
@@ -859,13 +1405,24 @@ def test_native_connection(
     if db is not None:
         cfg = get_native_settings(db, key)
     else:
-        cfg = {"base_url": _default_base_url(key) or NATIVE_ADAPTERS[key]["base_url_placeholder"], "api_token": "", "site": "", "verify_tls": False}
+        cfg = {
+            "base_url": _default_base_url(key) or NATIVE_ADAPTERS[key]["base_url_placeholder"],
+            "api_token": "",
+            "site": "",
+            "username": "",
+            "password": "",
+            "verify_tls": False,
+        }
     if base_url:
         cfg["base_url"] = base_url.rstrip("/")
     if api_token:
         cfg["api_token"] = api_token.strip()
     if site is not None:
         cfg["site"] = site.strip()
+    if username is not None:
+        cfg["username"] = username.strip()
+    if password is not None:
+        cfg["password"] = password
     if verify_tls is not None:
         cfg["verify_tls"] = bool(verify_tls)
     client = _client_for(key, cfg)
@@ -879,6 +1436,25 @@ def test_native_connection(
         elif key == "btwaf":
             sites = client.get_sites()
             result = {"ok": True, "adapter": key, "sites": [str(s.get("site_name") or s.get("name") or s.get("server_name") or "") for s in sites[:10]], "site_count": len(sites)}
+        elif key == "sangfor_af":
+            client.keepalive()
+            rows = client.list_blacklist(page_size=50)
+            result = {"ok": True, "adapter": key, "namespace": client.namespace, "blacklist_count": len(rows)}
+        elif key == "sangfor_ad":
+            version = client.version()
+            vss = client.list_virtual_services()
+            acls = client.list_acl()
+            dnats = client.list_dnat()
+            result = {
+                "ok": True,
+                "adapter": key,
+                "version": str(version.get("system") or version.get("api") or ""),
+                "virtual_services": [str(v.get("name") or "") for v in vss[:10]],
+                "virtual_service_count": len(vss),
+                "acl_count": len(acls),
+                "dnat_count": len(dnats),
+                "inbound_links": list(client.inbound_links),
+            }
         else:
             sites = client.list_sites()
             rules = client.list_rules()
@@ -904,7 +1480,7 @@ def _worker_loop() -> None:
             try:
                 with SessionLocal() as db:
                     cfg = get_native_settings(db, key)
-                    if not cfg["enabled"] or not cfg["api_token"]:
+                    if not cfg["enabled"] or not _has_credentials(cfg):
                         continue
                     now = time.monotonic()
                     interval = max(1, int(cfg["poll_interval_seconds"]))
